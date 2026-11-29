@@ -1423,8 +1423,19 @@ const make = Effect.gen(function* () {
       const settlementChain = deleted
         ? []
         : worktreeSettlementChain(thread, threadsById, now, serverSettings);
-      const settledThread = settlementChain.at(-1);
       const members = deleted ? [thread, ...group] : group;
+      // Threads sharing a worktree with no single owner release it once all are settled;
+      // the latest settlement starts the clock.
+      const shared = members.length > 1 && worktreeOwner(members) === undefined;
+      const settledThread = !shared
+        ? settlementChain.at(-1)
+        : group.some((member) => member.settledAt === null)
+          ? undefined
+          : group.reduce((latest, member) =>
+              DateTime.toEpochMillis(member.settledAt!) > DateTime.toEpochMillis(latest.settledAt!)
+                ? member
+                : latest,
+            );
       const project = deleted
         ? { workspaceRoot: thread.workspaceRoot }
         : snapshot.projects.find((entry) => entry.id === thread.projectId);
@@ -1467,8 +1478,11 @@ const make = Effect.gen(function* () {
         );
         if (!exists) return;
         if (deleted && !settings.worktreeOnDelete) return keep("no rules apply");
-        if (members.length > 1 && worktreeOwner(members) === undefined)
-          return keep(`shared by ${members.length} threads`);
+        // One project's rules must not remove a worktree another project's thread uses.
+        if (shared && group.some((member) => member.projectId !== thread.projectId))
+          return keep("shared by threads in different projects");
+        if (shared && settledThread === undefined)
+          return keep(`shared by ${members.length} threads, not all settled`);
         if (project === undefined) return keep("project is unavailable");
         if (!group.every((member) => storageCleanupThreadIdle(member, now, serverSettings)))
           return keep(waitForStop("thread is running or has pending work"));
@@ -1571,8 +1585,9 @@ const make = Effect.gen(function* () {
           const latestOwner = worktreeOwner(deleted ? [thread, ...latestGroup] : latestGroup);
           if (
             latestGroup.length !== group.length ||
-            latestOwner?.id !== thread.id ||
-            latestOwner?.branch !== thread.branch ||
+            (shared
+              ? latestOwner !== undefined
+              : latestOwner?.id !== thread.id || latestOwner?.branch !== thread.branch) ||
             latestGroup.some((shell, index) => {
               const previous = group.find((member) => member.id === shell.id);
               return (

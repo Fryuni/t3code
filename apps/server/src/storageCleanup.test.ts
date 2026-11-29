@@ -1802,7 +1802,7 @@ describe("subagent worktree ownership", () => {
           : ["running", "pending", "branchless-running"].includes(scenario)
             ? "Thread is running or has pending work"
             : shared
-              ? "Shared by 2 threads"
+              ? "Shared by 2 threads, not all settled"
               : scenario === "null-branch" || scenario === "stale-branch"
                 ? "A subagent thread's branch differs from this worktree's branch"
                 : scenario === "recent-activity"
@@ -1818,6 +1818,94 @@ describe("subagent worktree ownership", () => {
     }).pipe(Effect.provide(cleanupTestLayer)),
   );
 
+  it.effect("removes a checkout two top-level threads share once both are settled", () =>
+    Effect.gen(function* () {
+      yield* TestClock.setTime(NOW_MS);
+      const fixture = yield* cleanupFixture({
+        ...DEFAULT_SERVER_SETTINGS.storageCleanup,
+        worktreeSettledAfterDays: 8,
+      });
+      const thread = shell({
+        branch: "feature",
+        worktreePath: fixture.worktree,
+        settledAt: at(-20 * DAY_MS),
+      });
+      const other = ThreadId.make("other");
+      fixture.setThreads([
+        thread,
+        { ...thread, id: other, lineage: { ...thread.lineage, rootThreadId: other } },
+      ]);
+      const report = yield* fixture.service.runNow;
+      expect(report.entries).toEqual([
+        expect.objectContaining({ outcome: "removed", reason: "Settled for 20 days" }),
+      ]);
+      expect(yield* fixture.fs.exists(fixture.worktree)).toBe(false);
+    }).pipe(Effect.provide(cleanupTestLayer)),
+  );
+
+  it.effect("keeps a checkout settled threads in different projects share", () =>
+    Effect.gen(function* () {
+      yield* TestClock.setTime(NOW_MS);
+      const fixture = yield* cleanupFixture({
+        ...DEFAULT_SERVER_SETTINGS.storageCleanup,
+        worktreeSettledAfterDays: 8,
+      });
+      const thread = shell({
+        branch: "feature",
+        worktreePath: fixture.worktree,
+        settledAt: at(-20 * DAY_MS),
+      });
+      const other = ThreadId.make("other");
+      fixture.setThreads([
+        thread,
+        {
+          ...thread,
+          id: other,
+          projectId: ProjectId.make("project-2"),
+          lineage: { ...thread.lineage, rootThreadId: other },
+        },
+      ]);
+      const report = yield* fixture.service.runNow;
+      expect(report.entries).toEqual([
+        expect.objectContaining({
+          outcome: "kept",
+          reason: "Shared by threads in different projects",
+        }),
+      ]);
+      expect(yield* fixture.fs.exists(fixture.worktree)).toBe(true);
+    }).pipe(Effect.provide(cleanupTestLayer)),
+  );
+
+  it.effect("counts a shared checkout's settled days from the last thread to settle", () =>
+    Effect.gen(function* () {
+      yield* TestClock.setTime(NOW_MS);
+      const fixture = yield* cleanupFixture({
+        ...DEFAULT_SERVER_SETTINGS.storageCleanup,
+        worktreeSettledAfterDays: 8,
+      });
+      const thread = shell({
+        branch: "feature",
+        worktreePath: fixture.worktree,
+        settledAt: at(-20 * DAY_MS),
+      });
+      const other = ThreadId.make("other");
+      fixture.setThreads([
+        thread,
+        {
+          ...thread,
+          id: other,
+          lineage: { ...thread.lineage, rootThreadId: other },
+          settledAt: at(-2 * DAY_MS),
+        },
+      ]);
+      const report = yield* fixture.service.runNow;
+      expect(report.entries).toEqual([
+        expect.objectContaining({ outcome: "kept", reason: "Settled for 2 of 8 days" }),
+      ]);
+      expect(yield* fixture.fs.exists(fixture.worktree)).toBe(true);
+    }).pipe(Effect.provide(cleanupTestLayer)),
+  );
+
   it.effect("keeps a checkout two top-level threads store through a symlinked parent", () =>
     Effect.gen(function* () {
       yield* TestClock.setTime(NOW_MS);
@@ -1830,11 +1918,19 @@ describe("subagent worktree ownership", () => {
       const settled = { branch: "feature", settledAt: at(-20 * DAY_MS) };
       fixture.setThreads([
         shell({ ...settled, worktreePath: fixture.worktree }),
-        shell({ ...settled, id: ThreadId.make("other"), worktreePath: `${linkedParent}/feature` }),
+        shell({
+          ...settled,
+          id: ThreadId.make("other"),
+          settledAt: null,
+          worktreePath: `${linkedParent}/feature`,
+        }),
       ]);
       const report = yield* fixture.service.runNow;
       expect(report.entries).toEqual([
-        expect.objectContaining({ outcome: "kept", reason: "Shared by 2 threads" }),
+        expect.objectContaining({
+          outcome: "kept",
+          reason: "Shared by 2 threads, not all settled",
+        }),
       ]);
       expect(yield* fixture.fs.exists(fixture.worktree)).toBe(true);
     }).pipe(Effect.provide(cleanupTestLayer)),
@@ -1853,12 +1949,16 @@ describe("subagent worktree ownership", () => {
         shell({
           ...settled,
           id: ThreadId.make("other"),
+          settledAt: null,
           worktreePath: fixture.worktree.toUpperCase(),
         }),
       ]);
       const report = yield* fixture.service.runNow;
       expect(report.entries).toEqual([
-        expect.objectContaining({ outcome: "kept", reason: "Shared by 2 threads" }),
+        expect.objectContaining({
+          outcome: "kept",
+          reason: "Shared by 2 threads, not all settled",
+        }),
       ]);
       expect(yield* fixture.fs.exists(fixture.worktree)).toBe(true);
     }).pipe(Effect.provide(cleanupTestLayer)),
@@ -1919,6 +2019,37 @@ describe("subagent worktree ownership", () => {
         expect(yield* fixture.fs.exists(fixture.worktree)).toBe(true);
       }),
     ),
+  );
+
+  it.effect(
+    "cancels removal when a thread sharing the checkout is unsettled during measurement",
+    () =>
+      runCleanupTest(
+        Effect.gen(function* () {
+          yield* TestClock.setTime(NOW_MS);
+          const fixture = yield* pausedMeasurementFixture({
+            ...DEFAULT_SERVER_SETTINGS.storageCleanup,
+            worktreeSettledAfterDays: 8,
+          });
+          const thread = shell({
+            branch: "feature",
+            worktreePath: fixture.worktree,
+            settledAt: at(-20 * DAY_MS),
+          });
+          const id = ThreadId.make("other");
+          const other = { ...thread, id, lineage: { ...thread.lineage, rootThreadId: id } };
+          fixture.setThreads([thread, other]);
+          const run = yield* fixture.service.runNow.pipe(Effect.forkChild);
+          yield* Deferred.await(fixture.measuring);
+          fixture.setThreads([thread, { ...other, settledAt: null }]);
+          yield* Deferred.succeed(fixture.resume, undefined);
+          expect((yield* Fiber.join(run)).entries[0]).toMatchObject({
+            outcome: "kept",
+            reason: "Thread activity or shared worktree changed since check",
+          });
+          expect(yield* fixture.fs.exists(fixture.worktree)).toBe(true);
+        }),
+      ),
   );
 });
 

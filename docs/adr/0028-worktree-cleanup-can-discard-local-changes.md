@@ -12,8 +12,10 @@ for the configured days, whatever is in them.
 The setting gains a **Never** choice. [Storage cleanup](../../apps/server/src/storageCleanup.ts)
 then skips its local-change checks and runs `git worktree remove --force`, which deletes
 tracked edits and untracked and ignored files, including in submodules. The other
-protections stay: only T3-managed worktrees, no active session, terminal, or shared
-worktree, no branch or HEAD change since the check, no locked worktree, and no
+protections stay: only T3-managed worktrees, no active session, terminal, or worktree
+shared by unsettled threads
+([ADR 0034](0034-worktree-cleanup-removes-shared-worktrees-once-settled.md)), no branch
+or HEAD change since the check, no locked worktree, and no
 submodule commits missing from a remote. Branches and thread history are kept.
 
 Never is stored as a separate boolean, `worktreeDiscardLocalChanges`, not as a fourth
