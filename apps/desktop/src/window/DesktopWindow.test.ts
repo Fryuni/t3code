@@ -79,6 +79,9 @@ function makeFakeBrowserWindow() {
       setPermissionRequestHandler: vi.fn(),
       webRequest: {
         onBeforeSendHeaders: vi.fn(),
+        onHeadersReceived: vi.fn(),
+        onCompleted: vi.fn(),
+        onErrorOccurred: vi.fn(),
       },
     },
     copyImageAt: vi.fn(),
