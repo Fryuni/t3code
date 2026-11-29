@@ -25,7 +25,9 @@ The fork drops both ignored-file checks from
 [`storageCleanup.ts`](../../apps/server/src/storageCleanup.ts). An eligible worktree is
 removed with everything git ignores in it, including `.env` files and local datasets.
 Every other protection stays: only T3-managed worktrees, no active session or terminal,
-no shared worktree or project root, no uncommitted or untracked changes, and the final
+no project root or worktree shared by unsettled threads
+([ADR 0034](0034-worktree-cleanup-removes-shared-worktrees-once-settled.md)), no
+uncommitted or untracked changes, and the final
 re-check that HEAD and the settings did not move. Removal still runs
 `git worktree remove` without `--force`, which deletes ignored files but refuses
 untracked or modified ones.
