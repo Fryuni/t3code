@@ -54,7 +54,11 @@ but not Blacksmith runners
 or upstream's per-change job gating, so its `ci-changes` action is dropped as well, nor
 its Blacksmith apt mirror setup (`setup-apt-mirrors`), its two `Test Web` shard jobs
 ([pingdotgg/t3code#34554](https://github.com/pingdotgg/t3code/pull/34554)), or its server
-Vitest module cache, which is keyed to its `changes` job.
+Vitest module cache, which is keyed to its `changes` job. The fork builds neither the
+macOS desktop app nor the native mobile apps, so `ci.yml` runs on Linux only: syncs drop
+upstream's `Mobile Native Changes` and `Mobile Native Static Analysis` jobs and any other
+macOS job. GitHub's `macos-26` runners left the lint queued until it was cancelled.
+`vp run lint:mobile` stays available locally.
 Upstream's shared task cache
 ([pingdotgg/t3code#24693](https://github.com/pingdotgg/t3code/pull/24693)) needs its
 organization's token. `setup-ci-deps` keeps upstream's step, which only runs in
