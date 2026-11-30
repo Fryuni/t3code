@@ -3,7 +3,7 @@
 - Status: accepted
 - Date: 2026-10-04
 - Tracking: [Fryuni/t3code#21](https://github.com/Fryuni/t3code/pull/21), [#38](https://github.com/Fryuni/t3code/pull/38), [#49](https://github.com/Fryuni/t3code/pull/49)
-- Compared with upstream: `pingdotgg/t3code` at `2547fb284` (2026-11-28)
+- Compared with upstream: `pingdotgg/t3code` at `3807f8d47` (2026-11-30)
 
 Upstream bases a new worktree branch on the repository's default branch, or on
 the checked-out branch when no default is known. Repositories that integrate on
@@ -136,12 +136,18 @@ Two pieces of the original change are kept on top of upstream's fetch:
   silent fallback. Upstream reported both before Orchestrator V2, and its contracts and
   clients still render them; [`ThreadLaunchService`](../../apps/server/src/orchestration-v2/ThreadLaunchService.ts)
   sets them around upstream's `fetchWorktreeBaseCommit`.
-- Branch searches list an exact local match, then an exact remote match, before partial
-  matches, so the ref a picker selects matches the name typed, `upstream/main` included.
+- Branch searches list exact matches before partial matches, so a limited search still
+  returns the ref typed, `upstream/main` included.
   Upstream's test for finding a PR worktree beyond the first ref page
   ([pingdotgg/t3code#18407](https://github.com/pingdotgg/t3code/pull/18407)) pushes the
   branch off page one with alphabetically earlier partial matches; in the fork the exact
-  match stays on page one, and that test asserts so.
+  match stays on page one, and that test asserts so. Upstream now resolves a local branch
+  and a remote ref with the same name itself
+  ([pingdotgg/t3code#45817](https://github.com/pingdotgg/t3code/pull/45817)): a mixed list
+  hides the remote ref unless `includeMatchingRemoteRefs` is set, and clients merge ref
+  pages preferring the local branch. The fork therefore dropped its own local-before-remote
+  order and keeps upstream's order (current, default, then local before remote) inside the
+  exact matches; upstream's colliding-ref test expects a default remote ref first.
 
 Drop the default base branch when upstream lets a project choose the base branch for
 new worktrees, the fetch stage detail when upstream reports it again, and the exact-match

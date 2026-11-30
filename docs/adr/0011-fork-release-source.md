@@ -3,7 +3,7 @@
 - Status: accepted
 - Date: 2026-10-04
 - Tracking: [Fryuni/t3code#47](https://github.com/Fryuni/t3code/pull/47)
-- Compared with upstream: `pingdotgg/t3code` at `2547fb284` (2026-11-28)
+- Compared with upstream: `pingdotgg/t3code` at `3807f8d47` (2026-11-30)
 
 **Operational rule.** This feature and any reset or sync onto upstream must land on
 `main` in the same push, and
@@ -54,7 +54,11 @@ but not Blacksmith runners
 or upstream's per-change job gating, so its `ci-changes` action is dropped as well, nor
 its Blacksmith apt mirror setup (`setup-apt-mirrors`), its two `Test Web` shard jobs
 ([pingdotgg/t3code#34554](https://github.com/pingdotgg/t3code/pull/34554)), or its server
-Vitest module cache, which is keyed to its `changes` job.
+Vitest module cache, which is keyed to its `changes` job. The fork builds neither the
+macOS desktop app nor the native mobile apps, so `ci.yml` runs on Linux only: syncs drop
+upstream's `Mobile Native Changes` and `Mobile Native Static Analysis` jobs and any other
+macOS job. GitHub's `macos-26` runners left the lint queued until it was cancelled.
+`vp run lint:mobile` stays available locally.
 Upstream's shared task cache
 ([pingdotgg/t3code#24693](https://github.com/pingdotgg/t3code/pull/24693)) needs its
 organization's token. `setup-ci-deps` keeps upstream's step, which only runs in
@@ -122,7 +126,9 @@ in the web, mobile, and desktop bundles, which have no define. In a fork build:
   drafts and prereleases, read by
   [`latestRelease.ts`](../../apps/server/src/cloud/latestRelease.ts). `t3 update`
   moves to it and rejects `--channel`. An explicit `t3 update <version>` is still
-  honored, but only fork versions can be downloaded.
+  honored, but only fork versions can be downloaded. Upstream's `--github-token`
+  ([pingdotgg/t3code#45692](https://github.com/pingdotgg/t3code/pull/45692)) reaches its
+  channel walk through `resolveUpdateTarget`; fork builds use the token only to download.
 - Remote self-updates ([`selfUpdate.ts`](../../apps/server/src/cloud/selfUpdate.ts))
   ignore the client's requested version and move to the fork's latest release. They
   skip upstream's Stable/Nightly crossing check
@@ -198,7 +204,7 @@ own downgrade check and `--allow-downgrade`.
 ## Known caveats
 
 - **Version scheme.** The core comes from `apps/server/package.json`, `0.1.13` at
-  upstream `2547fb284`, so builds are `0.1.13-fork.*`. A `-fork.` suffix is a semver
+  upstream `3807f8d47`, so builds are `0.1.13-fork.*`. A `-fork.` suffix is a semver
   prerelease. These builds sort above earlier fork releases with a lower core but below
   upstream's stable `0.1.13`, while upstream labels newer code `0.1.14-nightly.*`. `cliReleaseChannelOf`
   classifies them as stable. The server-side re-target makes the order harmless for

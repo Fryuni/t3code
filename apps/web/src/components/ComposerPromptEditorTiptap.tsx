@@ -1582,9 +1582,7 @@ function ComposerPromptEditorTiptapInner(
           return handled;
         },
         handleTextInput: (view, from, to, text, defaultTransaction) => {
-          return (
-            !literalText && surroundComposerSelection(view, from, to, text, defaultTransaction)
-          );
+          return richText && surroundComposerSelection(view, from, to, text, defaultTransaction);
         },
         handlePaste: (view, event) => {
           const clipboardData = event.clipboardData;

@@ -2,7 +2,7 @@
 
 - Status: accepted
 - Date: 2026-10-09
-- Compared with upstream: `pingdotgg/t3code` at `2547fb284` (2026-11-28)
+- Compared with upstream: `pingdotgg/t3code` at `3807f8d47` (2026-11-30)
 
 Opening the PR page without a project filter can load PRs across hundreds of
 projects, and finding the project in the filter can itself be cumbersome. The

@@ -2,7 +2,7 @@
 
 - Status: accepted
 - Date: 2026-10-14
-- Compared with upstream: `pingdotgg/t3code` at `2547fb284` (2026-11-28)
+- Compared with upstream: `pingdotgg/t3code` at `3807f8d47` (2026-11-30)
 
 The composer's selection-surround shortcut treated every nonempty text-input
 replacement range as selected text. Dead keys also replace provisional text when
@@ -17,9 +17,8 @@ still holds the pre-composition selection. ProseMirror already tracks that pendi
 edit, so the composer needs no separate composition state or timeout. Keep native
 replacement behavior for composition, and preserve surrounding
 deliberately selected text with quotes, brackets, and formatting markers. The
-[shared handler](../../apps/web/src/composer-selection-surround.ts) applies to both
-plain and rich-text composers on web and desktop; mobile uses a separate native
-editor. No provider, transport, or connection-mode behavior changes.
+[shared handler](../../apps/web/src/composer-selection-surround.ts) applies to the
+rich-text composer on web and desktop; mobile uses a separate native editor. No provider, transport, or connection-mode behavior changes.
 
 A quote entered through a dead-key sequence replaces selected text, as in a native
 input. The surrounding shortcut applies to direct character input.
@@ -39,7 +38,9 @@ handler calls upstream's `surroundSelectionWithMark` after its guards, and the f
 regressions expect a mark for those three. Upstream later skips its mention-boundary check
 for a selection inside one code block
 ([pingdotgg/t3code#43609](https://github.com/pingdotgg/t3code/pull/43609)); the shared handler
-took that guard too.
+took that guard too. Upstream then turned selection wrapping off in the plain-text composer
+([pingdotgg/t3code#30170](https://github.com/pingdotgg/t3code/pull/30170)), so the editor
+calls the shared handler only when rich text is on.
 
 When updating from upstream, preserve the selection, composing, and transaction
 metadata guards. Keep regressions for both collapsed carets and selected text,
