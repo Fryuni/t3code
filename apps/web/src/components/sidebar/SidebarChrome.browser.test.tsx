@@ -86,7 +86,7 @@ vi.mock(import("../ui/sidebar"), async (original) => ({
   SidebarMenuButton: "button" as never,
   SidebarMenuItem: "li" as never,
   SidebarTrigger: "button" as never,
-  useSidebar: (() => ({ isMobile: false, setOpenMobile: () => undefined })) as never,
+  useSidebarMobile: (() => ({ isMobile: false, setOpenMobile: () => undefined })) as never,
 }));
 vi.mock(import("./SidebarUpdatePill"), async (original) => ({
   ...(await original()),
