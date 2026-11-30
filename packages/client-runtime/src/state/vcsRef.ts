@@ -1,4 +1,8 @@
-import type { EnvironmentId, VcsRef as ContractVcsRef } from "@t3tools/contracts";
+import type {
+  EnvironmentId,
+  VcsListRefsResult,
+  VcsRef as ContractVcsRef,
+} from "@t3tools/contracts";
 
 export interface VcsRefTarget {
   readonly environmentId: EnvironmentId | null;
@@ -16,4 +20,18 @@ export function canCheckoutBranchInNewWorktree(
   ref: Pick<VcsRef, "current" | "worktreePath"> | null | undefined,
 ): boolean {
   return ref != null && !ref.current && !ref.worktreePath;
+}
+
+export function mergeBranchRefPages(pages: ReadonlyArray<VcsListRefsResult>) {
+  const refs = new Map<string, VcsRef>();
+  for (const page of pages) {
+    for (const ref of page.refs) {
+      const previous = refs.get(ref.name);
+      // Older servers can return both refs for a short name that checks out the local branch.
+      if (!ref.isRemote || previous === undefined || previous.isRemote) {
+        refs.set(ref.name, ref);
+      }
+    }
+  }
+  return [...refs.values()];
 }

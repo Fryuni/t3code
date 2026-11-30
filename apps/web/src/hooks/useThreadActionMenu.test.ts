@@ -80,6 +80,10 @@ vi.mock("../state/environments", () => ({
   readEnvironmentConnected: (environmentId: string) =>
     state.connectedEnvironments.has(environmentId),
 }));
+vi.mock("../state/threadHandoff", () => ({
+  openThreadHandoffDialog: () => {},
+  readCanMoveThreads: () => false,
+}));
 vi.mock("../state/threads", () => ({ threadEnvironment: { updateMetadata: "metadata" } }));
 vi.mock("../state/use-atom-command", () => ({
   useAtomCommand: () => async () => {
