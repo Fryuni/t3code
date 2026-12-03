@@ -230,6 +230,7 @@ const exitedHandle = (stdout: string) =>
   ChildProcessSpawner.makeHandle({
     pid: ChildProcessSpawner.ProcessId(FAKE_PID),
     exitCode: Effect.succeed(ChildProcessSpawner.ExitCode(0)),
+    exitStatus: Effect.succeed({ _tag: "Exited", code: ChildProcessSpawner.ExitCode(0) }),
     isRunning: Effect.succeed(false),
     kill: () => Effect.void,
     unref: Effect.succeed(Effect.void),
@@ -8218,6 +8219,7 @@ describe("PiRpc protocol v2", () => {
             ChildProcessSpawner.makeHandle({
               pid: ChildProcessSpawner.ProcessId(FAKE_PID),
               exitCode: Effect.never,
+              exitStatus: Effect.never,
               isRunning: Effect.succeed(true),
               kill: () => Effect.void,
               unref: Effect.succeed(Effect.void),

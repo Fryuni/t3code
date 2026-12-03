@@ -511,6 +511,7 @@ it("saves the effort chosen in the picker over the previously remembered effort"
         models: [{ slug: "test-model", name: "Test Model", isCustom: false, capabilities: null }],
       },
     ],
+    environment: { capabilities: {} },
   });
   await screen.render(true);
   const options = [{ id: "reasoningEffort", value: "high" }];
