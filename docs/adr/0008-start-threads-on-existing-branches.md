@@ -3,7 +3,7 @@
 - Status: accepted
 - Date: 2026-10-04
 - Tracking: [Fryuni/t3code#8](https://github.com/Fryuni/t3code/pull/8), [Fryuni/t3code#14](https://github.com/Fryuni/t3code/pull/14), [Fryuni/t3code#85](https://github.com/Fryuni/t3code/pull/85)
-- Compared with upstream: `pingdotgg/t3code` at `3807f8d47` (2026-11-30)
+- Compared with upstream: `pingdotgg/t3code` at `e0661db2c` (2026-12-03)
 
 Upstream's **New worktree** mode always creates a branch: the selected ref is
 only a base, and the thread works on a fresh temporary branch that is renamed
@@ -162,6 +162,13 @@ out looks like a temporary one. Upstream also stopped offering worktree modes fo
 repository, such as a No project draft
 ([pingdotgg/t3code#41269](https://github.com/pingdotgg/t3code/pull/41269)); **Check out in
 worktree** sits in the same workspace menu, so it is hidden there too.
+Upstream then let the toolbar's branch value be unknown until the checkout's status loads
+([pingdotgg/t3code#47434](https://github.com/pingdotgg/t3code/pull/47434)); the fork keeps a
+pending existing-branch choice empty on top of that. Upstream's first browser test of the
+branch selector renders it for real
+([pingdotgg/t3code#47260](https://github.com/pingdotgg/t3code/pull/47260)), while the fork's
+pending-selection tests mock its modules, so those live in their own
+`BranchToolbarBranchSelector.pendingBranch.browser.test.tsx`.
 
 ## Continue on the current branch from the command palette
 

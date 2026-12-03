@@ -2,7 +2,7 @@
 
 - Status: accepted
 - Date: 2026-11-19
-- Compared with upstream: `pingdotgg/t3code` at `3807f8d47` (2026-11-30)
+- Compared with upstream: `pingdotgg/t3code` at `e0661db2c` (2026-12-03)
 
 Upstream translated the whole web, desktop, and mobile interface into every supported
 language ([pingdotgg/t3code#37893](https://github.com/pingdotgg/t3code/pull/37893)).
@@ -27,6 +27,13 @@ of the catalogs.
 Upstream added Polish ([pingdotgg/t3code#41463](https://github.com/pingdotgg/t3code/pull/41463)),
 so the fork's keys are translated in `pl.json` too, using that catalog's terms (`worktree`,
 `checkout`, `gałąź bazowa`, `pull requesty`).
+
+Upstream moved to General Translation v12
+([pingdotgg/t3code#46460](https://github.com/pingdotgg/t3code/pull/46460)): messages are
+tagged templates (`` gt`…` ``, `` msg({ context })`…` ``) and catalogs store a message with
+values as a tree, such as `["Showing ", ["environment"]]`. `gt("…")` no longer typechecks, so
+the fork's copy uses the template form too. The sync that took this regenerated the catalogs
+and carried each fork translation over from its old ICU string into the tree form.
 
 When updating from upstream, resolve conflicts with upstream's wrapping, run
 `vp run i18n:generate` in `apps/web` and `apps/mobile`, and translate every fork key still in
