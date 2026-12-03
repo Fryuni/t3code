@@ -3,7 +3,7 @@
 - Status: accepted
 - Date: 2026-09-19
 - Tracking: [Fryuni/t3code#27](https://github.com/Fryuni/t3code/issues/27)
-- Compared with upstream: `pingdotgg/t3code` at `3807f8d47` (2026-11-30)
+- Compared with upstream: `pingdotgg/t3code` at `e0661db2c` (2026-12-03)
 
 Upstream already records Forgejo web URLs and pull-request authorities, but its
 repository comparisons lower-case the entire path and its canonical identity
@@ -120,15 +120,21 @@ visible links carry canonical keys. Upstream's `visibleThreadPullRequests` in
 `@t3tools/shared` cannot reach a registry and only filters. The factory therefore
 returns a `visibleThreadPullRequests` that also canonicalizes keys. The server's
 and client-runtime's bound `threadPullRequests` modules export that version.
-Modules that import the shared one directly only count or filter links.
+Modules that import the shared one directly only count or filter links. Upstream's clients
+now cache derived chains and badges by the links array
+([pingdotgg/t3code#46827](https://github.com/pingdotgg/t3code/pull/46827)), so the fork's
+version keeps the caller's array when no key changes and caches its result per array.
 
-Upstream now records the web's shared PR summary observations where list,
-detail, and check reads land, keyed by project, repository, and number without
-the host. A project can read change requests on another host through another
-checkout or a public host, so the fork keeps the reference's host in that key.
-Legacy thread links recover theirs from the URL, which keeps the web port. The
-repository folds with `normalizeSourceControlRepository`, so case-distinct mounts
-stay apart.
+Upstream records the web's shared PR summary observations where list, detail,
+and check reads land. A project can read change requests on another host through
+another checkout or a public host, so the fork kept the reference's host in that
+key. **Implemented upstream:**
+[pingdotgg/t3code#46815](https://github.com/pingdotgg/t3code/pull/46815) keys an
+observation by host whenever the reference has one, through client-runtime's bound
+`threadPullRequestKeyOf`, which applies this rule, and fills a missing host from the
+project's identity. The fork keeps upstream's key. Only a reference that still has no
+host differs: its repository folds with `normalizeSourceControlRepository` instead of
+upstream's whole-path lower-casing, so case-distinct mounts stay apart.
 
 Upstream's PR service now reads every repository a multi-repository project tracks, and
 matches a reference and its line counts by host and lower-cased repository

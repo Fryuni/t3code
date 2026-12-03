@@ -1,9 +1,9 @@
 # ADR 0004: Prefer the thread's checkout when opening PR URLs
 
-- Status: accepted
+- Status: superseded by upstream ([pingdotgg/t3code#46287](https://github.com/pingdotgg/t3code/pull/46287))
 - Date: 2026-09-21
 - Tracking: [Fryuni/t3code#29](https://github.com/Fryuni/t3code/issues/29)
-- Compared with upstream: `pingdotgg/t3code` at `3807f8d47` (2026-11-30)
+- Compared with upstream: `pingdotgg/t3code` at `e0661db2c` (2026-12-03)
 
 Upstream opens PR links through a URL-based
 [shared opener](../../apps/web/src/lib/openPullRequestLink.ts), which selects the
@@ -41,4 +41,8 @@ upstream unchanged. Forgejo instance matching uses the shared rules from
 [ADR 0002](0002-forgejo-repository-identity.md), so checkout preference cannot
 collapse distinct ports or case-sensitive mounts.
 
-Drop this when upstream's web opener passes the thread's project itself.
+**Implemented upstream:** [pingdotgg/t3code#46287](https://github.com/pingdotgg/t3code/pull/46287)
+made the web opener pass the thread's project to `pullRequestLinkPanelTarget`, whose `projectId`
+is now required, and the thread's PR panel passes its own. The fork keeps upstream's code and
+has no change left here. Keep this record only for the reasoning; nothing needs preserving
+during later syncs.

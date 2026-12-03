@@ -76,9 +76,9 @@ export function useOpenPullRequestList() {
     // An incomplete or cached catalog cannot establish that a persisted scope is gone.
     const disabledReason =
       scopeKey !== null && group === undefined && !allProjectSnapshotsReady
-        ? gt("Waiting for projects")
+        ? gt`Waiting for projects`
         : group !== undefined && project === undefined
-          ? gt("Pull requests unavailable for this project")
+          ? gt`Pull requests unavailable for this project`
           : null;
     return { project, disabledReason };
   };
