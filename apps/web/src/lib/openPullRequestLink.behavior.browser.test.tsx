@@ -29,6 +29,7 @@ import { act, render } from "../../test/render";
 const state = vi.hoisted(() => ({
   registry: undefined as AtomRegistry.AtomRegistry | undefined,
   projects: [] as ReadonlyArray<EnvironmentProject>,
+  thread: null as Thread | null,
 }));
 vi.mock(import("../rpc/atomRegistry"), async (original) => {
   const actual = await original();
@@ -44,9 +45,9 @@ vi.mock(import("../rpc/atomRegistry"), async (original) => {
     }),
   };
 });
-// The primary environment, server configs, and project list derive from the connection
-// catalog, whose load can land mid-test and replace a seeded value. The tests seed plain atoms
-// instead, and stub the opener's click-time project read.
+// The primary environment, server configs, project list, and thread shells derive from the
+// connection catalog, whose load can land mid-test and replace a seeded value. The tests seed
+// plain atoms instead, and stub the opener's click-time project and thread reads.
 vi.mock(import("../state/primaryEnvironment"), async (original) => {
   const { Atom } = await import("effect/reactivity");
   return { ...(await original()), primaryEnvironmentIdAtom: Atom.make<EnvironmentId | null>(null) };
@@ -61,6 +62,10 @@ vi.mock(import("../state/server"), async (original) => {
 vi.mock(import("../state/entities"), async (original) => ({
   ...(await original()),
   readProjects: () => state.projects,
+  readThreadShell: ((ref: { environmentId: string; threadId: string }) =>
+    state.thread?.environmentId === ref.environmentId && state.thread.id === ref.threadId
+      ? state.thread
+      : null) as never,
 }));
 
 import {
@@ -196,6 +201,7 @@ function click() {
 
 function setup(): Disposable {
   state.projects = [];
+  state.thread = null;
   __setClientSettingsForTests(DEFAULT_CLIENT_SETTINGS);
   useRightPanelStore.setState({ byThreadKey: {}, userActionRevisionByThreadKey: {} });
   return { [Symbol.dispose]: () => __resetClientSettingsPersistenceForTests() };
@@ -215,6 +221,7 @@ async function mount({
   await using stack = new AsyncDisposableStack();
   const ref = scopeThreadRef(currentThread.environmentId, currentThread.id);
   state.projects = projects;
+  state.thread = currentThread;
   const registry = AtomRegistry.make({
     initialValues: [
       [

@@ -43,6 +43,9 @@ collapse distinct ports or case-sensitive mounts.
 
 **Implemented upstream:** [pingdotgg/t3code#46287](https://github.com/pingdotgg/t3code/pull/46287)
 made the web opener pass the thread's project to `pullRequestLinkPanelTarget`, whose `projectId`
-is now required, and the thread's PR panel passes its own. The fork keeps upstream's code and
-has no change left here. Keep this record only for the reasoning; nothing needs preserving
-during later syncs.
+is now required, and the thread's PR panel passes its own. The fork keeps upstream's code. Its
+only remaining piece is the behavior test
+[`openPullRequestLink.behavior.browser.test.tsx`](../../apps/web/src/lib/openPullRequestLink.behavior.browser.test.tsx),
+kept as a check on upstream's preference. It stubs the opener's thread read along with its
+project read, because a connection catalog load during a busy test run can replace the seeded
+thread. Drop the test if it gets in the way of a sync.
