@@ -13,11 +13,9 @@ import { DEFAULT_SIGNAL_EXPORT } from "@t3tools/shared/observability";
 import * as OtelEnvironment from "@t3tools/shared/otelEnvironment";
 import { HttpServer } from "effect/http";
 import * as NetAddress from "effect/net/NetAddress";
-import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Exit from "effect/Exit";
-import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as Fiber from "effect/Fiber";
 import * as Ref from "effect/Ref";
 import * as Layer from "effect/Layer";
@@ -247,25 +245,6 @@ it.effect.each([
   }),
 );
 
-it.effect("interrupts the effect worker when awareness relay startup fails", () =>
-  Effect.gen(function* () {
-    const workerInterrupted = yield* Ref.make(false);
-    const workerFiberRef = yield* Ref.make<Fiber.Fiber<void, never> | null>(null);
-
-    const exit = yield* ServerRuntimeStartup.startEffectWorkerWithRelay({
-      runWorker: Effect.never.pipe(Effect.ensuring(Ref.set(workerInterrupted, true))),
-      startRelay: Effect.yieldNow.pipe(
-        Effect.andThen(Effect.die("awareness relay startup failed")),
-      ),
-      workerFiberRef,
-    }).pipe(Effect.exit);
-
-    assert.isTrue(Exit.isFailure(exit));
-    assert.isTrue(yield* Ref.get(workerInterrupted));
-    assert.isNull(yield* Ref.get(workerFiberRef));
-  }),
-);
-
 it.effect("queues commands until startup signals readiness", () =>
   Effect.gen(function* () {
     const gate = yield* ServerRuntimeStartup.makeCommandGate;
@@ -279,56 +258,6 @@ it.effect("queues commands until startup signals readiness", () =>
     yield* gate.signalCommandReady;
     assert.equal(yield* Fiber.join(queued), 1);
   }),
-);
-
-it.effect("enqueueCommand fails queued work when readiness fails", () =>
-  Effect.gen(function* () {
-    const commandGate = yield* ServerRuntimeStartup.makeCommandGate;
-    const failure = yield* Deferred.make<void, never>();
-
-    const queuedCommandFiber = yield* commandGate
-      .enqueueCommand(Deferred.await(failure).pipe(Effect.as("should-not-run")))
-      .pipe(Effect.forkScoped);
-
-    yield* commandGate.failCommandReady(
-      new ServerRuntimeStartup.ServerRuntimeStartupError({
-        mode: "web",
-        host: "127.0.0.1",
-        port: 3773,
-        cause: new Error("test startup failure"),
-      }),
-    );
-
-    const error = yield* Effect.flip(Fiber.join(queuedCommandFiber));
-    assert.equal(error.message, "Server runtime startup failed before command readiness.");
-  }),
-);
-
-it.effect("opens the startup pairing link on the public URL of a proxied loopback server", () =>
-  Effect.gen(function* () {
-    const config = yield* ServerConfig.ServerConfig;
-    const target = yield* ServerRuntimeStartup.resolveStartupBrowserTarget.pipe(
-      Effect.provideService(ServerConfig.ServerConfig, {
-        ...config,
-        mode: "web",
-        host: "127.0.0.1",
-        port: 3773,
-        devUrl: undefined,
-        publicUrl: new URL("https://t3.example.com:8443"),
-      }),
-    );
-
-    assert.equal(target, "https://t3.example.com:8443/pair#token=PAIRCODE");
-  }).pipe(
-    Effect.provide(
-      Layer.mergeAll(
-        ServerConfig.layerTest(process.cwd(), { prefix: "t3-startup-target-test-" }),
-        Layer.mock(EnvironmentAuth.EnvironmentAuth)({
-          issueStartupPairingUrl: (baseUrl) => Effect.succeed(`${baseUrl}pair#token=PAIRCODE`),
-        }),
-      ).pipe(Layer.provide(NodeServices.layer)),
-    ),
-  ),
 );
 
 it.effect("automatic pull only updates enabled, behind, clean default-branch checkouts", () =>

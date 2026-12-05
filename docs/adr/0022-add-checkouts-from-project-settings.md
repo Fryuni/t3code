@@ -2,7 +2,7 @@
 
 - Status: accepted
 - Date: 2026-10-18
-- Compared with upstream: `pingdotgg/t3code` at `e0661db2c` (2026-12-03)
+- Compared with upstream: `pingdotgg/t3code` at `e381aa7c0` (2026-12-05)
 
 The **Checkouts** section in a project's settings appeared only when the project
 already had more than one checkout. A project checked out on one machine gave no
@@ -39,9 +39,10 @@ identity resolver, and again in the add-to-machine dialog for older servers, wit
 `withoutRemoteCredentials` and its one-line dialog change, and mobile's
 [`projectCheckoutCloneUrl`](../../packages/client-runtime/src/operations/projects.ts) calls
 upstream's helper. Upstream's helper left SSH URLs alone, which forwarded a password written
-into an `ssh://` remote, so the fork's one change to it cuts that password and keeps the user, as
-the fork's helper did. The server's identity and PR review guide go through the same helper, so
-their remotes lose it too.
+into an `ssh://` remote, so the fork changed it to cut that password and keep the user, as the
+fork's helper did. **Implemented upstream:** the helper now drops any non-HTTP URL's password and
+keeps an SSH URL's user ([pingdotgg/t3code#46610](https://github.com/pingdotgg/t3code/pull/46610)),
+so the fork keeps upstream's `cloneUrl.ts` and its tests unchanged.
 
 Upstream then added a dialog that clones a project onto another machine from the
 composer's **Run on** picker

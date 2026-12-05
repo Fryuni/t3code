@@ -2,7 +2,7 @@
 
 - Status: accepted
 - Date: 2026-10-24
-- Compared with upstream: `pingdotgg/t3code` at `e0661db2c` (2026-12-03)
+- Compared with upstream: `pingdotgg/t3code` at `e381aa7c0` (2026-12-05)
 
 Most server settings can be edited once for **All environments**, but
 **Settings → Providers** always showed one environment. Users who run the same

@@ -3,7 +3,7 @@
 - Status: superseded by upstream ([pingdotgg/t3code#46287](https://github.com/pingdotgg/t3code/pull/46287))
 - Date: 2026-09-21
 - Tracking: [Fryuni/t3code#29](https://github.com/Fryuni/t3code/issues/29)
-- Compared with upstream: `pingdotgg/t3code` at `e0661db2c` (2026-12-03)
+- Compared with upstream: `pingdotgg/t3code` at `e381aa7c0` (2026-12-05)
 
 Upstream opens PR links through a URL-based
 [shared opener](../../apps/web/src/lib/openPullRequestLink.ts), which selects the

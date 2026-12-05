@@ -3,7 +3,7 @@
 - Status: accepted
 - Date: 2026-10-04
 - Tracking: [Fryuni/t3code#7](https://github.com/Fryuni/t3code/pull/7)
-- Compared with upstream: `pingdotgg/t3code` at `e0661db2c` (2026-12-03)
+- Compared with upstream: `pingdotgg/t3code` at `e381aa7c0` (2026-12-05)
 
 Upstream works out whether a server is reachable from other machines by looking
 only at the address it binds. Its remote routes are binding a LAN or tailnet
@@ -111,7 +111,11 @@ URL is usually TLS terminated by the operator's proxy, so
 it; an `http` public URL still gets it. Upstream's background service now prints only its
 address and the `t3 pair` hint instead of pairing details
 ([pingdotgg/t3code#43052](https://github.com/pingdotgg/t3code/pull/43052)); both outputs read the
-address from `resolveServeConnectionString`, which prefers the public URL.
+address from `resolveServeConnectionString`, which prefers the public URL. Upstream's web
+mode now prints the startup pairing URL in the terminal and opens the browser on the pairing
+page without the token ([pingdotgg/t3code#49261](https://github.com/pingdotgg/t3code/pull/49261));
+the printed URL uses the public URL, and the browser still opens the local origin, since it runs
+on the server's machine.
 
 There is no settings UI or desktop IPC for it. The public URL is a fact about the
 deployment, owned by whoever runs the proxy, so it is configured where the server
