@@ -3,7 +3,7 @@
 - Status: accepted
 - Date: 2026-10-04
 - Tracking: [Fryuni/t3code#47](https://github.com/Fryuni/t3code/pull/47)
-- Compared with upstream: `pingdotgg/t3code` at `e0661db2c` (2026-12-03)
+- Compared with upstream: `pingdotgg/t3code` at `e381aa7c0` (2026-12-05)
 
 **Operational rule.** This feature and any reset or sync onto upstream must land on
 `main` in the same push, and
@@ -31,9 +31,9 @@ Upstream has no reason to support other release sources, and its release pipelin
 workflows need its organization's runners, secrets, and stores, so syncs drop any
 upstream adds, such as `mobile-android-apk.yml`, `agent-context-budget.yml`,
 `mobile-fingerprint-label.yml`, `mobile-eas-preview-fork.yml`, `mobile-dev-client.yml`,
-`pr-limits.yml`, `issue-vouch.yml`, `mobile-eas-preview-build.yml`, and
-`mobile-eas-production-build.yml`, along with scripts only they use, such as
-`.github/scripts/mirror-play-apk.cjs`, `pr-limits.cjs`, `test-delta.cjs`,
+`pr-limits.yml`, `issue-vouch.yml`, `mobile-eas-preview-build.yml`,
+`mobile-eas-production-build.yml`, and `mobile-nitro-cd.yml`, along with scripts only they use, such as
+`.github/scripts/mirror-play-apk.cjs`, `asc-next-build-number.mjs`, `apps/mobile-nitro/scripts/ios-release-identity.ts`, `pr-limits.cjs`, `test-delta.cjs`,
 `set-release-version.cjs`, `set-mobile-version.cjs`, and `workflow-credentials.test.cjs`, which
 only checks upstream's release and preview workflows,
 `mobile-preview-comment.cjs`, and `mobile-ios-preview-record.cjs`, and the composite actions only they use, such as
@@ -44,7 +44,7 @@ only checks upstream's release and preview workflows,
 `scripts/generate-release-notes.ts`
 ([pingdotgg/t3code#26893](https://github.com/pingdotgg/t3code/pull/26893)), which only
 upstream's `release.yml` runs: it stays, because
-[release.md](../operations/03_release.md) describes it and knip reaches it through its test. `ci.yml` itself keeps the fork's
+[release.md](../operations/03_release.md) describes it; upstream deleted its test ([pingdotgg/t3code#49319](https://github.com/pingdotgg/t3code/pull/49319)), so [`knip.jsonc`](../../knip.jsonc) lists it as an entry. `ci.yml` itself keeps the fork's
 layout for GitHub-hosted runners and the check names the `main` ruleset requires
 (`Check`, `Test`, `Test Server 1` to `3`, `Rust`). Syncs port the upstream steps new
 code needs, such as Chromium for the web browser tests or the Linear GraphQL and i18n
@@ -204,7 +204,7 @@ own downgrade check and `--allow-downgrade`.
 ## Known caveats
 
 - **Version scheme.** The core comes from `apps/server/package.json`, `0.1.13` at
-  upstream `e0661db2c`, so builds are `0.1.13-fork.*`. A `-fork.` suffix is a semver
+  upstream `e381aa7c0`, so builds are `0.1.13-fork.*`. A `-fork.` suffix is a semver
   prerelease. These builds sort above earlier fork releases with a lower core but below
   upstream's stable `0.1.13`, while upstream labels newer code `0.1.14-nightly.*`. `cliReleaseChannelOf`
   classifies them as stable. The server-side re-target makes the order harmless for

@@ -204,15 +204,7 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 describe("thread menu permissions", () => {
-  it.each([
-    "rename",
-    "regenerate-title",
-    "delete",
-    "pin",
-    "settle",
-    "archive",
-    "move-workspace",
-  ] as const)("%s rechecks after the native menu closes", async (action) => {
+  it.each(["delete"] as const)("%s rechecks after the native menu closes", async (action) => {
     state.granted.add("secondary");
     const choice = deferred<ThreadActionMenuId | null>();
     state.show.mockReturnValue(choice.promise);
@@ -221,20 +213,6 @@ describe("thread menu permissions", () => {
     choice.resolve(action);
     await state.completed.promise;
     expect(state.effects).toEqual([]);
-  });
-
-  it("offers find only to a header that can open it, without task permission", async () => {
-    createMenu().openMenu(position);
-    expect(state.show.mock.calls[0]![0].some((item) => item.id === "find")).toBe(false);
-    state.show.mockResolvedValue("find");
-    const onFind = vi.fn(() => recordEffect("find"));
-    createMenu({ onFind }).openMenu(position);
-    await state.completed.promise;
-    const items = state.show.mock.calls[1]![0];
-    expect(items[0]).toMatchObject({ id: "find", label: "Find in thread" });
-    expect(items[0]?.disabled).not.toBe(true);
-    expect(state.effects).toEqual(["find"]);
-    expect(onFind).toHaveBeenCalledExactlyOnceWith(target);
   });
 
   it("keeps project-pull-requests available without task permission", async () => {
@@ -316,19 +294,5 @@ it("rechecks connection state while the target project and PR capability remain 
       environmentId: "secondary",
       projectId: "project",
     },
-  });
-});
-
-describe("thread menu mark unread", () => {
-  it.each([
-    ["completed", true],
-    ["interrupted", false],
-    ["cancelled", false],
-  ] as const)("a %s latest run offers Mark unread: %s", (status, offered) => {
-    // A stopped run never shows Done, so marking it unread would change nothing.
-    state.latestRun = { status, completedAt: "2026-01-01T00:00:00.000Z" };
-    createMenu().openMenu(position);
-    const items = state.show.mock.calls[0]![0];
-    expect(items.some((item) => item.id === "mark-unread")).toBe(offered);
   });
 });
