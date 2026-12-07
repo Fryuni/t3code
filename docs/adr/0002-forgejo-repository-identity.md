@@ -3,7 +3,7 @@
 - Status: accepted
 - Date: 2026-09-19
 - Tracking: [Fryuni/t3code#27](https://github.com/Fryuni/t3code/issues/27)
-- Compared with upstream: `pingdotgg/t3code` at `e381aa7c0` (2026-12-05)
+- Compared with upstream: `pingdotgg/t3code` at `84e358789` (2026-12-07)
 
 Upstream already records Forgejo web URLs and pull-request authorities, but its
 repository comparisons lower-case the entire path and its canonical identity
@@ -144,7 +144,12 @@ PR panel's legacy-link check, which upstream now lower-cases too, folds the same
 also keeps a mounted Forgejo project's scheme and port in a PR's fallback URL when the
 repository matches its `webUrl` path
 ([pingdotgg/t3code#44521](https://github.com/pingdotgg/t3code/pull/44521)), but that path is
-lower-cased, so the fork's rules above still apply.
+lower-cased, so the fork's rules above still apply. Upstream's scoped PR refreshes index each
+project's repositories by the list cursor key
+([pingdotgg/t3code#48507](https://github.com/pingdotgg/t3code/pull/48507)). That key keeps the
+fork's fold; the refresh's own dedupe keys know no provider, so they fold only owner/name, and
+its sibling-project lookup keeps upstream's lower-cased comparison, which can only invalidate
+one cache too many.
 
 Upstream's client patches PR readers from the host's reply to an action
 ([pingdotgg/t3code#25761](https://github.com/pingdotgg/t3code/pull/25761)) and matches them

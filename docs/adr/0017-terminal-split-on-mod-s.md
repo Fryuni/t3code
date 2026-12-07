@@ -2,7 +2,7 @@
 
 - Status: accepted
 - Date: 2026-10-11
-- Compared with upstream: `pingdotgg/t3code` at `e381aa7c0` (2026-12-05)
+- Compared with upstream: `pingdotgg/t3code` at `84e358789` (2026-12-07)
 
 Upstream binds `terminal.split` to `mod+d` and `terminal.splitVertical` to
 `mod+shift+d` while a terminal is focused. Outside macOS `mod` is Ctrl, and
@@ -28,6 +28,10 @@ Upstream now lets a user unassign a default, stored as the rule with `when: "fal
 ([pingdotgg/t3code#28687](https://github.com/pingdotgg/t3code/pull/28687)), and its late
 defaults skip a rule the user unassigned. The fork's loop applies that skip to `replaces`
 entries too, so an unassigned `mod+s` split is not added back.
+Upstream now reads each late default's rules from `DEFAULT_KEYBINDINGS` through
+`defaultKeybinding` ([pingdotgg/t3code#49707](https://github.com/pingdotgg/t3code/pull/49707)).
+The fork's entries read their new rule the same way. The `mod+d` rules they replace are no
+longer defaults, so those stay written out.
 
 When updating from upstream, keep the `mod+s` defaults, the two
 `terminal.split*` migration entries, and the `replaces` handling in startup sync.

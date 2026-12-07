@@ -1,5 +1,6 @@
 import { MessageId } from "@t3tools/contracts";
 import { collectComposerContextReferences } from "@t3tools/shared/composerContextReferences";
+import { trimMessageText } from "@t3tools/shared/model";
 
 // A command name has no further slash, so a first line like `/src/app.ts is broken` stays prose.
 const LEADING_SLASH_COMMAND_PATTERN = /^\/[^\s/]+(?:\s|$)/;
@@ -35,7 +36,7 @@ export function splitLeadingSlashCommands(text: string): {
     if (!isSetupCommandLine(line)) break;
     commands.push(line);
   }
-  const prompt = lines.slice(index).join("\n").trim();
+  const prompt = trimMessageText(lines.slice(index).join("\n"));
   if (prompt === "" && commands.length > 0) {
     return { commands: commands.slice(0, -1), prompt: commands.at(-1)! };
   }
