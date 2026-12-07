@@ -3,7 +3,7 @@
 - Status: superseded by upstream
 - Date: 2026-10-06
 - Tracking: [Fryuni/t3code#54](https://github.com/Fryuni/t3code/pull/54)
-- Compared with upstream: `pingdotgg/t3code` at `e381aa7c0` (2026-12-05)
+- Compared with upstream: `pingdotgg/t3code` at `84e358789` (2026-12-07)
 
 **Superseded.** Upstream added a preview browser on the environment server
 ([pingdotgg/t3code#15328](https://github.com/pingdotgg/t3code/pull/15328), `ac8e9453c`).

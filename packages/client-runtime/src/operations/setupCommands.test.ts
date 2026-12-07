@@ -26,6 +26,17 @@ describe("splitLeadingSlashCommands", () => {
     expect(splitLeadingSlashCommands("// note\nfix it").commands).toEqual([]);
   });
 
+  it("keeps the prompt's first-line indentation", () => {
+    expect(splitLeadingSlashCommands("    const a = 1;\n    const b = 2;")).toEqual({
+      commands: [],
+      prompt: "    const a = 1;\n    const b = 2;",
+    });
+    expect(splitLeadingSlashCommands("/setup\n\n  - one\n  - two\n")).toEqual({
+      commands: ["/setup"],
+      prompt: "  - one\n  - two",
+    });
+  });
+
   it("keeps a line with a context link in the prompt that carries its records", () => {
     const terminal = formatComposerContextReference({
       kind: "terminal",

@@ -3,7 +3,7 @@
 - Status: accepted
 - Date: 2026-10-04
 - Tracking: [Fryuni/t3code#8](https://github.com/Fryuni/t3code/pull/8), [Fryuni/t3code#14](https://github.com/Fryuni/t3code/pull/14), [Fryuni/t3code#85](https://github.com/Fryuni/t3code/pull/85)
-- Compared with upstream: `pingdotgg/t3code` at `e381aa7c0` (2026-12-05)
+- Compared with upstream: `pingdotgg/t3code` at `84e358789` (2026-12-07)
 
 Upstream's **New worktree** mode always creates a branch: the selected ref is
 only a base, and the thread works on a fresh temporary branch that is renamed
@@ -168,7 +168,10 @@ pending existing-branch choice empty on top of that. Upstream's first browser te
 branch selector renders it for real
 ([pingdotgg/t3code#47260](https://github.com/pingdotgg/t3code/pull/47260)), while the fork's
 pending-selection tests mock its modules, so those live in their own
-`BranchToolbarBranchSelector.pendingBranch.browser.test.tsx`.
+`BranchToolbarBranchSelector.pendingBranch.browser.test.tsx`. Upstream now looks up a selected
+branch missing from the loaded refs only when **Start from remote** needs to know whether it is
+remote ([pingdotgg/t3code#49750](https://github.com/pingdotgg/t3code/pull/49750)). The fork
+also looks it up under **Check out in worktree**, which clears a branch another worktree holds.
 
 ## Continue on the current branch from the command palette
 

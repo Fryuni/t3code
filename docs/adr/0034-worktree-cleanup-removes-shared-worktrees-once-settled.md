@@ -2,7 +2,7 @@
 
 - Status: accepted
 - Date: 2026-11-29
-- Compared with upstream: `pingdotgg/t3code` at `e381aa7c0` (2026-12-05)
+- Compared with upstream: `pingdotgg/t3code` at `84e358789` (2026-12-07)
 
 Upstream's storage cleanup keeps any worktree that several threads use without one
 owning thread, reporting "Shared by N threads". A subagent or side chat chain under one
@@ -22,5 +22,10 @@ thread must be settled itself here; it does not inherit its parent's settlement 
 does in a worktree with one owner. A worktree whose threads belong to different projects
 is still always kept, because cleanup rules are set per project and one project's rules
 must not remove a worktree another project's thread uses.
+
+Upstream now keeps a task folder while a thread bound to another checkout in it exists, since
+removal takes the whole folder, and reports "Shared by N threads"
+([pingdotgg/t3code#49939](https://github.com/pingdotgg/t3code/pull/49939)). The fork checks that
+first and keeps it unconditional: this rule covers only threads in the same checkout.
 
 Drop this if upstream removes shared worktrees itself; keep it otherwise.

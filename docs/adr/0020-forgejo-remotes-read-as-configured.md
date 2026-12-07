@@ -2,7 +2,7 @@
 
 - Status: accepted
 - Date: 2026-10-17
-- Compared with upstream: `pingdotgg/t3code` at `e381aa7c0` (2026-12-05)
+- Compared with upstream: `pingdotgg/t3code` at `84e358789` (2026-12-07)
 
 A checkout can set its remote to the Forgejo web URL and let git push over SSH
 through `url.<base>.insteadOf`, for example `https://forge.example/` rewritten to
@@ -32,6 +32,9 @@ and hide the instance from an `insteadOf` checkout until the verdict expires, no
 or a forge CLI's discovery result changes
 ([pingdotgg/t3code#40053](https://github.com/pingdotgg/t3code/pull/40053)). The key
 still drops owner/repo, so one verdict per server remains upstream's design.
+Upstream moved the registry into a shared `makeRegistry` that loads forge drivers on first
+use ([pingdotgg/t3code#50226](https://github.com/pingdotgg/t3code/pull/50226)); the
+configured-URL read and key moved with it, ahead of upstream's lazy discovery specs.
 
 The MCP `link_pull_request` and `watch_pull_request` tools also move a link off
 the clone host. When a URL names the project's repository on the host of its
@@ -43,7 +46,10 @@ host are kept as given. Upstream's `link_pull_requests`
 URLs without a project; the fork passes the thread's project so each URL gets the same
 mapping. Upstream moved that resolver out of the MCP handlers so its PR watch service can
 share it ([pingdotgg/t3code#33389](https://github.com/pingdotgg/t3code/pull/33389)); the
-mapping moved with it, and the service passes the thread's project too.
+mapping moved with it, and the service passes the thread's project too. Upstream's resolver
+now also accepts a URL on a host with no known forge when the tool passes `repository` and
+`number` ([pingdotgg/t3code#49683](https://github.com/pingdotgg/t3code/pull/49683)); the
+clone-host mapping applies only to URLs a forge parses, so the two do not meet.
 
 Upstream rewrote the registry's tests around fake drivers
 ([pingdotgg/t3code#24000](https://github.com/pingdotgg/t3code/pull/24000)). The fork's

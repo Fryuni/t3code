@@ -98,6 +98,12 @@ function isSameKeybindingRule(left: KeybindingRule, right: KeybindingRule): bool
   return keybindingRuleIdentity(left) === keybindingRuleIdentity(right);
 }
 
+function defaultKeybinding(command: KeybindingRule["command"], key: string): KeybindingRule {
+  const rule = DEFAULT_KEYBINDINGS.find((entry) => entry.command === command && entry.key === key);
+  if (!rule) throw new Error(`Missing default keybinding ${command} (${key})`);
+  return rule;
+}
+
 // `alongside` adds a late default next to the untouched earlier default; `replaces` swaps
 // it in place. Either applies once per config, recorded by id.
 const LATE_DEFAULT_KEYBINDINGS: ReadonlyArray<
@@ -108,27 +114,24 @@ const LATE_DEFAULT_KEYBINDINGS: ReadonlyArray<
 > = [
   {
     id: "composer.sendBackground:mod+enter",
-    alongside: {
-      key: "mod+alt+enter",
-      command: "composer.sendBackground",
-      when: "composerFocus && draftThreadRoute",
-    },
-    rule: {
-      key: "mod+enter",
-      command: "composer.sendBackground",
-      when: "composerFocus && draftThreadRoute",
-    },
+    alongside: defaultKeybinding("composer.sendBackground", "mod+alt+enter"),
+    rule: defaultKeybinding("composer.sendBackground", "mod+enter"),
+  },
+  {
+    id: "thread.steerQueuedMessage:ctrl+enter",
+    alongside: defaultKeybinding("thread.steerQueuedMessage", "mod+shift+enter"),
+    rule: defaultKeybinding("thread.steerQueuedMessage", "ctrl+enter"),
   },
   // Ctrl+D is EOF in a terminal outside macOS, so splitting moved off it.
   {
     id: "terminal.split:mod+s",
     replaces: { key: "mod+d", command: "terminal.split", when: "terminalFocus" },
-    rule: { key: "mod+s", command: "terminal.split", when: "terminalFocus" },
+    rule: defaultKeybinding("terminal.split", "mod+s"),
   },
   {
     id: "terminal.splitVertical:mod+shift+s",
     replaces: { key: "mod+shift+d", command: "terminal.splitVertical", when: "terminalFocus" },
-    rule: { key: "mod+shift+s", command: "terminal.splitVertical", when: "terminalFocus" },
+    rule: defaultKeybinding("terminal.splitVertical", "mod+shift+s"),
   },
 ];
 
@@ -137,7 +140,9 @@ function keybindingShortcutContext(rule: KeybindingRule): string | null {
   if (!parsed) return null;
   const encoded = encodeShortcut(parsed);
   if (!encoded) return null;
-  return `${encoded}\u0000${rule.when ?? ""}`;
+  if (rule.when === undefined) return `${encoded}\u0000`;
+  const whenAst = parseKeybindingWhenExpression(rule.when);
+  return `${encoded}\u0000${whenAst ? encodeWhenAst(whenAst) : rule.when}`;
 }
 
 function hasSameShortcutContext(left: KeybindingRule, right: KeybindingRule): boolean {

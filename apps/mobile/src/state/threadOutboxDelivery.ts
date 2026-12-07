@@ -1,4 +1,5 @@
 import { sourceControlClients } from "@t3tools/client-runtime/source-control-clients";
+import { trimMessageText } from "@t3tools/shared/model";
 import { changeRequestTermKind } from "../lib/changeRequestTerm";
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
 import * as Dialog from "../components/ui/Dialog";
@@ -1211,8 +1212,8 @@ export function createThreadOutboxDelivery(): {
     // them, so they keep one message there.
     const firstPrompt =
       currentConfig.environment.capabilities.threadLaunchSetupMessages === true
-        ? splitLeadingSlashCommands(queuedMessage.text.trim())
-        : { commands: [], prompt: queuedMessage.text.trim() };
+        ? splitLeadingSlashCommands(trimMessageText(queuedMessage.text))
+        : { commands: [], prompt: trimMessageText(queuedMessage.text) };
     const deliveryResult = yield* deliveryCommand(threadEnvironment.startTurn, {
       environmentId: queuedMessage.environmentId,
       input: buildProjectThreadStartTurnInput({

@@ -2,7 +2,7 @@
 
 - Status: accepted
 - Date: 2026-10-24
-- Compared with upstream: `pingdotgg/t3code` at `e381aa7c0` (2026-12-05)
+- Compared with upstream: `pingdotgg/t3code` at `84e358789` (2026-12-07)
 
 Many provider plugins turn on a mode with a slash command at the start of a
 session. In T3 Code the first prompt starts the session, so a user had to spend
@@ -92,6 +92,12 @@ prompt's run, so only the prompt carries it, never a setup message.
 Upstream's web send now derives the title seed from the send snapshot, terminal context labels
 included, in `deriveComposerSendTitle`. Single and multiple-model sends pass it the snapshot with
 the prompt left after the split, so the title still comes from the prompt.
+
+Upstream now keeps a sent message's first-line indentation, trimming it with `trimMessageText`
+([pingdotgg/t3code#49803](https://github.com/pingdotgg/t3code/pull/49803),
+[#49927](https://github.com/pingdotgg/t3code/pull/49927)). The prompt left after the split is
+trimmed the same way, and mobile's outbox splits the text `trimMessageText` returns, so an
+indented code block or list after the commands keeps its indentation.
 
 When updating from upstream, preserve the launch-time dispatch order, the
 preparation-failure queue hold, and the capability gate. Remove this if upstream adds an equivalent way to run setup

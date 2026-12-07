@@ -3,7 +3,7 @@
 - Status: accepted
 - Date: 2026-10-04
 - Tracking: [Fryuni/t3code#47](https://github.com/Fryuni/t3code/pull/47)
-- Compared with upstream: `pingdotgg/t3code` at `e381aa7c0` (2026-12-05)
+- Compared with upstream: `pingdotgg/t3code` at `84e358789` (2026-12-07)
 
 **Operational rule.** This feature and any reset or sync onto upstream must land on
 `main` in the same push, and
@@ -32,7 +32,7 @@ workflows need its organization's runners, secrets, and stores, so syncs drop an
 upstream adds, such as `mobile-android-apk.yml`, `agent-context-budget.yml`,
 `mobile-fingerprint-label.yml`, `mobile-eas-preview-fork.yml`, `mobile-dev-client.yml`,
 `pr-limits.yml`, `issue-vouch.yml`, `mobile-eas-preview-build.yml`,
-`mobile-eas-production-build.yml`, and `mobile-nitro-cd.yml`, along with scripts only they use, such as
+`mobile-eas-production-build.yml`, `mobile-nitro-cd.yml`, and `thread-transfer-report.yml`, along with scripts only they use, such as
 `.github/scripts/mirror-play-apk.cjs`, `asc-next-build-number.mjs`, `apps/mobile-nitro/scripts/ios-release-identity.ts`, `pr-limits.cjs`, `test-delta.cjs`,
 `set-release-version.cjs`, `set-mobile-version.cjs`, and `workflow-credentials.test.cjs`, which
 only checks upstream's release and preview workflows,
@@ -53,8 +53,12 @@ actions both files use ([pingdotgg/t3code#33696](https://github.com/pingdotgg/t3
 but not Blacksmith runners
 or upstream's per-change job gating, so its `ci-changes` action is dropped as well, nor
 its Blacksmith apt mirror setup (`setup-apt-mirrors`), its two `Test Web` shard jobs
-([pingdotgg/t3code#34554](https://github.com/pingdotgg/t3code/pull/34554)), or its server
-Vitest module cache, which is keyed to its `changes` job. The fork builds neither the
+([pingdotgg/t3code#34554](https://github.com/pingdotgg/t3code/pull/34554)), its server
+Vitest module cache, which is keyed to its `changes` job, or the steps that publish and
+require the wire benchmark artifacts
+([pingdotgg/t3code#48543](https://github.com/pingdotgg/t3code/pull/48543)) and the thread
+transfer result that only `thread-transfer-report.yml` reads. The benchmark tests still run
+and skip their reports when the path variables are unset. The fork builds neither the
 macOS desktop app nor the native mobile apps, so `ci.yml` runs on Linux only: syncs drop
 upstream's `Mobile Native Changes` and `Mobile Native Static Analysis` jobs and any other
 macOS job. GitHub's `macos-26` runners left the lint queued until it was cancelled.
@@ -203,10 +207,10 @@ own downgrade check and `--allow-downgrade`.
 
 ## Known caveats
 
-- **Version scheme.** The core comes from `apps/server/package.json`, `0.1.13` at
-  upstream `e381aa7c0`, so builds are `0.1.13-fork.*`. A `-fork.` suffix is a semver
+- **Version scheme.** The core comes from `apps/server/package.json`, `0.1.14` at
+  upstream `84e358789`, so builds are `0.1.14-fork.*`. A `-fork.` suffix is a semver
   prerelease. These builds sort above earlier fork releases with a lower core but below
-  upstream's stable `0.1.13`, while upstream labels newer code `0.1.14-nightly.*`. `cliReleaseChannelOf`
+  upstream's stable `0.1.14`, while upstream labels newer code `0.1.15-nightly.*`. `cliReleaseChannelOf`
   classifies them as stable. The server-side re-target makes the order harmless for
   fork installs, so the scheme stays. The cost is that anything resolving upstream
   stable from a fork build, such as a lost define, would leave the fork for an

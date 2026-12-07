@@ -1,9 +1,9 @@
 # ADR 0003: Match Forgejo namespaces case-insensitively at the provider boundary
 
-- Status: accepted
+- Status: superseded by upstream
 - Date: 2026-09-19
 - Tracking: [Fryuni/t3code#28](https://github.com/Fryuni/t3code/issues/28)
-- Compared with upstream: `pingdotgg/t3code` at `e381aa7c0` (2026-12-05)
+- Compared with upstream: `pingdotgg/t3code` at `84e358789` (2026-12-07)
 
 Upstream's Forgejo provider compares head repository names, head owners, and the
 publishing owner with exact string equality. A remote or user input can spell
@@ -23,3 +23,10 @@ repository names, not branch names or web mount paths. Synchronization and store
 link identity use the shared instance-preserving rule from
 [ADR 0002](0002-forgejo-repository-identity.md), rather than broadening this
 provider-specific case folding to whole paths.
+
+**Implemented upstream.** Upstream matches the publishing owner case-insensitively
+([pingdotgg/t3code#44348](https://github.com/pingdotgg/t3code/pull/44348)) and, since
+[pingdotgg/t3code#49358](https://github.com/pingdotgg/t3code/pull/49358), the head
+repository and owner in branch PR discovery too. The provider now carries no fork
+change for this rule, so the fork keeps upstream's code and its test. The rule's
+scope above still holds: it covers owner and repository names only.
