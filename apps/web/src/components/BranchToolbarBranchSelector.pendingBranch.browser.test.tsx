@@ -61,7 +61,7 @@ vi.mock(import("../state/query"), async (original) => ({
         ? { refName: "main", workingTree: { rootPath: "/repo", files: [] } }
         : query === "refs"
           ? { refs: state.refs }
-          : undefined,
+          : null,
     refresh: vi.fn(),
   })) as never,
 }));
