@@ -55,11 +55,13 @@ vi.mock(import("../state/vcs"), async (original) => ({
 }));
 vi.mock(import("../state/query"), async (original) => ({
   ...(await original()),
-  useEnvironmentQuery: ((query: string) => ({
+  useEnvironmentQuery: ((query: string | null) => ({
     data:
       query === "status"
         ? { refName: "main", workingTree: { rootPath: "/repo", files: [] } }
-        : { refs: state.refs },
+        : query === "refs"
+          ? { refs: state.refs }
+          : undefined,
     refresh: vi.fn(),
   })) as never,
 }));
