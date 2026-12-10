@@ -2,7 +2,7 @@
 
 - Status: accepted
 - Date: 2026-10-26
-- Compared with upstream: `pingdotgg/t3code` at `84e358789` (2026-12-07)
+- Compared with upstream: `pingdotgg/t3code` at `a19402f44` (2026-12-10)
 
 Selecting assistant text in a mobile browser (seen on Chrome for Android) never
 showed the **Cite** button. A touch selection starts with a long-press. That
@@ -22,7 +22,11 @@ Upstream's observer can now show double- and triple-click selections at once
 its tests and the fork's touch tests share `selectionActions.browser.test.ts`. Upstream's
 observer also listens for Escape on the element and consumes it while the action shows
 ([pingdotgg/t3code#46482](https://github.com/pingdotgg/t3code/pull/46482)); that sits beside
-the fork's touch `pointercancel` handler.
+the fork's touch `pointercancel` handler. Upstream now places the toolbar from the
+selection's edges instead of the release point
+([pingdotgg/t3code#50871](https://github.com/pingdotgg/t3code/pull/50871)), so the observer
+tracks no pointer; the touch flag is all the fork adds, and the touch test checks only that the
+action shows.
 
 When updating from upstream, keep the touch path if upstream's observer still
 waits for `mouseup`. Remove this if upstream handles touch selections itself.

@@ -3,7 +3,7 @@
 - Status: accepted
 - Date: 2026-10-04
 - Tracking: [Fryuni/t3code#21](https://github.com/Fryuni/t3code/pull/21), [#38](https://github.com/Fryuni/t3code/pull/38), [#49](https://github.com/Fryuni/t3code/pull/49)
-- Compared with upstream: `pingdotgg/t3code` at `84e358789` (2026-12-07)
+- Compared with upstream: `pingdotgg/t3code` at `a19402f44` (2026-12-10)
 
 Upstream bases a new worktree branch on the repository's default branch, or on
 the checked-out branch when no default is known. Repositories that integrate on
@@ -148,9 +148,10 @@ Two pieces of the original change are kept on top of upstream's fetch:
   pages preferring the local branch. The fork therefore dropped its own local-before-remote
   order and keeps upstream's order (current, default, then local before remote) inside the
   exact matches; upstream's colliding-ref test expects a default remote ref first. Upstream
-  now folds a final sigma when it matches partial names
-  ([pingdotgg/t3code#49260](https://github.com/pingdotgg/t3code/pull/49260)); the partial
-  matches after the exact ones use its `foldRefSearchText`.
+  now folds a final sigma and decomposed accents when it matches partial names
+  ([pingdotgg/t3code#49260](https://github.com/pingdotgg/t3code/pull/49260),
+  [pingdotgg/t3code#50593](https://github.com/pingdotgg/t3code/pull/50593)); the partial
+  matches after the exact ones use its `refSearchMatches`.
 
 Drop the default base branch when upstream lets a project choose the base branch for
 new worktrees, the fetch stage detail when upstream reports it again, and the exact-match

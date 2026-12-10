@@ -24,7 +24,7 @@ describe("observeSelectionActions", () => {
     window.dispatchEvent(new PointerEvent("pointercancel", touch));
     window.getSelection()!.selectAllChildren(element);
 
-    await vi.waitFor(() => expect(onSelection).toHaveBeenCalledWith(null));
+    await vi.waitFor(() => expect(onSelection).toHaveBeenCalledOnce());
   });
 
   it("keeps a dismissed touch selection hidden when the viewport scrolls", () => {

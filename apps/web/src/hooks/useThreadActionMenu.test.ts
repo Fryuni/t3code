@@ -41,6 +41,12 @@ function recordEffect(action: string) {
 }
 
 vi.mock("../components/customSnoozeDialogStore", () => ({ requestCustomSnooze: vi.fn() }));
+vi.mock("../components/ThreadGroupDialog", () => ({
+  joinableGroups: () => [],
+  openThreadGroupDialog: vi.fn(),
+  ungrouped: vi.fn(),
+  useSetThreadGroups: () => vi.fn(),
+}));
 vi.mock("react", () => ({
   useCallback: (callback: unknown) => callback,
   useMemo: (factory: () => unknown) => factory(),
@@ -169,6 +175,7 @@ vi.mock("./useThreadActions", () => ({
     ),
 }));
 
+import { registerSettleAndAdvance } from "../settleAndAdvance";
 import { useThreadActionMenu } from "./useThreadActionMenu";
 import { useOpenProjectPullRequestList } from "./useOpenPullRequestList";
 
@@ -294,5 +301,30 @@ it("rechecks connection state while the target project and PR capability remain 
       environmentId: "secondary",
       projectId: "project",
     },
+  });
+});
+
+describe("thread menu settle", () => {
+  it("settles through the sidebar so it can move to the next thread", async () => {
+    state.granted.add("secondary");
+    const settled: unknown[] = [];
+    const unregister = registerSettleAndAdvance((threadRef) => {
+      settled.push(threadRef);
+      recordEffect("settle-and-advance");
+    });
+    state.show.mockResolvedValue("settle");
+    createMenu().openMenu(position);
+    await state.completed.promise;
+    unregister();
+    expect(state.effects).toEqual(["settle-and-advance"]);
+    expect(settled).toEqual([target]);
+  });
+
+  it("settles in place when no sidebar is mounted", async () => {
+    state.granted.add("secondary");
+    state.show.mockResolvedValue("settle");
+    createMenu().openMenu(position);
+    await state.completed.promise;
+    expect(state.effects).toEqual(["settleThread"]);
   });
 });

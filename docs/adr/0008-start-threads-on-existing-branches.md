@@ -3,7 +3,7 @@
 - Status: accepted
 - Date: 2026-10-04
 - Tracking: [Fryuni/t3code#8](https://github.com/Fryuni/t3code/pull/8), [Fryuni/t3code#14](https://github.com/Fryuni/t3code/pull/14), [Fryuni/t3code#85](https://github.com/Fryuni/t3code/pull/85)
-- Compared with upstream: `pingdotgg/t3code` at `84e358789` (2026-12-07)
+- Compared with upstream: `pingdotgg/t3code` at `a19402f44` (2026-12-10)
 
 Upstream's **New worktree** mode always creates a branch: the selected ref is
 only a base, and the thread works on a fresh temporary branch that is renamed
@@ -172,6 +172,15 @@ pending-selection tests mock its modules, so those live in their own
 branch missing from the loaded refs only when **Start from remote** needs to know whether it is
 remote ([pingdotgg/t3code#49750](https://github.com/pingdotgg/t3code/pull/49750)). The fork
 also looks it up under **Check out in worktree**, which clears a branch another worktree holds.
+Upstream's base picker now tells the draft whether the picked ref is remote, so picking a
+base keeps **Auto** balance ([pingdotgg/t3code#52424](https://github.com/pingdotgg/t3code/pull/52424));
+the fork's guard against a disabled row reached by keyboard runs before it. Upstream now
+carries a new worktree's base along when a draft moves to another machine, and falls back to
+the destination's default branch when the base is missing there
+([pingdotgg/t3code#52182](https://github.com/pingdotgg/t3code/pull/52182)). A branch to check out
+is no base: web's `worktreeBase` and mobile's `newWorktreeBase` skip it, so a moved draft clears
+it as before, rather than checking out the destination's default branch (web) or creating a new
+branch from it (mobile).
 
 ## Continue on the current branch from the command palette
 

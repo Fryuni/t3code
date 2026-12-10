@@ -340,16 +340,13 @@ describe("thread checkout preference", () => {
       projects: [project("foreign", local), own],
       currentThread: thread(own),
     });
-    const external = vi.fn();
-    using _open = vi.spyOn(window, "open").mockImplementation(external);
+    // The web shell opens a blank tab, then navigates it through a link.
+    const tab = { opener: window, document: document.implementation.createHTMLDocument() };
+    using _open = vi.spyOn(window, "open").mockReturnValue(tab as unknown as Window);
     await act(async () => {
       expect(mounted.openPr(click(), `${github.origin}/${github.path}`)).toBe(false);
     });
     expect(activePanel()).toBeNull();
-    expect(external).toHaveBeenCalledWith(
-      `${github.origin}/${github.path}`,
-      "_blank",
-      "noopener,noreferrer",
-    );
+    expect(tab.document.querySelector("a")?.href).toBe(`${github.origin}/${github.path}`);
   });
 });
