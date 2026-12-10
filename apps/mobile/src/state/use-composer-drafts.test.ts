@@ -1509,6 +1509,18 @@ describe("mobile composer drafts", () => {
       worktreePath: null,
       startFromOrigin: true,
     });
+
+    // A branch to check out is no base, so it must not become a new worktree's on another machine.
+    updateComposerDraftSettings(key, {
+      workspaceSelection: {
+        mode: "worktree",
+        branch: "feature/review",
+        worktreePath: null,
+        createNewBranch: false,
+      },
+    });
+    retargetNewTaskDraft(key, from, { keepWorktreeBase: true });
+    expect(getComposerDraftSnapshot(key).workspaceSelection).toBeUndefined();
   });
 
   it("flush waits for pending hydration instead of clobbering disk", async () => {

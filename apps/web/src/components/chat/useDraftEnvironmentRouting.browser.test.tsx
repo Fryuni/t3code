@@ -543,6 +543,25 @@ it("takes the destination's default base when the picked one is missing there", 
   expect(store.getDraftSession(draftId)?.branch).toBe("main");
 });
 
+it("drops a branch to check out instead of checking out the destination's default", async () => {
+  const { b, draftId, input, store } = fanoutSetup();
+  resources.refs = [{ name: "main", current: true, isDefault: true, worktreePath: null }];
+  store.setDraftThreadContext(draftId, {
+    envMode: "worktree",
+    workspaceExplicit: true,
+    branch: "feature/review",
+    createNewBranch: false,
+  });
+  await using screen = await render(
+    <Harness
+      input={{ ...input, automaticEnvironment: false, draftThread: store.getDraftSession(draftId) }}
+    />,
+  );
+  await screen.getByRole("button", { name: `Switch to ${b}` }).click();
+  await expect.element(screen.getByText(b)).toBeInTheDocument();
+  expect(store.getDraftSession(draftId)).toMatchObject({ branch: null, createNewBranch: false });
+});
+
 it("keeps a remote base the user picked when the draft switches to Auto balance", async () => {
   const { draftId, input, store } = fanoutSetup();
   store.setDraftThreadContext(draftId, { envMode: "worktree", branch: "origin/release/next" });

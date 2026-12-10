@@ -2124,11 +2124,12 @@ export function createNewTaskDraft(project: {
   return draftKey;
 }
 
-/** The branch a new worktree starts from, when the draft chose one. */
+/** The branch a new worktree starts from, when the draft chose one. A branch to check out is none. */
 export function newWorktreeBase(selection: ComposerDraftWorkspaceSelection | undefined) {
   return selection?.mode === "worktree" &&
     selection.worktreePath === null &&
-    selection.pullRequestReference === undefined
+    selection.pullRequestReference === undefined &&
+    selection.createNewBranch !== false
     ? selection.branch
     : null;
 }

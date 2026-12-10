@@ -174,7 +174,13 @@ remote ([pingdotgg/t3code#49750](https://github.com/pingdotgg/t3code/pull/49750)
 also looks it up under **Check out in worktree**, which clears a branch another worktree holds.
 Upstream's base picker now tells the draft whether the picked ref is remote, so picking a
 base keeps **Auto** balance ([pingdotgg/t3code#52424](https://github.com/pingdotgg/t3code/pull/52424));
-the fork's guard against a disabled row reached by keyboard runs before it.
+the fork's guard against a disabled row reached by keyboard runs before it. Upstream now
+carries a new worktree's base along when a draft moves to another machine, and falls back to
+the destination's default branch when the base is missing there
+([pingdotgg/t3code#52182](https://github.com/pingdotgg/t3code/pull/52182)). A branch to check out
+is no base: web's `worktreeBase` and mobile's `newWorktreeBase` skip it, so a moved draft clears
+it as before, rather than checking out the destination's default branch (web) or creating a new
+branch from it (mobile).
 
 ## Continue on the current branch from the command palette
 

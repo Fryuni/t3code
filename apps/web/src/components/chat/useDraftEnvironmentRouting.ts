@@ -88,8 +88,11 @@ function readDestinationWorkspace(draft: DraftSessionState, projectRef: ScopedPr
 }
 
 // The base a new worktree starts from follows the draft to another machine when it exists there.
+// A branch to check out is no base: the default branch must not replace it.
 function worktreeBase(draft: DraftSessionState) {
-  return draft.envMode === "worktree" && draft.worktreePath === null ? draft.branch : null;
+  return draft.envMode === "worktree" && draft.worktreePath === null && draft.createNewBranch
+    ? draft.branch
+    : null;
 }
 
 function changesProject(draft: DraftSessionState, projectRef: ScopedProjectRef) {
