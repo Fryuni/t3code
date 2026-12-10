@@ -48,4 +48,6 @@ only remaining piece is the behavior test
 [`openPullRequestLink.behavior.browser.test.tsx`](../../apps/web/src/lib/openPullRequestLink.behavior.browser.test.tsx),
 kept as a check on upstream's preference. It stubs the opener's thread read along with its
 project read, because a connection catalog load during a busy test run can replace the seeded
-thread. Drop the test if it gets in the way of a sync.
+thread. Upstream's web shell now opens a blank tab and navigates it through a link
+([pingdotgg/t3code#51777](https://github.com/pingdotgg/t3code/pull/51777)), so the external-link
+case reads the URL from that link. Drop the test if it gets in the way of a sync.

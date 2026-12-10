@@ -25,7 +25,8 @@ observer also listens for Escape on the element and consumes it while the action
 the fork's touch `pointercancel` handler. Upstream now places the toolbar from the
 selection's edges instead of the release point
 ([pingdotgg/t3code#50871](https://github.com/pingdotgg/t3code/pull/50871)), so the observer
-tracks no pointer; the touch flag is all the fork adds.
+tracks no pointer; the touch flag is all the fork adds, and the touch test checks only that the
+action shows.
 
 When updating from upstream, keep the touch path if upstream's observer still
 waits for `mouseup`. Remove this if upstream handles touch selections itself.
