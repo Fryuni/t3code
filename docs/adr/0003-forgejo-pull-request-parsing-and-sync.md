@@ -3,7 +3,7 @@
 - Status: superseded by upstream
 - Date: 2026-09-19
 - Tracking: [Fryuni/t3code#28](https://github.com/Fryuni/t3code/issues/28)
-- Compared with upstream: `pingdotgg/t3code` at `84e358789` (2026-12-07)
+- Compared with upstream: `pingdotgg/t3code` at `a19402f44` (2026-12-10)
 
 Upstream's Forgejo provider compares head repository names, head owners, and the
 publishing owner with exact string equality. A remote or user input can spell

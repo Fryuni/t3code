@@ -2,7 +2,7 @@
 
 - Status: accepted
 - Date: 2026-11-10
-- Compared with upstream: `pingdotgg/t3code` at `84e358789` (2026-12-07)
+- Compared with upstream: `pingdotgg/t3code` at `a19402f44` (2026-12-10)
 
 Upstream's **Keep worktrees with local changes** setting (`worktreeKeepWhen`) always
 protects at least edited tracked files, so a settled worktree with stray edits is never
@@ -62,7 +62,9 @@ check each checkout in the folder as cleanup checks a single worktree. Never for
 removals and skips their `git clean` the same way. Upstream now also forces a task folder
 checkout whose only difference is a gitlink to a nested checkout it inspects on its own
 ([pingdotgg/t3code#50153](https://github.com/pingdotgg/t3code/pull/50153)); Never joins that
-`force`, so the clean is still skipped.
+`force`, so the clean is still skipped. Upstream's teardown phase for nested layouts
+([pingdotgg/t3code#50792](https://github.com/pingdotgg/t3code/pull/50792)) runs the clean only
+in the removal phase; Never still skips it there.
 
 Drop the boolean and capability if upstream adds an equivalent choice; keep the
 vanished-worktree handling unless upstream does the same.
