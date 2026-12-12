@@ -1,5 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off -- Read historical Chromium keys at the native secret-storage boundary.
-// @effect-diagnostics globalTimers:off -- Bound recovery against an unavailable desktop keyring.
+// oxlint-disable effecttsgo/node-builtin-import, effecttsgo/global-timers -- Read historical Chromium keys at the native secret-storage boundary, bounded against an unavailable desktop keyring.
 import * as NodeCrypto from "node:crypto";
 import { sessionBus, Variant, type ClientInterface } from "dbus-next";
 

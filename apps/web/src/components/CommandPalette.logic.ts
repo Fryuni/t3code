@@ -33,12 +33,10 @@ import {
   type EnvironmentMachineKind,
   type FilesystemBrowseEntry,
   type KeybindingCommand,
-  type ScopedProjectRef,
   type SourceControlDiscoveryResult,
   type SourceControlRepositoryInfo,
   THREAD_JUMP_KEYBINDING_COMMANDS,
 } from "@t3tools/contracts";
-import { scopeProjectRef } from "@t3tools/client-runtime/environment";
 import { filterFilesystemBrowseEntries } from "@t3tools/client-runtime/state/filesystem";
 import { type ReactNode } from "react";
 import { msg } from "gt-react";
@@ -228,6 +226,8 @@ export interface CommandPaletteItem {
   /** The title as plain text, for searching, when `title` is styled. */
   readonly searchTitle?: string;
   readonly description?: ReactNode;
+  /** Keeps the description on its own line (a project's path) instead of beside the title. */
+  readonly descriptionBelow?: boolean;
   readonly threadContentMatch?: CommandPaletteThreadContentMatch;
   readonly timestamp?: string;
   /** Thread rows rank by this, with use history, instead of by `searchTerms`. */
@@ -435,6 +435,7 @@ export function buildProjectActionItems(input: {
       ],
       title: project.displayName,
       description: input.renderDescription?.(project) ?? project.workspaceRoot,
+      descriptionBelow: true,
       icon: input.icon(project),
       ...(input.shortcutCommand !== undefined ? { shortcutCommand: input.shortcutCommand } : {}),
       ...(pin ? { pin } : {}),
@@ -443,44 +444,6 @@ export function buildProjectActionItems(input: {
       },
     };
   });
-}
-
-/**
- * "New thread on <branch>" for the active server thread, with the thread menu's
- * carry-over: the new draft reuses the thread's worktree when it has one,
- * otherwise its branch on the local checkout. Null when the thread has no branch.
- */
-export function buildNewThreadOnBranchActionItem(input: {
-  thread: Pick<Thread, "environmentId" | "projectId" | "branch" | "worktreePath"> | null;
-  icon: ReactNode;
-  renderTitle: (branch: string) => ReactNode;
-  startNewThread: (
-    projectRef: ScopedProjectRef,
-    options: {
-      branch: string;
-      worktreePath: string | null;
-      envMode: "local" | "worktree";
-      startFromOrigin: false;
-    },
-  ) => Promise<unknown>;
-}): CommandPaletteActionItem | null {
-  if (!input.thread?.branch) return null;
-  const { environmentId, projectId, branch, worktreePath } = input.thread;
-  return {
-    kind: "action",
-    value: "action:new-thread-on-branch",
-    searchTerms: ["new thread", "chat", "create", "branch", "worktree", branch],
-    title: input.renderTitle(branch),
-    icon: input.icon,
-    run: async () => {
-      await input.startNewThread(scopeProjectRef(environmentId, projectId), {
-        branch,
-        worktreePath,
-        envMode: worktreePath ? "worktree" : "local",
-        startFromOrigin: false,
-      });
-    },
-  };
 }
 
 export type BuildThreadActionItemsThread = Pick<

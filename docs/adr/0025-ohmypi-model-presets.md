@@ -2,7 +2,7 @@
 
 - Status: accepted
 - Date: 2026-10-26
-- Compared with upstream: `pingdotgg/t3code` at `a19402f44` (2026-12-10)
+- Compared with upstream: `pingdotgg/t3code` at `6c62554d0` (2026-12-12)
 
 OhMyPi (`omp`) is a Pi fork that T3 runs through the Pi provider. Its model
 presets assign models to every role (`default`, `task`, `plan`, `smol`, ...)
@@ -69,7 +69,11 @@ extension command before each turn. A preset offers its main model's tiers, and 
 turns apply the tier through the same step as plain models. The preset's `auto` thinking
 option belongs only in the Thinking select. Since upstream's thinking fix
 ([pingdotgg/t3code#32389](https://github.com/pingdotgg/t3code/pull/32389)), a preset switch
-treats `set_model` as resetting thinking, as a plain model switch does.
+treats `set_model` as resetting thinking, as a plain model switch does. Upstream gave a plain
+switch's `set_model` the longer session timeout, because extension `model_select` hooks can take
+20 seconds ([pingdotgg/t3code#53371](https://github.com/pingdotgg/t3code/pull/53371)). That change
+merged without a conflict and missed the preset's own `set_model`, so a slow hook still failed
+preset turns; the preset call now uses the same timeout, and a test covers it.
 
 Upstream now starts Pi through a restartable connection, so a session can respawn Pi on another
 session file ([pingdotgg/t3code#37472](https://github.com/pingdotgg/t3code/pull/37472),

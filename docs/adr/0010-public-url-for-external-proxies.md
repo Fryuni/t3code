@@ -3,7 +3,7 @@
 - Status: accepted
 - Date: 2026-10-04
 - Tracking: [Fryuni/t3code#7](https://github.com/Fryuni/t3code/pull/7)
-- Compared with upstream: `pingdotgg/t3code` at `a19402f44` (2026-12-10)
+- Compared with upstream: `pingdotgg/t3code` at `6c62554d0` (2026-12-12)
 
 Upstream works out whether a server is reachable from other machines by looking
 only at the address it binds. Its remote routes are binding a LAN or tailnet
@@ -106,9 +106,13 @@ that refuses remote clients therefore refuses to start such a server, with upstr
 
 Upstream's headless startup output now warns that a non-loopback address uses plain HTTP
 ([pingdotgg/t3code#38813](https://github.com/pingdotgg/t3code/pull/38813)). An `https` public
-URL is usually TLS terminated by the operator's proxy, so
-[`formatHeadlessServeOutput`](../../apps/server/src/startupAccess.ts) skips the warning for
-it; an `http` public URL still gets it. Upstream's background service now prints only its
+URL is usually TLS terminated by the operator's proxy, so the warning must skip it; an `http`
+public URL still gets it. **Implemented upstream:** to print the Tailscale Serve address, upstream's
+[`formatHeadlessServeOutput`](../../apps/server/src/startupAccess.ts) now skips the warning for any
+`https` connection string ([pingdotgg/t3code#53127](https://github.com/pingdotgg/t3code/pull/53127)),
+so the fork dropped its own check at `6c62554d0`. That output now prefers a published Tailscale
+Serve origin over `resolveServeConnectionString`, as `t3 pair --tailscale` already wins over the
+public URL. Upstream's background service now prints only its
 address and the `t3 pair` hint instead of pairing details
 ([pingdotgg/t3code#43052](https://github.com/pingdotgg/t3code/pull/43052)); both outputs read the
 address from `resolveServeConnectionString`, which prefers the public URL. Upstream's web

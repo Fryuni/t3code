@@ -72,11 +72,9 @@ jobs:
       - name: Check i18n catalogs
         run: vp run i18n:check
 
+      # Format, lint and type errors in one pass, with the Effect diagnostics.
       - name: Check
-        run: vp check
-
-      - name: Typecheck
-        run: vpr typecheck
+        run: vpr check
 
   # Everything except `t3` (apps/server) and the web app, which has its own job
   # below. `--parallel` drops the package

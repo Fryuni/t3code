@@ -2,7 +2,7 @@
 
 - Status: accepted
 - Date: 2026-10-09
-- Compared with upstream: `pingdotgg/t3code` at `a19402f44` (2026-12-10)
+- Compared with upstream: `pingdotgg/t3code` at `6c62554d0` (2026-12-12)
 
 Upstream stores a scheduled task's full model selection, including provider
 options such as reasoning effort or fast mode, and passes it unchanged to the
@@ -53,7 +53,10 @@ Upstream later let projects turn provider instances on or off
 driver-only target resolution skips instances the project turned off; the project
 is the task's for schedule tools and the caller thread's for delegation. The web
 dialog keeps upstream's rule that a draft selection on an instance disabled for the
-task's project falls back to the default.
+task's project falls back to the default. Upstream's resolver now picks the user's top starred,
+else top visible, model when a target names another instance without a model
+([pingdotgg/t3code#53966](https://github.com/pingdotgg/t3code/pull/53966)); schedule tools get
+that through the shared resolver too.
 
 Upstream then made a target's options merge over the inherited selection for the same
 instance and model, with `[]` clearing them
@@ -105,7 +108,7 @@ selection a `target` merges over reads the same effective default. Upstream's ed
 a thread-bound task's model picker on the thread's current model, since its runs ignore the
 saved one ([pingdotgg/t3code#36628](https://github.com/pingdotgg/t3code/pull/36628)); the option
 picker follows it, showing that thread's options and locked the same way. The measured tool list
-is upstream's 63,544 bytes plus the fork's 818, or 64,362. Upstream's delegation now also
+is upstream's 64,165 bytes plus the fork's 818, or 64,983. Upstream's delegation now also
 accepts models from the project's own provider config, read from the parent's workspace
 ([pingdotgg/t3code#39247](https://github.com/pingdotgg/t3code/pull/39247)); the schedule tools'
 resolver calls pass no workspace, so a `target` there is checked against the environment's

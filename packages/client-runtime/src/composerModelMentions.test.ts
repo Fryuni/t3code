@@ -31,9 +31,7 @@ const models = [
 ];
 
 function rank(query: string): string[] {
-  return rankComposerModelMentions(models, query, (model) => ({ ...model, slug: model.id })).map(
-    (model) => model.id,
-  );
+  return rankComposerModelMentions(models, query, (model) => model).map((model) => model.id);
 }
 
 describe("rankComposerModelMentions", () => {
@@ -43,6 +41,18 @@ describe("rankComposerModelMentions", () => {
 
   it("finds a model under every provider that serves it", () => {
     expect(rank("gpt").toSorted()).toEqual(["opencode:traex-gpt", "traex:gpt"]);
+  });
+
+  it("finds a model by its provider-qualified slug even when the display name omits it", () => {
+    const candidate = {
+      name: "Kimi K2.5",
+      slug: "moonshotai/kimi-k2.5",
+      driverKind: "pi",
+      providerDisplayName: "Pi",
+    };
+    expect(rankComposerModelMentions([candidate], candidate.slug, (model) => model)).toEqual([
+      candidate,
+    ]);
   });
 
   it("matches accents by meaning, not encoding, and keeps marks inside words", () => {
@@ -65,21 +75,6 @@ describe("rankComposerModelMentions", () => {
 
   it.each(["g", "pus"])("does not offer models whose words only contain @%s", (query) => {
     expect(rank(query)).toEqual([]);
-  });
-
-  it("finds a model by the route qualifier its slug names", () => {
-    const routed = [
-      { slug: "glm-5.3", name: "glm-5.3", driverKind: "opencode", providerDisplayName: "OpenCode" },
-      {
-        slug: "azure.glm-5.3",
-        name: "glm-5.3",
-        driverKind: "opencode",
-        providerDisplayName: "OpenCode",
-      },
-    ];
-    expect(
-      rankComposerModelMentions(routed, "azure", (model) => model).map((model) => model.slug),
-    ).toEqual(["azure.glm-5.3"]);
   });
 });
 

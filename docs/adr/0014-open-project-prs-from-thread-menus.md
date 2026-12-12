@@ -2,15 +2,19 @@
 
 - Status: accepted
 - Date: 2026-10-09
-- Compared with upstream: `pingdotgg/t3code` at `a19402f44` (2026-12-10)
+- Compared with upstream: `pingdotgg/t3code` at `6c62554d0` (2026-12-12)
 
 Opening the PR page without a project filter can load PRs across hundreds of
 projects, and finding the project in the filter can itself be cumbersome. The
 fork adds **Show project's PRs** beside **Project settings** in the thread and
-new-thread context menus, including sidebar thread and draft rows. This gives users a
+new-thread context menus, including sidebar draft rows. This gives users a
 direct path to find a PR and start a thread on it. Upstream deleted the legacy sidebar
 ([pingdotgg/t3code#21039](https://github.com/pingdotgg/t3code/pull/21039)), and the fork's
-entry there went with it.
+entry there went with it. Upstream then trimmed the sidebar thread row menu and moved project
+settings and filters out of it into the project controls
+([pingdotgg/t3code#53110](https://github.com/pingdotgg/t3code/pull/53110)). The fork's entry
+sat beside **Project settings**, so it left that menu too; the thread header menu and the
+draft menus keep it.
 
 The [shared navigation hook](../../apps/web/src/hooks/useOpenPullRequestList.ts)
 opens the existing PR page with the source thread or draft's exact project and
@@ -20,8 +24,12 @@ checkouts or environments. Other list preferences are retained, but the saved ho
 filter is cleared so a previous project's host cannot exclude the target's PRs.
 The page's existing filters remain the way to change or clear the scope.
 
-This applies to web and desktop. Mobile has no PR list page to open. The shortcut
-is available to read-only clients and is shown only when the target environment
+This applies to web and desktop. Mobile's PR list
+([pingdotgg/t3code#18126](https://github.com/pingdotgg/t3code/pull/18126)) has no such shortcut.
+Upstream lists the open thread's menu actions in the command palette
+([pingdotgg/t3code#40742](https://github.com/pingdotgg/t3code/pull/40742)), so the header menu's
+entry is a palette row too; `CommandPaletteThreadActions` maps its `git-pull-request` icon to
+upstream's `PullRequestGlyph`. The shortcut is available to read-only clients and is shown only when the target environment
 advertises PR support; it reuses the existing list API and capability.
 Selection rechecks that the exact project still exists and its environment is
 connected and supports PRs, since a menu can outlive its target and the PR page
