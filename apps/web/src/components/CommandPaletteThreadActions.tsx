@@ -26,6 +26,7 @@ import {
 } from "lucide-react";
 
 import { useThreadActionMenu } from "../hooks/useThreadActionMenu";
+import { PullRequestGlyph } from "./pullRequest/pullRequestIcons";
 import {
   ADDON_ICON_CLASS,
   ITEM_ICON_CLASS,
@@ -44,6 +45,7 @@ const ICONS: Record<string, LucideIcon> = {
   folder: FolderIcon,
   "folder-plus": FolderPlusIcon,
   "git-branch": GitBranchIcon,
+  "git-pull-request": PullRequestGlyph.pullRequest,
   hash: HashIcon,
   "mail-open": MailOpenIcon,
   "message-square": MessageSquareIcon,

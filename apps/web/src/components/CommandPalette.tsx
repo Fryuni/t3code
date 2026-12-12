@@ -239,7 +239,6 @@ import {
   resolveAddProjectEntry,
   type AddProjectCloneFlow,
   type AddProjectEnvironmentOption,
-  buildNewThreadOnBranchActionItem,
   buildPaletteRemoteSourceReadiness,
   errorMessage,
   getEnvironmentBrowsePlatform,
@@ -1588,21 +1587,6 @@ function OpenCommandPaletteDialog(props: {
         },
       });
     }
-
-    const newThreadOnBranchItem = buildNewThreadOnBranchActionItem({
-      thread: activeThread,
-      icon: <SquarePenIcon className={ITEM_ICON_CLASS} />,
-      renderTitle: (branch) => (
-        <T>
-          New thread on{" "}
-          <Var>
-            <span className="font-semibold">{branch}</span>
-          </Var>
-        </T>
-      ),
-      startNewThread: handleNewThread,
-    });
-    if (newThreadOnBranchItem) actionItems.push(newThreadOnBranchItem);
 
     actionItems.push({
       kind: "submenu",
