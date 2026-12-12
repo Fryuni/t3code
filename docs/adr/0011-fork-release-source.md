@@ -3,7 +3,7 @@
 - Status: accepted
 - Date: 2026-10-04
 - Tracking: [Fryuni/t3code#47](https://github.com/Fryuni/t3code/pull/47)
-- Compared with upstream: `pingdotgg/t3code` at `a19402f44` (2026-12-10)
+- Compared with upstream: `pingdotgg/t3code` at `6c62554d0` (2026-12-12)
 
 **Operational rule.** This feature and any reset or sync onto upstream must land on
 `main` in the same push, and
@@ -62,7 +62,9 @@ and skip their reports when the path variables are unset. The fork builds neithe
 macOS desktop app nor the native mobile apps, so `ci.yml` runs on Linux only: syncs drop
 upstream's `Mobile Native Changes` and `Mobile Native Static Analysis` jobs and any other
 macOS job. GitHub's `macos-26` runners left the lint queued until it was cancelled.
-`vp run lint:mobile` stays available locally.
+`vp run lint:mobile` stays available locally. Upstream now type checks inside `vpr check` and
+dropped the root `typecheck` script ([pingdotgg/t3code#53461](https://github.com/pingdotgg/t3code/pull/53461)),
+so the fork's `Check` job runs `vpr check` and no longer has a separate Typecheck step.
 Upstream's shared task cache
 ([pingdotgg/t3code#24693](https://github.com/pingdotgg/t3code/pull/24693)) needs its
 organization's token. `setup-ci-deps` keeps upstream's step, which only runs in
@@ -208,7 +210,7 @@ own downgrade check and `--allow-downgrade`.
 ## Known caveats
 
 - **Version scheme.** The core comes from `apps/server/package.json`, `0.1.15` at
-  upstream `a19402f44`, so builds are `0.1.15-fork.*`. A `-fork.` suffix is a semver
+  upstream `6c62554d0`, so builds are `0.1.15-fork.*`. A `-fork.` suffix is a semver
   prerelease. These builds sort above earlier fork releases with a lower core but below
   upstream's stable `0.1.15`, while upstream labels newer code `0.1.16-nightly.*`. `cliReleaseChannelOf`
   classifies them as stable. The server-side re-target makes the order harmless for

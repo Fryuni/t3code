@@ -2,15 +2,19 @@
 
 - Status: accepted
 - Date: 2026-10-09
-- Compared with upstream: `pingdotgg/t3code` at `a19402f44` (2026-12-10)
+- Compared with upstream: `pingdotgg/t3code` at `6c62554d0` (2026-12-12)
 
 Opening the PR page without a project filter can load PRs across hundreds of
 projects, and finding the project in the filter can itself be cumbersome. The
 fork adds **Show project's PRs** beside **Project settings** in the thread and
-new-thread context menus, including sidebar thread and draft rows. This gives users a
+new-thread context menus, including sidebar draft rows. This gives users a
 direct path to find a PR and start a thread on it. Upstream deleted the legacy sidebar
 ([pingdotgg/t3code#21039](https://github.com/pingdotgg/t3code/pull/21039)), and the fork's
-entry there went with it.
+entry there went with it. Upstream then trimmed the sidebar thread row menu and moved project
+settings and filters out of it into the project controls
+([pingdotgg/t3code#53110](https://github.com/pingdotgg/t3code/pull/53110)). The fork's entry
+sat beside **Project settings**, so it left that menu too; the thread header menu and the
+draft menus keep it.
 
 The [shared navigation hook](../../apps/web/src/hooks/useOpenPullRequestList.ts)
 opens the existing PR page with the source thread or draft's exact project and

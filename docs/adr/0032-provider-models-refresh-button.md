@@ -2,7 +2,7 @@
 
 - Status: accepted
 - Date: 2026-11-20
-- Compared with upstream: `pingdotgg/t3code` at `a19402f44` (2026-12-10)
+- Compared with upstream: `pingdotgg/t3code` at `6c62554d0` (2026-12-12)
 
 The Providers settings panel previously had a top-level "Refresh provider status" button that
 re-probed every provider on the environment, with no way to refresh just the selected provider's

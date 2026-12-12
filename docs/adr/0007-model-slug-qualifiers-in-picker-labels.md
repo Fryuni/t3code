@@ -3,7 +3,7 @@
 - Status: accepted
 - Date: 2026-10-04
 - Tracking: [Fryuni/t3code#17](https://github.com/Fryuni/t3code/pull/17)
-- Compared with upstream: `pingdotgg/t3code` at `a19402f44` (2026-12-10)
+- Compared with upstream: `pingdotgg/t3code` at `6c62554d0` (2026-12-12)
 
 Upstream's model pickers show a model's display name, with a secondary label
 naming the provider instance and, when the provider reports one, its
@@ -35,13 +35,15 @@ both.
 
 Upstream's `@` model mentions ([pingdotgg/t3code#31207](https://github.com/pingdotgg/t3code/pull/31207))
 list models outside the picker. The web mention row describes a model with this helper's
-label, and mention matching on web and mobile searches it, so `@azure` finds `azure.bar`.
+label.
 
 **Implemented upstream for search.** Upstream's picker search now matches a model's ID
 ([pingdotgg/t3code#42041](https://github.com/pingdotgg/t3code/pull/42041)), and every qualifier
 this helper shows comes from the slug, so the fork dropped its label field from `modelSearch.ts`
-and keeps upstream's. The `@` mention filter, which upstream does not give the slug, now matches
-the slug instead of this helper's label. The labels themselves stay a fork change.
+and keeps upstream's. Upstream's `@` mention filter now matches the slug too, on web, mobile and
+mobile-nitro ([pingdotgg/t3code#54160](https://github.com/pingdotgg/t3code/pull/54160)), so
+`@azure` finds `azure.bar` without the fork's copy of that change, which was dropped at
+`6c62554d0`. The labels themselves stay a fork change.
 
 Drop this divergence when upstream's pickers distinguish `bar` from `foo/bar`
 without it.
