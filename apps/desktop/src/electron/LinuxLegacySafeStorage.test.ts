@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off -- Exercise the real Chromium ciphertext format against a fake keyring transport.
+// oxlint-disable effecttsgo/node-builtin-import -- Exercise the real Chromium ciphertext format against a fake keyring transport.
 import * as NodeCrypto from "node:crypto";
 import * as NodeEvents from "node:events";
 import { afterEach, expect, it, vi } from "vite-plus/test";

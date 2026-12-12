@@ -60,6 +60,7 @@ it.effect("prints the public URL and QR at startup with a loopback listener", ()
         Layer.mock(HttpServer.HttpServer)({
           address: NetAddress.inetAddressFromIpStringUnsafe("127.0.0.1", 4123),
         }),
+        Layer.mock(DirectEndpoints.DirectEndpoints)({}),
         Layer.mock(EnvironmentAuth.EnvironmentAuth)({
           issueStartupPairingCredential: () =>
             Effect.map(DateTime.now, (expiresAt) => ({

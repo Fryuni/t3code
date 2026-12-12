@@ -9,7 +9,7 @@ import { isExactServiceVersion } from "./serviceProtocol.ts";
 
 export class LatestReleaseError extends Schema.TaggedError<LatestReleaseError>()(
   "LatestReleaseError",
-  { reason: Schema.String },
+  { reason: Schema.String, cause: Schema.optional(Schema.Defect()) },
 ) {
   override get message(): string {
     return this.reason;
@@ -42,7 +42,8 @@ export const resolveLatestReleaseVersion = Effect.fn("cloud.latest_release.resol
       Effect.flatMap(HttpClientResponse.filterStatusOk),
       Effect.flatMap((response) => response.text),
       Effect.mapError(
-        () => new LatestReleaseError({ reason: "Could not read the latest t3 release." }),
+        (cause) =>
+          new LatestReleaseError({ reason: "Could not read the latest t3 release.", cause }),
       ),
       Effect.timeoutOrElse({
         duration: LATEST_RELEASE_TIMEOUT,
@@ -54,7 +55,8 @@ export const resolveLatestReleaseVersion = Effect.fn("cloud.latest_release.resol
     );
   const release = yield* decodeLatestRelease(body).pipe(
     Effect.mapError(
-      () => new LatestReleaseError({ reason: "The latest t3 release had an unexpected shape." }),
+      (cause) =>
+        new LatestReleaseError({ reason: "The latest t3 release had an unexpected shape.", cause }),
     ),
   );
   const version = cliReleaseTagVersion(release.tag_name);
