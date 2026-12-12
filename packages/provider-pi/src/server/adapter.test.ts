@@ -2432,6 +2432,35 @@ describe("PiAdapterV2", () => {
   );
 
   // Extensions such as pi-claude-code run `claude auth status` (allowed 20 s) inside set_model.
+  it.effect("starts a preset turn when Pi answers set_model after a slow extension hook", () =>
+    Effect.gen(function* () {
+      const fake = yield* makeFakePi;
+      const { runtime } = yield* openOmpRuntime(fake, "default");
+      const providerThread = yield* runtime.ensureThread({
+        threadId: THREAD_ID,
+        modelSelection: modelSelection("default"),
+        runtimePolicy,
+      });
+
+      fake.deferNextModelSelection();
+      const starting = yield* startTurn(runtime, providerThread, "preset:Anthropic").pipe(
+        Effect.exit,
+        Effect.forkChild,
+      );
+      const modelRequest = yield* fake.takeRequest("set_model");
+      yield* TestClock.adjust(Duration.seconds(20));
+      yield* fake.emit({
+        type: "response",
+        id: modelRequest["id"],
+        command: "set_model",
+        success: true,
+        data: { provider: "anthropic", id: "claude-opus" },
+      });
+
+      assert.equal((yield* Fiber.join(starting))._tag, "Success");
+    }).pipe(Effect.scoped, Effect.provide(layerTest)),
+  );
+
   it.effect("starts the turn when Pi answers set_model after a slow extension hook", () =>
     Effect.gen(function* () {
       const fake = yield* makeFakePi;

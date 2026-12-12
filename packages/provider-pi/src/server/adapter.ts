@@ -3884,11 +3884,11 @@ export const makePiAdapterV2 = Effect.fn("makePiAdapterV2")(function* (
           // signal if omp ever exposes one.
           yield* writeSessionOverlay(resolved.overlay);
           overlayPreset = presetName;
-          const selectedModel = yield* request({
-            type: "set_model",
-            provider: parsed.provider,
-            modelId: parsed.modelId,
-          });
+          // set_model awaits extension model_select hooks, which can be as slow as session hooks.
+          const selectedModel = yield* request(
+            { type: "set_model", provider: parsed.provider, modelId: parsed.modelId },
+            PI_SESSION_TIMEOUT_MS,
+          );
           contextWindow = rememberModelContextWindow(selectedModel);
           presetMainModels?.set(modelSelection.model, `${parsed.provider}/${parsed.modelId}`);
           appliedPreset = {
