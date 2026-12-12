@@ -78,11 +78,11 @@ export function useComposerMenuItems({
   sideChatDisabledReason,
   freshSessionAvailable,
   compactSlashCommandAvailable,
+  slashCommandAtPromptStart,
   selectedProvider,
   selectedProviderSkills,
   selectedProviderSlashCommands,
   showSkillsInSlashMenu,
-  triggerStartsLeadingCommandLine,
   workspaceSkillsScanning,
   questionAttachmentTarget,
   modelMentions,
@@ -99,12 +99,11 @@ export function useComposerMenuItems({
   readonly sideChatDisabledReason: string | null;
   readonly freshSessionAvailable: boolean;
   readonly compactSlashCommandAvailable: boolean;
+  readonly slashCommandAtPromptStart: boolean;
   readonly selectedProvider: ProviderDriverKind;
   readonly selectedProviderSkills: ServerProvider["skills"];
   readonly selectedProviderSlashCommands: ServerProvider["slashCommands"];
   readonly showSkillsInSlashMenu: boolean;
-  /** A new thread sends each leading command line as its own message, so each takes commands. */
-  readonly triggerStartsLeadingCommandLine: boolean;
   readonly workspaceSkillsScanning: boolean;
   readonly questionAttachmentTarget: DraftId | null;
   readonly modelMentions: {
@@ -344,7 +343,7 @@ export function useComposerMenuItems({
       );
       const slashCommandItems = slashCommandItemsForPromptPosition(
         [...builtInSlashCommandItems, ...visibleProviderSlashCommandItems, ...skillItems],
-        composerTrigger.rangeStart === 0 || triggerStartsLeadingCommandLine,
+        slashCommandAtPromptStart,
       );
       return dedupeSlashMenuItems(searchSlashCommandItems(slashCommandItems, query));
     }

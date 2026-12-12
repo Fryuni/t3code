@@ -2,7 +2,7 @@
 
 - Status: accepted
 - Date: 2026-10-24
-- Compared with upstream: `pingdotgg/t3code` at `6c62554d0` (2026-12-12)
+- Compared with upstream: `pingdotgg/t3code` at `7f400a70b` (2026-12-12)
 
 Many provider plugins turn on a mode with a slash command at the start of a
 session. In T3 Code the first prompt starts the session, so a user had to spend
@@ -98,6 +98,11 @@ Upstream now keeps a sent message's first-line indentation, trimming it with `tr
 [#49927](https://github.com/pingdotgg/t3code/pull/49927)). The prompt left after the split is
 trimmed the same way, and mobile's outbox splits the text `trimMessageText` returns, so an
 indented code block or list after the commands keeps its indentation.
+
+Upstream now offers slash commands after leading whitespace on all clients
+([pingdotgg/t3code#54329](https://github.com/pingdotgg/t3code/pull/54329)). Web and mobile keep
+its `isTriggerAtPromptStart` check and also offer commands after earlier setup lines when
+the server supports splitting. Web passes that combined result to upstream's menu hook.
 
 When updating from upstream, preserve the launch-time dispatch order, the
 preparation-failure queue hold, and the capability gate. Remove this if upstream adds an equivalent way to run setup

@@ -38,6 +38,7 @@ import {
 import { USAGE_LIMITS_COMMAND } from "@t3tools/shared/usageLimits";
 import {
   detectComposerTrigger,
+  isTriggerAtPromptStart,
   replaceTextRange,
   serializeComposerFileLink,
   type ComposerTrigger,
@@ -422,7 +423,7 @@ export function useComposerCommandMenu({
         {
           query: q,
           atMessageStart:
-            trigger.rangeStart === 0 ||
+            isTriggerAtPromptStart(draftMessage, trigger) ||
             (splitsSetupCommands === true &&
               startsLeadingSlashCommandLine(draftMessage, trigger.rangeStart)),
           hasThread,

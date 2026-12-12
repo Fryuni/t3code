@@ -2,7 +2,7 @@
 
 - Status: accepted
 - Date: 2026-10-09
-- Compared with upstream: `pingdotgg/t3code` at `6c62554d0` (2026-12-12)
+- Compared with upstream: `pingdotgg/t3code` at `7f400a70b` (2026-12-12)
 
 Upstream stores a scheduled task's full model selection, including provider
 options such as reasoning effort or fast mode, and passes it unchanged to the

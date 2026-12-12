@@ -3,7 +3,7 @@
 - Status: accepted
 - Date: 2026-10-04
 - Tracking: [Fryuni/t3code#8](https://github.com/Fryuni/t3code/pull/8), [Fryuni/t3code#14](https://github.com/Fryuni/t3code/pull/14), [Fryuni/t3code#85](https://github.com/Fryuni/t3code/pull/85)
-- Compared with upstream: `pingdotgg/t3code` at `6c62554d0` (2026-12-12)
+- Compared with upstream: `pingdotgg/t3code` at `7f400a70b` (2026-12-12)
 
 Upstream's **New worktree** mode always creates a branch: the selected ref is
 only a base, and the thread works on a fresh temporary branch that is renamed
@@ -92,7 +92,11 @@ an existing-branch launch still records the branch it checks out.
 Upstream now gives a launch without a branch name its project's static prefix, treats that
 generated name as temporary, and flattens it when it collides with an existing branch's path
 ([pingdotgg/t3code#35718](https://github.com/pingdotgg/t3code/pull/35718)). An existing-branch
-launch generates no name, so its branch is never flattened or renamed.
+launch generates no name, so its branch is never flattened or renamed. Mobile now lets the
+server name a new branch too, so it respects custom naming
+([pingdotgg/t3code#54288](https://github.com/pingdotgg/t3code/pull/54288)). Both modes omit
+`branch`. Only **Check out in worktree** sends `createBranch: false`, and it still omits
+`startFromOrigin` even when the project enables it.
 
 Upstream's `t3_thread_launch` now fills an omitted `startFromOrigin` from the project's
 **Start from remote** setting ([pingdotgg/t3code#30226](https://github.com/pingdotgg/t3code/pull/30226)).
