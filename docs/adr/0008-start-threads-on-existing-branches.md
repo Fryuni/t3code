@@ -187,8 +187,9 @@ branch from it (mobile).
 Upstream deliberately made every generic new-thread entry point ignore the viewed
 thread's branch and worktree (upstream #4411, see
 [`chatThreadActions.ts`](../../apps/web/src/lib/chatThreadActions.ts)), and keeps
-**New thread on _branch_** only in the thread menu: a sidebar right-click, the chat
-header title menu, or a long-press on mobile. `composer.sendAndNewThread` does not
+**New thread on _branch_** only in the thread menu: the chat header title menu, or a
+long-press on mobile. Its sidebar right-click entry went when upstream trimmed that menu
+([pingdotgg/t3code#53110](https://github.com/pingdotgg/t3code/pull/53110)). `composer.sendAndNewThread` does not
 carry the branch, and **Previous worktree** (`mod+shift+l`) only re-points a draft to
 the most recent worktree, never to a local branch. A keyboard-first user had no way
 to continue where they are.

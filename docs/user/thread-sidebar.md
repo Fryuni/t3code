@@ -4,7 +4,7 @@ Use a separate thread for each task. Choose **New worktree** when a task needs i
 
 ## Start a thread
 
-- **Web and desktop**: **New thread** opens the project picker when you have multiple open projects (unless the sidebar is filtered to one project). `Shift`-click to start in the current project. To continue on the same branch or worktree, use **New thread on _branch_** from the command palette or the thread's menu (right-click it in the sidebar, click its title in the chat header, or long-press it on mobile).
+- **Web and desktop**: **New thread** opens the project picker when you have multiple open projects (unless the sidebar is filtered to one project). `Shift`-click to start in the current project. To continue on the same branch or worktree, use **New thread on _branch_** from the command palette or the thread's menu (click its title in the chat header, or long-press it on mobile).
 - **Existing branches**: Choose **Check out in worktree** in the workspace selector, then pick a local branch that is not checked out elsewhere, or a remote branch such as one pushed from another device, which T3 Code fetches and checks out as a local tracking branch. A local branch is used as is, without a fetch. **Start from remote** applies only to **New worktree**, and projects that track other Git repositories don't offer it.
 - **Start from remote**: Starts a new worktree from the latest commit of the remote branch its base tracks. In a fork, pick `upstream/main` as the base to start from the upstream repository.
 - **Mobile**: **New thread** uses the current, filtered, or last-opened project. Disable **Settings → General → Use last project** to pick every time.
