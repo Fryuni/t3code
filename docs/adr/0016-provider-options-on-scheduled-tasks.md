@@ -108,7 +108,7 @@ selection a `target` merges over reads the same effective default. Upstream's ed
 a thread-bound task's model picker on the thread's current model, since its runs ignore the
 saved one ([pingdotgg/t3code#36628](https://github.com/pingdotgg/t3code/pull/36628)); the option
 picker follows it, showing that thread's options and locked the same way. The measured tool list
-is upstream's 63,544 bytes plus the fork's 818, or 64,362. Upstream's delegation now also
+is upstream's 64,165 bytes plus the fork's 818, or 64,983. Upstream's delegation now also
 accepts models from the project's own provider config, read from the parent's workspace
 ([pingdotgg/t3code#39247](https://github.com/pingdotgg/t3code/pull/39247)); the schedule tools'
 resolver calls pass no workspace, so a `target` there is checked against the environment's

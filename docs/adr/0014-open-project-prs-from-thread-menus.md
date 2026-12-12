@@ -24,8 +24,12 @@ checkouts or environments. Other list preferences are retained, but the saved ho
 filter is cleared so a previous project's host cannot exclude the target's PRs.
 The page's existing filters remain the way to change or clear the scope.
 
-This applies to web and desktop. Mobile has no PR list page to open. The shortcut
-is available to read-only clients and is shown only when the target environment
+This applies to web and desktop. Mobile's PR list
+([pingdotgg/t3code#18126](https://github.com/pingdotgg/t3code/pull/18126)) has no such shortcut.
+Upstream lists the open thread's menu actions in the command palette
+([pingdotgg/t3code#40742](https://github.com/pingdotgg/t3code/pull/40742)), so the header menu's
+entry is a palette row too; `CommandPaletteThreadActions` maps its `git-pull-request` icon to
+upstream's `PullRequestGlyph`. The shortcut is available to read-only clients and is shown only when the target environment
 advertises PR support; it reuses the existing list API and capability.
 Selection rechecks that the exact project still exists and its environment is
 connected and supports PRs, since a menu can outlive its target and the PR page

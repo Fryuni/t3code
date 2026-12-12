@@ -184,26 +184,17 @@ branch from it (mobile).
 
 ## Continue on the current branch from the command palette
 
-Upstream deliberately made every generic new-thread entry point ignore the viewed
-thread's branch and worktree (upstream #4411, see
-[`chatThreadActions.ts`](../../apps/web/src/lib/chatThreadActions.ts)), and keeps
-**New thread on _branch_** only in the thread menu: the chat header title menu, or a
-long-press on mobile. Its sidebar right-click entry went when upstream trimmed that menu
-([pingdotgg/t3code#53110](https://github.com/pingdotgg/t3code/pull/53110)). `composer.sendAndNewThread` does not
-carry the branch, and **Previous worktree** (`mod+shift+l`) only re-points a draft to
-the most recent worktree, never to a local branch. A keyboard-first user had no way
-to continue where they are.
-
-The fork adds the same action to the
-[command palette](../../apps/web/src/components/CommandPalette.tsx), reusing
-upstream's new-thread handler and the thread menu's option mapping. It appears only
-for a server thread with a branch, because for an empty open draft it would just
-re-apply the draft's own branch. It is web and desktop only. Mobile's iPad keyboard
-palette does not offer it, so keyboard users there still have to long-press the
-thread for the thread-menu action. It has no keybinding. Like upstream's menu
-item, a local-branch carry-over draft that is automatically load-balanced to another
-environment drops the branch.
+**Implemented upstream.** Upstream deliberately made every generic new-thread entry point
+ignore the viewed thread's branch and worktree (upstream #4411, see
+[`chatThreadActions.ts`](../../apps/web/src/lib/chatThreadActions.ts)), and kept
+**New thread on _branch_** only in the thread menu, so a keyboard-first user had no way to
+continue where they were. The fork added that action to the command palette. Upstream now lists
+the open thread's menu actions in the palette, **New thread on _branch_** included
+([pingdotgg/t3code#40742](https://github.com/pingdotgg/t3code/pull/40742)), so the palette showed
+it twice. The fork dropped its own palette row and its test at `6c62554d0` and keeps upstream's.
+Upstream's sidebar right-click entry went when upstream trimmed that menu
+([pingdotgg/t3code#53110](https://github.com/pingdotgg/t3code/pull/53110)); the chat header title
+menu, the palette and a long-press on mobile still offer it.
 
 Drop **Check out in worktree** when upstream can start a worktree thread on an
-existing local or remote branch, and the palette action when upstream offers it in the command
-palette.
+existing local or remote branch.
