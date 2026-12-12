@@ -33,7 +33,6 @@ export function rankComposerModelMentions<T>(
         model.subProvider,
         model.driverKind,
         model.providerDisplayName,
-        model.slug,
       ]
         .join(" ")
         .toLowerCase()

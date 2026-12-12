@@ -24,7 +24,6 @@ export function matchComposerModelItems(input: {
   }
 
   return rankComposerModelMentions(candidates, input.query, ({ entry, option }) => ({
-    slug: option.slug,
     name: option.name,
     slug: option.slug,
     ...(option.shortName ? { shortName: option.shortName } : {}),

@@ -224,7 +224,6 @@ export function buildComposerModelItems(
     ),
     query,
     (option) => ({
-      slug: option.selection.model,
       name: option.label,
       slug: option.slug,
       ...(option.subtitle ? { subProvider: option.subtitle } : {}),
