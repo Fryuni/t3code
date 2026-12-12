@@ -2,7 +2,7 @@
 
 - Status: accepted
 - Date: 2026-10-24
-- Compared with upstream: `pingdotgg/t3code` at `7f400a70b` (2026-12-12)
+- Compared with upstream: `pingdotgg/t3code` at `e9eb84cf3` (2026-12-12)
 
 Many provider plugins turn on a mode with a slash command at the start of a
 session. In T3 Code the first prompt starts the session, so a user had to spend

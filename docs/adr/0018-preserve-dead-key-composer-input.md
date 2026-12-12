@@ -2,7 +2,7 @@
 
 - Status: accepted
 - Date: 2026-10-14
-- Compared with upstream: `pingdotgg/t3code` at `7f400a70b` (2026-12-12)
+- Compared with upstream: `pingdotgg/t3code` at `e9eb84cf3` (2026-12-12)
 
 The composer's selection-surround shortcut treated every nonempty text-input
 replacement range as selected text. Dead keys also replace provisional text when

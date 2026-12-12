@@ -3,7 +3,7 @@
 - Status: accepted
 - Date: 2026-10-04
 - Tracking: [Fryuni/t3code#47](https://github.com/Fryuni/t3code/pull/47)
-- Compared with upstream: `pingdotgg/t3code` at `7f400a70b` (2026-12-12)
+- Compared with upstream: `pingdotgg/t3code` at `e9eb84cf3` (2026-12-12)
 
 **Operational rule.** This feature and any reset or sync onto upstream must land on
 `main` in the same push, and
@@ -210,7 +210,7 @@ own downgrade check and `--allow-downgrade`.
 ## Known caveats
 
 - **Version scheme.** The core comes from `apps/server/package.json`, `0.1.16` at
-  upstream `7f400a70b`, so builds are `0.1.16-fork.*`. A `-fork.` suffix is a semver
+  upstream `e9eb84cf3`, so builds are `0.1.16-fork.*`. A `-fork.` suffix is a semver
   prerelease. These builds sort above earlier fork releases with a lower core but below
   upstream's stable `0.1.16`, while upstream labels newer code `0.1.17-nightly.*`. `cliReleaseChannelOf`
   classifies them as stable. The server-side re-target makes the order harmless for
