@@ -2,7 +2,7 @@
 
 - Status: accepted
 - Date: 2026-11-18
-- Compared with upstream: `pingdotgg/t3code` at `6c62554d0` (2026-12-12)
+- Compared with upstream: `pingdotgg/t3code` at `e9eb84cf3` (2026-12-12)
 
 Upstream [pingdotgg/t3code#37104](https://github.com/pingdotgg/t3code/pull/37104) changed
 Codex **Full access** from `approvalPolicy: "never"` to a `granular` policy, so MCP

@@ -47,8 +47,6 @@ export interface ProjectThreadStartTurnSpec {
   readonly createNewBranch?: boolean;
   /** Tracked repositories a new worktree takes, by path; absent leaves the choice to the server. */
   readonly worktreeRepositories?: ReadonlyArray<string>;
-  /** Generated temp branch for worktree mode; unused for local mode and existing branches. */
-  readonly worktreeBranchName: string;
 }
 
 export function buildProjectThreadStartTurnInput(spec: ProjectThreadStartTurnSpec) {
@@ -91,10 +89,9 @@ export function buildProjectThreadStartTurnInput(spec: ProjectThreadStartTurnSpe
               baseBranch: spec.branch ?? "HEAD",
               ...(spec.createNewBranch === false
                 ? { createBranch: false }
-                : {
-                    branch: spec.worktreeBranchName,
-                    ...(spec.startFromOrigin ? { startFromOrigin: true } : {}),
-                  }),
+                : spec.startFromOrigin
+                  ? { startFromOrigin: true }
+                  : {}),
               ...(spec.worktreeRepositories === undefined
                 ? {}
                 : { repositories: spec.worktreeRepositories.map((path) => ({ path })) }),
