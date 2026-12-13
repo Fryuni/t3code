@@ -443,15 +443,18 @@ export const otherProjectFolders = Effect.fn("WorkspaceFolders.otherProjectFolde
   projectRoot: string,
   requested?: ReadonlySet<string>,
 ) {
+  const path = yield* Path.Path;
+  const requestedPaths = requested && [...requested];
   const folders = new Map<string, ProjectTrackedFolder>();
   for (const project of projects) {
     if (project.workspaceRoot === projectRoot || project.archivedAt != null) continue;
     folders.set(project.workspaceRoot, { name: project.title, path: project.workspaceRoot });
     const trackedFolders = project.trackedFolders ?? [];
-    // Cached discoveries can since have become links outside the project. Only rescan candidates.
-    const recheck = trackedFolders.some(
-      (folder) => folder.discovered && (!requested || requested.has(folder.path)),
-    );
+    // The picker can discover new siblings before the project's cached list catches up.
+    const recheck =
+      trackedFolders.some((folder) => folder.discovered) &&
+      (!requestedPaths ||
+        requestedPaths.some((folder) => isWithinRoot(path, folder, project.workspaceRoot)));
     const current = recheck
       ? yield* projectFolders({ workspaceRoot: project.workspaceRoot, trackedFolders })
       : trackedFolders.filter((folder) => !folder.discovered);

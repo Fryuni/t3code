@@ -1111,7 +1111,7 @@ export function useComposerSend(input: ComposerSendInput) {
     // has approved their text. Asking takes as long as the user does, so the draft is compared
     // across it like any other wait before a send.
     const usesProjectLayout =
-      !crossProject || (!createNewBranch && multipleModelSelections === null);
+      crossProject === false || (!createNewBranch && multipleModelSelections === null);
     if (usesProjectLayout && (baseBranchForWorktree || multipleModelSelections !== null)) {
       const draftBeforeApproval = useComposerDraftStore
         .getState()

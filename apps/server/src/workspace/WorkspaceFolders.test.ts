@@ -282,9 +282,19 @@ it.layer(NodeServices.layer)("WorkspaceFolders", (it) => {
       yield* fs.makeDirectory(path.join(outside, ".git"), { recursive: true });
       const trackedFolders = yield* WorkspaceFolders.discoverFolders(workspaceRoot);
       assert.equal(trackedFolders[0]?.path, child);
+      const project = { title: "Source", workspaceRoot, trackedFolders };
+      const cloned = path.join(workspaceRoot, "cloned");
+      yield* fs.makeDirectory(path.join(cloned, ".git"), { recursive: true });
+      const listed = yield* WorkspaceFolders.otherProjectFolders([project], tmp);
+      assert.isTrue(listed.has(child) && listed.has(cloned));
+      const selected = yield* WorkspaceFolders.otherProjectFolders(
+        [project],
+        tmp,
+        new Set([cloned]),
+      );
+      assert.isTrue(selected.has(cloned));
       yield* fs.remove(child, { recursive: true });
       yield* fs.symlink(outside, child);
-      const project = { title: "Source", workspaceRoot, trackedFolders };
       for (const requested of [undefined, new Set([child])]) {
         const folders = yield* WorkspaceFolders.otherProjectFolders([project], tmp, requested);
         assert.isFalse(folders.has(child));

@@ -7,8 +7,10 @@ A one-off change across projects should leave project settings and future drafts
 The starting project owns the thread, its permissions and its cleanup policy. The draft
 can opt into repositories registered under other active projects on the same server.
 The server checks those paths again at launch. Cached discoveries are hints only.
-Recheck containment and Git history ownership before accepting them. Remembered choices
-must match live local folders. Only explicit draft selections can cross project boundaries.
+Rescan the source project at launch so new clones stay selectable and outside links
+stay excluded. Remembered choices must match live local folders. Only explicit draft
+selections can cross project boundaries. Leave layout validation to the server when
+the client cannot classify those paths.
 Isolated child threads inherit the sibling list and use the owning checkout for their base.
 
 Reuse the multi-repository task folder and its recorded checkouts. Unrelated projects
@@ -20,6 +22,7 @@ that assume a particular root. Keep the record after background cleanup so resum
 the thread restores the same layout. The sidebar uses that record to distinguish
 a plain parent folder from a removed worktree when Git reports no repository.
 Keep the stored branch and path if the lookup fails or the viewer lacks filesystem access.
+Turn diffs remain available independently of permission to read checkout paths.
 If the worktrees directory itself lives in a repository, branch sync must also ignore
 the enclosing checkout's branch at that plain parent.
 

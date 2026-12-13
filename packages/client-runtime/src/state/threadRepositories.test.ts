@@ -348,9 +348,10 @@ describe("worktree repository selection", () => {
   it("only sends explicit choices while local repositories are unknown", () => {
     const input = { choices: null, chosen: ["/other"] };
     expect(resolveWorktreeRepositorySelection(input).strategyRepositories).toBeUndefined();
-    expect(
-      resolveWorktreeRepositorySelection({ ...input, drafted: true }).strategyRepositories,
-    ).toEqual([{ path: "/other" }]);
+    expect(resolveWorktreeRepositorySelection({ ...input, drafted: true })).toMatchObject({
+      strategyRepositories: [{ path: "/other" }],
+      crossProject: null,
+    });
   });
 
   it("keeps bulk and individual choices within the launch limit", () => {
@@ -383,6 +384,7 @@ describe("worktree repository selection", () => {
       }),
     ).toMatchObject({
       label: "2 repositories",
+      crossProject: true,
       strategyRepositories: [{ path: "/other" }],
     });
     expect(resolveWorktreeRepositorySelection({ choices: [], chosen }).selected).toEqual([]);

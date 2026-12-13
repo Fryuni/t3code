@@ -229,7 +229,9 @@ export function GitOverviewScreen(props?: { readonly inspector?: GitOverviewInsp
                 ? m(msg("Inspect changes, uncommitted edits, and turn diffs"))
                 : m(msg("Turn diffs"))
             }
-            disabled={busy || (!isRepo && !taskFolder?.repositories.length)}
+            disabled={
+              busy || (!isRepo && !taskFolder?.repositories.length && !git.tracksRepositories)
+            }
             chevron
             onPress={() => {
               if (inspector?.onReviewChanges !== undefined) {

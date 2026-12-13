@@ -715,7 +715,8 @@ export interface WorktreeRepositorySelection {
   readonly label: string;
   /** Nothing is selected only because the project tracks too many to take them all by default. */
   readonly needsChoice: boolean;
-  readonly crossProject: boolean;
+  /** Null when the local folders needed to classify explicit draft paths are unavailable. */
+  readonly crossProject: boolean | null;
   /**
    * What the launch sends as `workspaceStrategy.repositories`. Undefined until the user chooses,
    * so the server applies its own default.
@@ -747,7 +748,7 @@ export function resolveWorktreeRepositorySelection(
       selected,
       label: resolve(msg("Repositories")),
       needsChoice: false,
-      crossProject: false,
+      crossProject: selected.length > 0 ? null : false,
       strategyRepositories: explicit?.map((path) => ({ path })),
     };
   }

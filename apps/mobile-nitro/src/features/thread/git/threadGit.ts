@@ -121,6 +121,10 @@ export function useThreadGit(threadRef: ScopedThreadRef) {
   return {
     target,
     shell,
+    project,
+    tracksRepositories:
+      (project?.trackedFolders?.length ?? 0) > 0 ||
+      (worktreePath !== null && shell?.branch != null),
     status,
     statusError,
     refreshStatusQuery,
