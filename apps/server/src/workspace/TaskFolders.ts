@@ -20,6 +20,7 @@ import {
   type WorktreeLayoutCommandKind,
   T3_PROJECT_FILE_NAME,
 } from "@t3tools/contracts";
+import { cloneUrlRepositoryPath } from "@t3tools/shared/cloneUrl";
 import { isNetworkPath, isSameOrInsideProjectPath, isWslSharePath } from "@t3tools/shared/path";
 import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
 import { flattenTemporaryWorktreeBranchName, isTemporaryWorktreeBranch } from "@t3tools/shared/git";
@@ -678,10 +679,12 @@ const make = Effect.gen(function* () {
     return head === branch ? null : `${checkout.worktreePath} is not on the branch ${branch}`;
   });
 
-  const mapped = (taskFolder: Pick<TaskFolder, "root" | "anchor">, source: string) =>
+  const mapped = (taskFolder: Pick<TaskFolder, "root" | "anchor">, source: string, name?: string) =>
     path.join(
       taskFolder.root,
-      taskFolder.anchor === null ? path.basename(source) : path.relative(taskFolder.anchor, source),
+      taskFolder.anchor === null
+        ? (name ?? path.basename(source))
+        : path.relative(taskFolder.anchor, source),
     );
   const depth = (target: string) => path.resolve(target).split(path.sep).length;
 
@@ -739,6 +742,7 @@ const make = Effect.gen(function* () {
       );
       if (yield* isRepository(projectRoot)) requested.add(projectRoot);
       const repositories: ProjectTrackedFolder[] = [];
+      const byBasename = Map.groupBy(requested, (folder) => path.basename(folder).toLowerCase());
       const names = new Set<string>();
       for (const folder of requested) {
         if (folder !== projectRoot && !local.has(folder) && !others.has(folder)) {
@@ -747,14 +751,6 @@ const make = Effect.gen(function* () {
             detail: `"${folder}" is not a tracked folder of project "${project.title}" or another registered project.`,
           });
         }
-        const name = path.basename(folder);
-        if (!name || name.toLowerCase() === ".git" || names.has(name.toLowerCase())) {
-          return yield* new TaskFolderError({
-            operation: "plan",
-            detail: `Cannot give "${folder}" a unique folder in this worktree.`,
-          });
-        }
-        names.add(name.toLowerCase());
         if (
           !(yield* isRepository(folder)) ||
           (yield* isSubmodule(folder)) ||
@@ -767,6 +763,21 @@ const make = Effect.gen(function* () {
             detail: `"${folder}" needs an independent Git repository with a commit.`,
           });
         }
+        let name = path.basename(folder);
+        if (byBasename.get(name.toLowerCase())!.length > 1) {
+          const url = yield* gitDriver.resolvePrimaryRemoteName(folder).pipe(
+            Effect.flatMap((remote) => gitDriver.readConfigValue(folder, `remote.${remote}.url`)),
+            Effect.orElseSucceed(() => null),
+          );
+          if (url) name = cloneUrlRepositoryPath(url)?.split("/").at(-1) ?? name;
+        }
+        if (!name || name.toLowerCase() === ".git" || names.has(name.toLowerCase())) {
+          return yield* new TaskFolderError({
+            operation: "plan",
+            detail: `Cannot give "${folder}" a unique folder in this worktree.`,
+          });
+        }
+        names.add(name.toLowerCase());
         repositories.push({ name, path: folder });
       }
       return {
@@ -1262,7 +1273,7 @@ const make = Effect.gen(function* () {
     input: Parameters<TaskFolders["Service"]["create"]>[0],
     recordBranch: <A, E>(exit: Exit.Exit<A, E>) => Effect.Effect<void>,
   ) {
-    const worktreePath = mapped(taskFolder, repository.path);
+    const worktreePath = mapped(taskFolder, repository.path, repository.name);
     // The project's own checkout (a post-checkout hook, say) already provided this repository.
     // A link counts even to an empty folder: Git would write the worktree through it.
     if (
@@ -1532,16 +1543,17 @@ const make = Effect.gen(function* () {
           ).pipe(Effect.uninterruptible);
           // A found repository that failed on its own, and left no checkout behind, is left out;
           // anything else fails the folder, whose rollback then removes what is recorded.
-          const leavable = yield* Effect.forEach(exits, (exit, index) =>
-            Exit.isFailure(exit) &&
-            optional.has(levelRepositories[index]!.path) &&
-            exit.cause.reasons.length > 0 &&
-            exit.cause.reasons.every((reason) => Cause.isFailReason(reason))
-              ? occupied(mapped(empty, levelRepositories[index]!.path)).pipe(
+          const leavable = yield* Effect.forEach(exits, (exit, index) => {
+            const repository = levelRepositories[index]!;
+            return Exit.isFailure(exit) &&
+              optional.has(repository.path) &&
+              exit.cause.reasons.length > 0 &&
+              exit.cause.reasons.every((reason) => Cause.isFailReason(reason))
+              ? occupied(mapped(empty, repository.path, repository.name)).pipe(
                   Effect.map((left) => !left),
                 )
-              : Effect.succeed(false),
-          );
+              : Effect.succeed(false);
+          });
           const failed = exits.find((exit, index) => Exit.isFailure(exit) && !leavable[index]);
           if (failed !== undefined && Exit.isFailure(failed))
             return yield* Effect.failCause(failed.cause);
