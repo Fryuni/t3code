@@ -183,12 +183,14 @@ export function withoutRemovedCheckout<
   thread: T,
   gitStatus: { readonly isRepo?: boolean | undefined } | null,
   project: { readonly trackedFolders?: ReadonlyArray<unknown> | undefined } | null,
-  taskFolder: Pick<TaskFolder, "anchor"> | null,
+  taskFolder: Pick<TaskFolder, "anchor"> | null | undefined,
 ): T {
   if (gitStatus?.isRepo !== false) return thread;
   if (
     thread.worktreePath !== null &&
-    ((project?.trackedFolders?.length ?? 0) > 0 || taskFolder?.anchor === null)
+    ((project?.trackedFolders?.length ?? 0) > 0 ||
+      taskFolder === undefined ||
+      taskFolder?.anchor === null)
   )
     return thread;
   return { ...thread, branch: null, worktreePath: null };

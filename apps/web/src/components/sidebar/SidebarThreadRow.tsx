@@ -851,10 +851,12 @@ function useSidebarCheckout(
       : null;
   const folder = useEnvironmentQuery(lookup);
   const recorded = useRetainedValue(key, folder.data);
-  const checkoutThread =
-    lookup !== null && recorded === null && folder.error === null
-      ? thread
-      : withoutRemovedCheckout(thread, visibleGitStatus, project, recorded?.taskFolder ?? null);
+  const checkoutThread = withoutRemovedCheckout(
+    thread,
+    visibleGitStatus,
+    project,
+    recorded?.taskFolder,
+  );
   return { checkoutThread, visibleGitStatus };
 }
 

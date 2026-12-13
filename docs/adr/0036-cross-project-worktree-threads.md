@@ -19,6 +19,7 @@ Do not link files from the original projects or run layout, setup or settle scri
 that assume a particular root. Keep the record after background cleanup so resuming
 the thread restores the same layout. The sidebar uses that record to distinguish
 a plain parent folder from a removed worktree when Git reports no repository.
+Keep the stored branch and path if the lookup fails or the viewer lacks filesystem access.
 If the worktrees directory itself lives in a repository, branch sync must also ignore
 the enclosing checkout's branch at that plain parent.
 
