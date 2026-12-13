@@ -436,15 +436,26 @@ export const sameProjectFolders = (
   });
 
 /** The same registered paths are offered by the picker and accepted by the worktree planner. */
-export function otherProjectFolders(
-  projects: ReadonlyArray<OrchestrationProjectShell>,
+export const otherProjectFolders = Effect.fn("WorkspaceFolders.otherProjectFolders")(function* (
+  projects: ReadonlyArray<
+    Pick<OrchestrationProjectShell, "workspaceRoot" | "trackedFolders" | "title" | "archivedAt">
+  >,
   projectRoot: string,
+  requested?: ReadonlySet<string>,
 ) {
   const folders = new Map<string, ProjectTrackedFolder>();
   for (const project of projects) {
     if (project.workspaceRoot === projectRoot || project.archivedAt != null) continue;
     folders.set(project.workspaceRoot, { name: project.title, path: project.workspaceRoot });
-    for (const folder of project.trackedFolders ?? []) {
+    const trackedFolders = project.trackedFolders ?? [];
+    // Cached discoveries can since have become links outside the project. Only rescan candidates.
+    const recheck = trackedFolders.some(
+      (folder) => folder.discovered && (!requested || requested.has(folder.path)),
+    );
+    const current = recheck
+      ? yield* projectFolders({ workspaceRoot: project.workspaceRoot, trackedFolders })
+      : trackedFolders.filter((folder) => !folder.discovered);
+    for (const folder of current) {
       if (!folders.has(folder.path)) {
         folders.set(folder.path, { name: `${project.title} / ${folder.name}`, path: folder.path });
       }
@@ -452,7 +463,7 @@ export function otherProjectFolders(
   }
   folders.delete(projectRoot);
   return folders;
-}
+});
 
 const make = Effect.gen(function* () {
   const fileSystem = yield* FileSystem.FileSystem;
@@ -677,9 +688,11 @@ const make = Effect.gen(function* () {
           ),
         );
         // Probe only on opening the picker. Launch checks HEAD for the selected repositories.
-        const folders = yield* classifyAll([
-          ...otherProjectFolders(shells, project.workspaceRoot).values(),
-        ]);
+        const others = yield* otherProjectFolders(shells, project.workspaceRoot).pipe(
+          Effect.provideService(FileSystem.FileSystem, fileSystem),
+          Effect.provideService(Path.Path, path),
+        );
+        const folders = yield* classifyAll([...others.values()]);
         return { folders: folders.filter((folder) => folder.state === "git") };
       }
       const folders = yield* classifyAll(yield* foldersOf(project));

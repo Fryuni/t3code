@@ -940,6 +940,7 @@ export function NewTaskDraftScreen(props: {
   const offersRepositoryChoice =
     startsNewWorktree &&
     flow.createNewBranch &&
+    !flow.pullRequestReference &&
     (flow.canAddOtherProjects ||
       flow.worktreeRepositorySelection.selected.length > 0 ||
       (flow.worktreeRepositoryChoices?.length ?? 0) > 0);

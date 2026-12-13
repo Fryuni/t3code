@@ -378,6 +378,7 @@ function NewChatContent(props: { readonly draft: NewChatDraft }) {
           : {})}
       />
       {worktree &&
+      !draft.pullRequestReference &&
       (context.canAddOtherProjects ||
         context.repositorySelection.selected.length > 0 ||
         (context.repositoryChoices?.length ?? 0) > 0) ? (

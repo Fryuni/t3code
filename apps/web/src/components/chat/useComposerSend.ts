@@ -1,3 +1,4 @@
+import type { WorktreeRepositorySelection } from "@t3tools/client-runtime/state/thread-repositories";
 import * as Equal from "effect/Equal";
 import { msg } from "gt-react";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
@@ -249,7 +250,7 @@ interface ComposerSendInput {
   readonly runtimeMode: RuntimeMode;
   readonly sendEnvMode: DraftThreadEnvMode;
   /** Tracked repositories a new worktree takes; undefined leaves the choice to the server. */
-  readonly worktreeRepositories: ReadonlyArray<{ readonly path: string }> | undefined;
+  readonly worktreeRepositorySelection: WorktreeRepositorySelection;
   readonly startFromOrigin: boolean;
   /** False checks out the selected branch in the new worktree instead of branching from it. */
   readonly createNewBranch: boolean;
@@ -354,7 +355,7 @@ export function useComposerSend(input: ComposerSendInput) {
     phase,
     runtimeMode,
     sendEnvMode,
-    worktreeRepositories,
+    worktreeRepositorySelection: { strategyRepositories: worktreeRepositories, crossProject },
     startFromOrigin,
     createNewBranch,
     localCheckoutBranchMismatch,
@@ -1109,12 +1110,9 @@ export function useComposerSend(input: ComposerSendInput) {
     // A project may set its worktrees up with its own commands, which run only once a person
     // has approved their text. Asking takes as long as the user does, so the draft is compared
     // across it like any other wait before a send.
-    const crossProject =
-      (createNewBranch || multipleModelSelections !== null) &&
-      worktreeRepositories?.some(
-        ({ path }) => !activeProject.trackedFolders?.some((folder) => folder.path === path),
-      );
-    if (!crossProject && (baseBranchForWorktree || multipleModelSelections !== null)) {
+    const usesProjectLayout =
+      !crossProject || (!createNewBranch && multipleModelSelections === null);
+    if (usesProjectLayout && (baseBranchForWorktree || multipleModelSelections !== null)) {
       const draftBeforeApproval = useComposerDraftStore
         .getState()
         .getComposerDraft(composerDraftTarget);

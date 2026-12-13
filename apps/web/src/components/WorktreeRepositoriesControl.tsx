@@ -110,7 +110,12 @@ export const WorktreeRepositoriesControl = memo(function WorktreeRepositoriesCon
     },
     messages,
   );
-  const picker = worktreeRepositoryPicker(choices, selection.selected, otherFolders.data?.folders);
+  const picker = worktreeRepositoryPicker(
+    choices,
+    selection.selected,
+    otherFolders.data?.folders,
+    messages,
+  );
   const selected = new Set(selection.selected);
   const choose = (paths: ReadonlyArray<string>, remember = true) => {
     setDraftThreadContext(props.draftTarget, { worktreeRepositories: paths });
@@ -164,9 +169,10 @@ export const WorktreeRepositoriesControl = memo(function WorktreeRepositoriesCon
         <Items>
           <MenuGroup>
             <MenuGroupLabel>
-              {selection.needsChoice
-                ? gt`Choose the repositories this thread works on`
-                : gt`Each gets its own worktree on the thread's branch`}
+              {picker.limitHint ??
+                (selection.needsChoice
+                  ? gt`Choose the repositories this thread works on`
+                  : gt`Each gets its own worktree on the thread's branch`)}
             </MenuGroupLabel>
             {!props.offersBaseBranch && canAdd && normalizedFilter === "" ? (
               <MenuCheckboxItem disabled checked>
@@ -191,6 +197,7 @@ export const WorktreeRepositoriesControl = memo(function WorktreeRepositoriesCon
                   </MenuGroupLabel>
                 ) : null}
                 <MenuCheckboxItem
+                  disabled={picker.disabled(choice.repositoryPath)}
                   checked={selected.has(choice.repositoryPath)}
                   closeOnClick={false}
                   onCheckedChange={() =>

@@ -421,6 +421,7 @@ export function NewTaskRepositoriesPickerRouteScreen() {
     local ?? [],
     flow.worktreeRepositorySelection.selected,
     others.data?.folders,
+    useMessages(),
   );
   const choices =
     local === null || (others.isPending && local.length === 0)
@@ -437,9 +438,10 @@ export function NewTaskRepositoriesPickerRouteScreen() {
     choices === null || choices.length === 0 ? null : (
       <View className="gap-3 pb-3">
         <Text textRole="footnote" className="px-1 text-foreground-muted">
-          {selection.needsChoice
-            ? gt`Choose the repositories this thread works on.`
-            : gt`Each gets its own worktree on the thread's branch.`}
+          {picker.limitHint ??
+            (selection.needsChoice
+              ? gt`Choose the repositories this thread works on.`
+              : gt`Each gets its own worktree on the thread's branch.`)}
         </Text>
         {picker.local.size > 0 ? (
           <View className="flex-row gap-2">
@@ -501,6 +503,7 @@ export function NewTaskRepositoriesPickerRouteScreen() {
                   isFirst={index === 0 || index === picker.local.size}
                   isLast={index === choices.length - 1 || index === picker.local.size - 1}
                   onPress={() => toggle(item.repositoryPath)}
+                  disabled={picker.disabled(item.repositoryPath)}
                   selected={selected.has(item.repositoryPath)}
                   subtitle={
                     item.relativePath !== undefined && item.relativePath !== item.name

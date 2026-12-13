@@ -2715,13 +2715,13 @@ export default function ChatView(props: ChatViewProps) {
     tracksGitRepositories: worktreeRepositoryChoices.tracksGitRepositories,
   });
   // Only a new thread's draft holds a choice; anything else leaves it to the server's default.
-  const worktreeRepositories = resolveWorktreeRepositorySelection({
+  const worktreeRepositorySelection = resolveWorktreeRepositorySelection({
     choices: worktreeRepositoryChoices.choices,
     drafted: draftThread?.worktreeRepositories !== undefined,
     chosen: isLocalDraftThread
       ? (draftThread?.worktreeRepositories ?? rememberedWorktreeRepositories)
       : undefined,
-  }).strategyRepositories;
+  });
   const localCheckoutBranchMismatch = isServerThread
     ? resolveLocalCheckoutBranchMismatch({
         effectiveEnvMode: envMode,
@@ -3520,7 +3520,7 @@ export default function ChatView(props: ChatViewProps) {
     phase,
     runtimeMode,
     sendEnvMode,
-    worktreeRepositories,
+    worktreeRepositorySelection,
     startFromOrigin,
     createNewBranch,
     localCheckoutBranchMismatch,

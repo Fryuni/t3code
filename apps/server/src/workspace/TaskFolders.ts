@@ -733,7 +733,10 @@ const make = Effect.gen(function* () {
       const shells = yield* projects
         .listShells()
         .pipe(Effect.mapError(fail("plan", "Could not read projects")));
-      const others = otherProjectFolders(shells, projectRoot);
+      const others = yield* otherProjectFolders(shells, projectRoot, requested).pipe(
+        Effect.provideService(FileSystem.FileSystem, fileSystem),
+        Effect.provideService(Path.Path, path),
+      );
       if (yield* isRepository(projectRoot)) requested.add(projectRoot);
       const repositories: ProjectTrackedFolder[] = [];
       const names = new Set<string>();

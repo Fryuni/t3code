@@ -22,7 +22,7 @@ function RepositoriesChecklist(props: { readonly draft: NewChatDraft }) {
     repositorySelection: selection,
     otherFolders,
   } = useNewChatContext(props.draft, true);
-  const picker = worktreeRepositoryPicker(local ?? [], selection.selected, otherFolders ?? []);
+  const picker = worktreeRepositoryPicker(local ?? [], selection.selected, otherFolders ?? [], m);
   const loading = local === null || (local.length === 0 && otherFolders === null);
   const selected = new Set(selection.selected);
   const toggle = (path: string) => {
@@ -45,9 +45,10 @@ function RepositoriesChecklist(props: { readonly draft: NewChatDraft }) {
       ) : (
         <ScrollPage gap={16} paddingTop={16} paddingBottom={24} paddingHorizontal={16}>
           <Text key="hint" fontSize={13} color={theme.secondary} numberOfLines={0}>
-            {selection.needsChoice
-              ? m(msg("Choose the repositories this thread works on."))
-              : m(msg("Each gets its own worktree on the thread's branch."))}
+            {picker.limitHint ??
+              (selection.needsChoice
+                ? m(msg("Choose the repositories this thread works on."))
+                : m(msg("Each gets its own worktree on the thread's branch.")))}
           </Text>
           {picker.local.size > 0 ? (
             <View key="bulk" layout={{ flexDirection: "row", gap: 8 }}>
@@ -76,6 +77,7 @@ function RepositoriesChecklist(props: { readonly draft: NewChatDraft }) {
                     key={choice.repositoryPath}
                     icon="folder"
                     title={choice.name}
+                    disabled={picker.disabled(choice.repositoryPath)}
                     {...(choice.relativePath !== undefined && choice.relativePath !== choice.name
                       ? { subtitle: choice.relativePath }
                       : {})}

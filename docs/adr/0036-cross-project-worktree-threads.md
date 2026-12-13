@@ -6,7 +6,10 @@
 A one-off change across projects should leave project settings and future drafts alone.
 The starting project owns the thread, its permissions and its cleanup policy. The draft
 can opt into repositories registered under other active projects on the same server.
-The server checks those paths again at launch.
+The server checks those paths again at launch. Cached discoveries are hints only.
+Recheck containment and Git history ownership before accepting them. Remembered choices
+must match live local folders. Only explicit draft selections can cross project boundaries.
+Isolated child threads inherit the sibling list and use the owning checkout for their base.
 
 Reuse the multi-repository task folder and its recorded checkouts. Unrelated projects
 can share no useful parent directory, so a missing layout anchor means one checkout

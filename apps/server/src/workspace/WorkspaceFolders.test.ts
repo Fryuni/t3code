@@ -270,6 +270,28 @@ it.layer(NodeServices.layer)("WorkspaceFolders", (it) => {
     }).pipe(Effect.provide(layerFor())),
   );
 
+  it.effect("rechecks a cached discovery before another project can use it", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const tmp = yield* makeTempDir;
+      const workspaceRoot = path.join(tmp, "source");
+      const child = path.join(workspaceRoot, "child");
+      const outside = path.join(tmp, "outside");
+      yield* fs.makeDirectory(path.join(child, ".git"), { recursive: true });
+      yield* fs.makeDirectory(path.join(outside, ".git"), { recursive: true });
+      const trackedFolders = yield* WorkspaceFolders.discoverFolders(workspaceRoot);
+      assert.equal(trackedFolders[0]?.path, child);
+      yield* fs.remove(child, { recursive: true });
+      yield* fs.symlink(outside, child);
+      const project = { title: "Source", workspaceRoot, trackedFolders };
+      for (const requested of [undefined, new Set([child])]) {
+        const folders = yield* WorkspaceFolders.otherProjectFolders([project], tmp, requested);
+        assert.isFalse(folders.has(child));
+      }
+    }),
+  );
+
   it.effect("finds the repositories inside a project folder from disk each time", () =>
     Effect.gen(function* () {
       const fileSystem = yield* FileSystem.FileSystem;

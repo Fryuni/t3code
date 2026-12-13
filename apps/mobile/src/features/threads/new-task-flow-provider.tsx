@@ -930,6 +930,7 @@ export function NewTaskFlowProvider(
           ? { createNewBranch: false }
           : {}),
         ...(mode === "worktree" &&
+        !workspaceSelection.pullRequestReference &&
         !(supportsExistingBranchWorktree && workspaceSelection.createNewBranch === false)
           ? worktreeCreation(workspaceSelection.repositories)
           : {}),

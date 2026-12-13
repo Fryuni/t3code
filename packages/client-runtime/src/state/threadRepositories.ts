@@ -1,6 +1,7 @@
 import { mFallback, msg, plural, part } from "gt-i18n";
 import type { M } from "gt-i18n";
 import {
+  PROJECT_TRACKED_FOLDERS_MAX,
   repositoryRewindCheckpoint,
   TASK_FOLDER_DEFAULT_REPOSITORIES_MAX,
   type TaskFolder,
@@ -683,6 +684,7 @@ export function worktreeRepositoryPicker(
   choices: ReadonlyArray<WorktreeRepositoryChoice>,
   selected: ReadonlyArray<string>,
   otherFolders: ReadonlyArray<WorkspaceFolder> = [],
+  resolve: M = mFallback,
 ) {
   const local = new Set(choices.map((choice) => choice.repositoryPath));
   const external = selected.filter((path) => !local.has(path));
@@ -692,9 +694,18 @@ export function worktreeRepositoryPicker(
   const others = [...names].flatMap(([path, name]) =>
     local.has(path) ? [] : [{ name, repositoryPath: path, relativePath: path }],
   );
+  const max = PROJECT_TRACKED_FOLDERS_MAX;
+  const disabled = (path: string) => selected.length >= max && !selected.includes(path);
   const toggle = (path: string) =>
-    selected.includes(path) ? selected.filter((entry) => entry !== path) : [...selected, path];
-  return { others, local, toggle, all: [...local, ...external], none: external };
+    disabled(path)
+      ? selected
+      : selected.includes(path)
+        ? selected.filter((entry) => entry !== path)
+        : [...selected, path];
+  const all = local.size + external.length > max ? selected : [...local, ...external];
+  const limitHint =
+    local.size + others.length > max ? resolve(msg`Select up to ${{ max }} repositories.`) : null;
+  return { others, local, toggle, all, none: external, disabled, limitHint };
 }
 
 export interface WorktreeRepositorySelection {
@@ -704,6 +715,7 @@ export interface WorktreeRepositorySelection {
   readonly label: string;
   /** Nothing is selected only because the project tracks too many to take them all by default. */
   readonly needsChoice: boolean;
+  readonly crossProject: boolean;
   /**
    * What the launch sends as `workspaceStrategy.repositories`. Undefined until the user chooses,
    * so the server applies its own default.
@@ -729,12 +741,14 @@ export function resolveWorktreeRepositorySelection(
 ): WorktreeRepositorySelection {
   const { choices, chosen } = input;
   if (choices === null) {
-    const selected = chosen ?? [];
+    const explicit = input.drafted ? chosen : undefined;
+    const selected = explicit ?? [];
     return {
       selected,
       label: resolve(msg("Repositories")),
       needsChoice: false,
-      strategyRepositories: chosen?.map((path) => ({ path })),
+      crossProject: false,
+      strategyRepositories: explicit?.map((path) => ({ path })),
     };
   }
   const takesAllByDefault = choices.length <= TASK_FOLDER_DEFAULT_REPOSITORIES_MAX;
@@ -773,6 +787,7 @@ export function resolveWorktreeRepositorySelection(
                   )}`,
                 ),
     needsChoice,
+    crossProject: hasOther,
     strategyRepositories: chosen === undefined ? undefined : selected.map((path) => ({ path })),
   };
 }

@@ -48,6 +48,7 @@ const makeHarness = Effect.fn(function* (options: {
   readonly command?: string;
   readonly history?: string;
   readonly opening?: Deferred.Deferred<void>;
+  readonly siblings?: boolean;
   readonly previousSession?: TerminalSessionSnapshot;
   readonly shell?: string | null;
   readonly trigger?: "setup" | "settle";
@@ -108,7 +109,22 @@ const makeHarness = Effect.fn(function* (options: {
     Effect.provide(
       Layer.mergeAll(
         terminals,
-        Layer.mock(TaskFolderStore.TaskFolderStore)({ findContaining: () => Effect.succeed(null) }),
+        Layer.mock(TaskFolderStore.TaskFolderStore)({
+          findContaining: () =>
+            Effect.succeed(
+              options.siblings
+                ? {
+                    root: "/repo/.t3/worktrees/feature",
+                    projectPath: "/repo/.t3/worktrees/feature",
+                    projectId: ProjectId.make("project-1"),
+                    projectRoot: "/repo",
+                    anchor: null,
+                    projectIsWorktree: false,
+                    repositories: [],
+                  }
+                : null,
+            ),
+        }),
         Layer.mock(ProjectService.ProjectService)({}),
         Layer.mock(ProjectionStore.ProjectionStoreV2)({
           getThreadShell: () => Effect.succeed(null),
@@ -162,6 +178,16 @@ const setup = Effect.fn(function* (
 });
 
 describe("ProjectSetupScriptRunner", () => {
+  it.effect.each(["setup", "settle"] as const)(
+    "skips %s scripts for sibling checkouts",
+    (trigger) =>
+      Effect.gen(function* () {
+        const { start, opens } = yield* makeHarness({ trigger, siblings: true });
+        expect(yield* start).toEqual({ status: "no-script" });
+        expect(opens).toEqual([]);
+      }),
+  );
+
   it.effect("writes immediately when the spawned fallback is PowerShell", () =>
     Effect.gen(function* () {
       const { writes } = yield* setup({
