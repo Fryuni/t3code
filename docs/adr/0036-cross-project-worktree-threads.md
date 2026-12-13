@@ -27,8 +27,9 @@ a plain parent folder from a removed worktree when Git reports no repository.
 Keep the stored branch and path if the lookup fails or the viewer lacks filesystem access.
 Turn diffs remain available independently of permission to read checkout paths.
 If the worktrees directory itself lives in a repository, Git walks up to that checkout.
-Exclude it from status, branch sync and Git actions at the plain parent. Each child
-checkout remains a valid target.
+Exclude it from status, branch sync, Git actions and checkpoint detection at the plain
+parent. Rewind needs a missing baseline for that parent and real snapshots for the
+children. Preserve Git read failures as errors so rewind cannot silently skip a checkout.
 
 When updating from upstream, preserve the single owner, opt-in selection and whole-folder
 cleanup and restore. Drop this layout if upstream provides equivalent per-thread selection.

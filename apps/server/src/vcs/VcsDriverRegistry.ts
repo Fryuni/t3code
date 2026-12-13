@@ -31,13 +31,17 @@ export interface VcsDriverHandle {
   readonly driver: VcsDriver.VcsDriver["Service"];
 }
 
+type DetectRepository = (
+  input: VcsDriverResolveInput,
+) => Effect.Effect<VcsDriverHandle | null, VcsError>;
+
 export class VcsDriverRegistry extends Context.Service<
   VcsDriverRegistry,
   {
     readonly get: (kind: VcsDriverKind) => Effect.Effect<VcsDriver.VcsDriver["Service"], VcsError>;
-    readonly detect: (
-      input: VcsDriverResolveInput,
-    ) => Effect.Effect<VcsDriverHandle | null, VcsError>;
+    readonly detect: DetectRepository;
+    /** Checkpoints distinguish unreadable repositories from missing or excluded ones. */
+    readonly detectStrict: DetectRepository;
     readonly resolve: (input: VcsDriverResolveInput) => Effect.Effect<VcsDriverHandle, VcsError>;
   }
 >()("t3/vcs/VcsDriverRegistry") {}
@@ -90,16 +94,7 @@ export const make = Effect.gen(function* () {
     driver: VcsDriver.VcsDriver["Service"],
     cwd: string,
   ) {
-    // Status, review and source control show a repository Git cannot read as none at all.
-    // Checkpoints need the failure, so CheckpointStore asks the driver directly.
-    const repository = yield* driver.detectRepository(cwd).pipe(
-      Effect.catchTags({
-        VcsProcessExitError: (error) =>
-          error.operation === GitVcsDriver.WORK_TREE_PROBE_OPERATION
-            ? Effect.succeed(null)
-            : Effect.fail(error),
-      }),
-    );
+    const repository = yield* driver.detectRepository(cwd);
     if (!repository) {
       return null;
     }
@@ -157,7 +152,7 @@ export const make = Effect.gen(function* () {
     },
   );
 
-  const detect: VcsDriverRegistry["Service"]["detect"] = Effect.fn("VcsDriverRegistry.detect")(
+  const detectStrict: DetectRepository = Effect.fn("VcsDriverRegistry.detectStrict")(
     function* (input) {
       const requestedKind = yield* projectConfig.resolveKind(input);
       // Share cached Git probes across explicit checkpoint checks ("git") and project auto-detection.
@@ -199,8 +194,18 @@ export const make = Effect.gen(function* () {
     },
   );
 
+  const detect: DetectRepository = (input) =>
+    detectStrict(input).pipe(
+      Effect.catchTags({
+        VcsProcessExitError: (error) =>
+          error.operation === GitVcsDriver.WORK_TREE_PROBE_OPERATION
+            ? Effect.succeed(null)
+            : Effect.fail(error),
+      }),
+    );
+
   // Like an unreadable one, a work tree Git redirects elsewhere reads as none; resolve says why.
-  const detectOrNone: VcsDriverRegistry["Service"]["detect"] = (input) =>
+  const detectOrNone: DetectRepository = (input) =>
     detect(input).pipe(
       Effect.catchTags({ VcsRepositoryDetectionError: () => Effect.succeed(null) }),
     );
@@ -227,6 +232,7 @@ export const make = Effect.gen(function* () {
   return VcsDriverRegistry.of({
     get,
     detect: detectOrNone,
+    detectStrict,
     resolve,
   });
 });
