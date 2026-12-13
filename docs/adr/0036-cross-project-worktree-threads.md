@@ -14,7 +14,10 @@ per basename directly under the agent's working directory. The store encodes tha
 an empty string in the existing non-null column. The owning repository is also a child.
 Do not link files from the original projects or run layout, setup or settle scripts
 that assume a particular root. Keep the record after background cleanup so resuming
-the thread restores the same layout.
+the thread restores the same layout. The sidebar uses that record to distinguish
+a plain parent folder from a removed worktree when Git reports no repository.
+If the worktrees directory itself lives in a repository, branch sync must also ignore
+the enclosing checkout's branch at that plain parent.
 
 When updating from upstream, preserve the single owner, opt-in selection and whole-folder
 cleanup and restore. Drop this layout if upstream provides equivalent per-thread selection.

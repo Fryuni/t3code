@@ -43,6 +43,8 @@ export const makeReconcile = Effect.gen(function* () {
         thread.worktreePath === matchingThreads.get(thread.id) && thread.branch !== input.refName,
     );
     if (sharing.length === 0) return;
+    // A plain task folder can inherit an enclosing repository’s branch from Git.
+    if (!(yield* fs.exists(`${input.cwd}/.git`))) return;
     // Status events may queue behind a generated rename or another checkout.
     if ((yield* git.currentBranch(input.cwd)) !== input.refName) return;
     for (const thread of sharing) {

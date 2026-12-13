@@ -107,11 +107,17 @@ describe("withoutRemovedCheckout", () => {
   const worktree = { branch: "t3/task", worktreePath: "/worktrees/task" };
   const removed = { branch: null, worktreePath: null };
 
+  it("keeps the branch and worktree of a sibling task folder for a single-repository owner", () => {
+    expect(
+      withoutRemovedCheckout(worktree, { isRepo: false }, { trackedFolders: [] }, { anchor: null }),
+    ).toBe(worktree);
+  });
+
   it.each([
     { why: "a live checkout", thread: worktree, isRepo: true, project: null, to: worktree },
     { why: "a removed worktree", thread: worktree, isRepo: false, project: null, to: removed },
   ])("$why", ({ thread, isRepo, project, to }) => {
-    expect(withoutRemovedCheckout(thread, { isRepo }, project)).toEqual(to);
+    expect(withoutRemovedCheckout(thread, { isRepo }, project, null)).toEqual(to);
   });
 });
 
