@@ -931,6 +931,8 @@ it.live(
         });
         const other = yield* fs.makeTempDirectoryScoped({ prefix: "other-project-" });
         yield* command(repo, ["clone", "-q", repo, other]);
+        const base = (yield* command(repo, ["rev-parse", "HEAD"])).stdout.trim();
+        yield* command(repo, ["commit", "--allow-empty", "-m", "advance main"]);
         const context = yield* Layer.build(
           layerTaskFoldersWithGit({
             workspaceRoot: repo,
@@ -947,12 +949,13 @@ it.live(
         const { taskFolder } = yield* taskFolders.create({
           plan: plan!,
           branch: "task",
-          projectStart: { refName: "main", baseRefName: "main" },
+          projectStart: { refName: base, baseRefName: base },
           startFromOrigin: false,
           projectCommands: "permitted",
         });
         const { root, repositories } = taskFolder;
         expect(taskFolder.projectPath).toBe(root);
+        expect((yield* command(repo, ["rev-parse", "task"])).stdout.trim()).toBe(base);
         expect(repositories.map((entry) => entry.repositoryPath).sort()).toEqual(
           [repo, other].sort(),
         );

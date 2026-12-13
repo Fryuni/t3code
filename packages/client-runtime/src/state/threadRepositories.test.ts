@@ -345,6 +345,10 @@ describe("worktree repository selection", () => {
 
   it("keeps another project in the draft only and counts the starting repository", () => {
     const chosen = worktreeRepositoryPicker([], []).toggle("/other");
+    const stale = worktreeRepositoryPicker(choices, chosen);
+    expect(stale.none).toEqual(chosen);
+    expect(stale.others[0]?.repositoryPath).toBe("/other");
+    expect(stale.toggle("/other")).toEqual([]);
     expect(
       resolveWorktreeRepositorySelection({
         choices: [],

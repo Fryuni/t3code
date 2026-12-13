@@ -769,7 +769,7 @@ const make = Effect.gen(function* () {
       return {
         projectId: project.projectId,
         projectRoot,
-        projectIsRepository: false,
+        projectIsRepository: requested.has(projectRoot),
         anchor: null,
         repositories,
         trackedRepositories: [...requested],
@@ -1256,8 +1256,7 @@ const make = Effect.gen(function* () {
     taskFolder: TaskFolder,
     repository: ProjectTrackedFolder,
     branch: string,
-    startFromOrigin: boolean,
-    baseBranch: string | undefined,
+    input: Parameters<TaskFolders["Service"]["create"]>[0],
     recordBranch: <A, E>(exit: Exit.Exit<A, E>) => Effect.Effect<void>,
   ) {
     const worktreePath = mapped(taskFolder, repository.path);
@@ -1269,7 +1268,10 @@ const make = Effect.gen(function* () {
     )
       return null;
     yield* fileSystem.makeDirectory(path.dirname(worktreePath), { recursive: true });
-    const start = yield* repositoryStart(repository.path, startFromOrigin, baseBranch);
+    const start =
+      repository.path === taskFolder.projectRoot
+        ? input.projectStart
+        : yield* repositoryStart(repository.path, input.startFromOrigin, input.baseBranch);
     yield* git
       .createWorktree({
         cwd: repository.path,
@@ -1310,7 +1312,8 @@ const make = Effect.gen(function* () {
       const names = yield* branchNames(
         taskPlan.repositories.map((repository) => repository.path),
       ).pipe(Effect.mapError(listFailed));
-      const projectNames = taskPlan.projectIsRepository
+      const projectIsWorktree = taskPlan.projectIsRepository && taskPlan.anchor !== null;
+      const projectNames = projectIsWorktree
         ? yield* git.listLocalBranchNames(taskPlan.projectRoot).pipe(Effect.mapError(listFailed))
         : [];
       // A temporary name nests under its prefix, which a repository may hold as a branch.
@@ -1335,14 +1338,14 @@ const make = Effect.gen(function* () {
           taskPlan.anchor === null
             ? root
             : path.join(root, path.relative(taskPlan.anchor, taskPlan.projectRoot)),
-        projectIsWorktree: taskPlan.projectIsRepository,
+        projectIsWorktree,
         repositories: [],
       };
       const created: TaskFolderRepository[] = [];
       let repositoriesStartedFromOrigin = false;
       const current = (): TaskFolder => ({ ...empty, repositories: [...created] });
       const checkedOutFrom = [
-        ...(taskPlan.projectIsRepository ? [taskPlan.projectRoot] : []),
+        ...(projectIsWorktree ? [taskPlan.projectRoot] : []),
         ...taskPlan.trackedRepositories,
       ];
       // A layout command may check out a branch that was already there; a rollback leaves it.
@@ -1353,9 +1356,7 @@ const make = Effect.gen(function* () {
         ...taskPlan.repositories
           .filter((_, index) => !names[index]!.includes(branch))
           .map((repository) => repository.path),
-        ...(taskPlan.projectIsRepository && !projectNames.includes(branch)
-          ? [taskPlan.projectRoot]
-          : []),
+        ...(projectIsWorktree && !projectNames.includes(branch) ? [taskPlan.projectRoot] : []),
       ]);
       // Where this attempt made the branch: a checkout that fails halfway leaves it behind. Only
       // a checkout it ran counts, and not one Git refused because another creation made it first.
@@ -1429,7 +1430,7 @@ const make = Effect.gen(function* () {
               detail: `The project's worktree layout command left no folder at ${empty.projectPath}.`,
             });
           }
-          if (taskPlan.projectIsRepository && (yield* isRepository(empty.projectPath))) {
+          if (projectIsWorktree && (yield* isRepository(empty.projectPath))) {
             const reason = yield* unadoptable(
               { repositoryPath: taskPlan.projectRoot, worktreePath: empty.projectPath },
               branch,
@@ -1444,8 +1445,7 @@ const make = Effect.gen(function* () {
           }
           const taskFolder: TaskFolder = {
             ...current(),
-            projectIsWorktree:
-              taskPlan.projectIsRepository && (yield* isRepository(empty.projectPath)),
+            projectIsWorktree: projectIsWorktree && (yield* isRepository(empty.projectPath)),
           };
           yield* store.put(taskFolder);
           return {
@@ -1456,7 +1456,7 @@ const make = Effect.gen(function* () {
             skippedRepositories: [],
           };
         }
-        if (taskPlan.projectIsRepository) {
+        if (projectIsWorktree) {
           yield* fileSystem.makeDirectory(path.dirname(empty.projectPath), { recursive: true });
           yield* git
             .createWorktree(
@@ -1501,8 +1501,7 @@ const make = Effect.gen(function* () {
                     empty,
                     repository,
                     branch,
-                    input.startFromOrigin,
-                    input.baseBranch,
+                    input,
                     recordBranch(repository.path),
                   )
               ).pipe(
@@ -1561,11 +1560,7 @@ const make = Effect.gen(function* () {
           }
         }
         // A plain folder holds nothing of its own, so one left with no repository is no worktree.
-        if (
-          !taskPlan.projectIsRepository &&
-          created.length === 0 &&
-          firstLeftOutCause !== undefined
-        ) {
+        if (!projectIsWorktree && created.length === 0 && firstLeftOutCause !== undefined) {
           return yield* Effect.failCause(firstLeftOutCause);
         }
         if (taskPlan.anchor === null && created.length !== taskPlan.repositories.length) {

@@ -92,14 +92,14 @@ export const WorktreeRepositoriesControl = memo(function WorktreeRepositoriesCon
   );
   const gt = useGT();
   const messages = useMessages();
-  const noChoice = !canAdd && choices?.length === 0;
+  const noChoice = !canAdd && choices?.length === 0 && !drafted?.length;
   const refreshFolders = useEffectEvent(refresh);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- a hidden picker has no menu to open; re-read the folders when it is offered, as a repository may have had its first commit since. The chat view re-reads them when the user returns.
   useEffect(() => {
     if (noChoice) refreshFolders();
   }, [noChoice, props.project.environmentId, props.project.id]);
 
-  if (choices === null || (!canAdd && choices.length === 0)) return null;
+  if (choices === null || noChoice) return null;
 
   const selection = resolveWorktreeRepositorySelection(
     {
@@ -243,8 +243,8 @@ export const WorktreeRepositoriesControl = memo(function WorktreeRepositoriesCon
               </MenuItem>
               <MenuItem
                 closeOnClick={false}
-                disabled={!selection.needsChoice && selected.size === 0}
-                onClick={() => choose([])}
+                disabled={!selection.needsChoice && selected.size === picker.none.length}
+                onClick={() => choose(picker.none)}
               >
                 <T>Select none</T>
               </MenuItem>

@@ -452,8 +452,8 @@ export function NewTaskRepositoriesPickerRouteScreen() {
             <Button
               label={gt`Select none`}
               size="compact"
-              disabled={!selection.needsChoice && selected.size === 0}
-              onPress={() => flow.setWorktreeRepositories([])}
+              disabled={!selection.needsChoice && selected.size === picker.none.length}
+              onPress={() => flow.setWorktreeRepositories(picker.none)}
             />
           </View>
         ) : null}

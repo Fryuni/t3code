@@ -664,7 +664,9 @@ const make = Effect.gen(function* () {
       if (input.otherProjects) {
         const shells = yield* projects.listShells().pipe(
           Effect.tapError((cause) =>
-            Effect.logWarning("Could not read projects for the repository picker", { cause }),
+            Effect.logWarning("Could not read projects for the repository picker", {
+              operation: cause.operation,
+            }),
           ),
           Effect.mapError(
             () =>

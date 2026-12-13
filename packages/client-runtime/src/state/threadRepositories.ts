@@ -694,7 +694,7 @@ export function worktreeRepositoryPicker(
   );
   const toggle = (path: string) =>
     selected.includes(path) ? selected.filter((entry) => entry !== path) : [...selected, path];
-  return { others, local, toggle, all: [...local, ...external] };
+  return { others, local, toggle, all: [...local, ...external], none: external };
 }
 
 export interface WorktreeRepositorySelection {

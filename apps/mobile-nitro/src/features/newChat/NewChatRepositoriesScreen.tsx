@@ -60,8 +60,8 @@ function RepositoriesChecklist(props: { readonly draft: NewChatDraft }) {
               <Button
                 label={m(msg("Select none"))}
                 compact
-                disabled={!selection.needsChoice && selected.size === 0}
-                onPress={() => updateNewChat({ repositories: [] })}
+                disabled={!selection.needsChoice && selected.size === picker.none.length}
+                onPress={() => updateNewChat({ repositories: picker.none })}
               />
             </View>
           ) : null}
