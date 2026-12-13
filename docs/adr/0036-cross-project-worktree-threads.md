@@ -6,11 +6,14 @@
 A one-off change across projects should leave project settings and future drafts alone.
 The starting project owns the thread, its permissions and its cleanup policy. The draft
 can opt into repositories registered under other active projects on the same server.
-The server checks those paths again at launch. Cached discoveries are hints only.
-Rescan the source project at launch so new clones stay selectable and outside links
-stay excluded. Remembered choices must match live local folders. Only explicit draft
-selections can cross project boundaries. Leave layout validation to the server when
-the client cannot classify those paths.
+The picker discovers repositories on disk even when a project has no cached discoveries.
+At launch, use real paths to find the source projects to rescan, then require the exact
+registered or freshly discovered path. This preserves workspace-file aliases while
+excluding links that lead outside the source.
+
+Remembered choices must match live local folders. Only explicit draft selections can
+cross project boundaries. Leave layout validation to the server when the client cannot
+classify those paths.
 Isolated child threads inherit the sibling list and use the owning checkout for their base.
 
 Reuse the multi-repository task folder and its recorded checkouts. Unrelated projects

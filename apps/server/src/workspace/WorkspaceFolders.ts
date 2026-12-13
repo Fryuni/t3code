@@ -444,17 +444,20 @@ export const otherProjectFolders = Effect.fn("WorkspaceFolders.otherProjectFolde
   requested?: ReadonlySet<string>,
 ) {
   const path = yield* Path.Path;
-  const requestedPaths = requested && [...requested];
+  const { realPath } = yield* folderProbes;
+  const requestedPaths = requested
+    ? yield* Effect.forEach(requested, realPath, { concurrency: DETECTION_CONCURRENCY })
+    : null;
   const folders = new Map<string, ProjectTrackedFolder>();
   for (const project of projects) {
     if (project.workspaceRoot === projectRoot || project.archivedAt != null) continue;
     folders.set(project.workspaceRoot, { name: project.title, path: project.workspaceRoot });
     const trackedFolders = project.trackedFolders ?? [];
-    // The picker can discover new siblings before the project's cached list catches up.
+    // Real paths narrow the scan. Only the exact paths returned by discovery are selectable.
+    const root = requestedPaths ? yield* realPath(project.workspaceRoot) : project.workspaceRoot;
     const recheck =
-      trackedFolders.some((folder) => folder.discovered) &&
-      (!requestedPaths ||
-        requestedPaths.some((folder) => isWithinRoot(path, folder, project.workspaceRoot)));
+      !requestedPaths ||
+      requestedPaths.some((folder) => folder !== root && isWithinRoot(path, folder, root));
     const current = recheck
       ? yield* projectFolders({ workspaceRoot: project.workspaceRoot, trackedFolders })
       : trackedFolders.filter((folder) => !folder.discovered);
