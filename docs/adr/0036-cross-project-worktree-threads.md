@@ -26,8 +26,9 @@ the thread restores the same layout. The sidebar uses that record to distinguish
 a plain parent folder from a removed worktree when Git reports no repository.
 Keep the stored branch and path if the lookup fails or the viewer lacks filesystem access.
 Turn diffs remain available independently of permission to read checkout paths.
-If the worktrees directory itself lives in a repository, branch sync must also ignore
-the enclosing checkout's branch at that plain parent.
+If the worktrees directory itself lives in a repository, Git walks up to that checkout.
+Exclude it from status, branch sync and Git actions at the plain parent. Each child
+checkout remains a valid target.
 
 When updating from upstream, preserve the single owner, opt-in selection and whole-folder
 cleanup and restore. Drop this layout if upstream provides equivalent per-thread selection.

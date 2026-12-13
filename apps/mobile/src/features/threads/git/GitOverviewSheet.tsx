@@ -124,7 +124,6 @@ function GitOverviewSheetContent(props: GitOverviewSheetProps) {
       : null,
   );
 
-  const isRepo = gitStatus.data?.isRepo ?? true;
   // A plain folder that tracks repositories has no branch of its own; its turns still have diffs.
   const projectRepositoryCount = selectedThreadProject?.trackedFolders?.length ?? 0;
   // A worktree thread reaches tracked repositories only through its own task folder.
@@ -137,10 +136,16 @@ function GitOverviewSheetContent(props: GitOverviewSheetProps) {
       : null,
   );
   const taskFolder = taskFolderQuery.data?.taskFolder ?? null;
+  const isRepo =
+    (repository !== undefined || taskFolder?.projectIsWorktree !== false) &&
+    (gitStatus.data?.isRepo ?? true);
   const trackedRepositoryCount =
     isRepo || repository !== undefined
       ? 0
       : (taskFolder?.repositories.length ?? projectRepositoryCount);
+  const canReviewTurns =
+    trackedRepositoryCount > 0 ||
+    (!isRepo && taskFolderQuery.data === null && gitState.tracksRepositories);
   // Also for a project that tracks nothing: a thread can change a submodule.
   const listsRepositories = repository === undefined && selectedThreadProject !== null;
   const reachesTracked =
@@ -373,7 +378,7 @@ function GitOverviewSheetContent(props: GitOverviewSheetProps) {
     return undefined;
   };
 
-  const behindCount = gitStatus.data?.behindCount ?? 0;
+  const behindCount = isRepo ? (gitStatus.data?.behindCount ?? 0) : 0;
 
   const openRepository = (section: ThreadRepositorySection) => {
     const params = {
@@ -493,11 +498,11 @@ function GitOverviewSheetContent(props: GitOverviewSheetProps) {
                 icon="text.bubble"
                 label={gt`Review changes`}
                 description={
-                  trackedRepositoryCount > 0
+                  canReviewTurns
                     ? gt`Inspect turn diffs`
                     : gt`Inspect changes, uncommitted edits, and turn diffs`
                 }
-                disabled={busy || !(isRepo || trackedRepositoryCount > 0)}
+                disabled={busy || !(isRepo || canReviewTurns)}
                 onPress={() => {
                   const params = { environmentId, threadId };
                   if (presentation === "sheet") {

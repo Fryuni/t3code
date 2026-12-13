@@ -15,7 +15,7 @@ import { useSelectedThreadWorktree } from "./use-selected-thread-worktree";
 /** Git state for the selected thread's own folder, or for `repository` when given. */
 export function useSelectedThreadGitState(repository?: GitRepositoryTarget) {
   const messages = useMessages();
-  const { selectedThread } = useThreadSelection();
+  const { selectedThread, selectedThreadProject } = useThreadSelection();
   const threadWorktree = useSelectedThreadWorktree();
   const selectedThreadCwd = repository?.cwd ?? threadWorktree.selectedThreadCwd;
 
@@ -48,6 +48,9 @@ export function useSelectedThreadGitState(repository?: GitRepositoryTarget) {
   );
 
   return {
+    tracksRepositories:
+      (selectedThreadProject?.trackedFolders?.length ?? 0) > 0 ||
+      (threadWorktree.selectedThreadWorktreePath != null && selectedThread?.branch != null),
     gitOperationLabel: vcsActionLabelText(gitActionState, messages),
     sourceControlDiscovery,
     selectedThreadBranches,

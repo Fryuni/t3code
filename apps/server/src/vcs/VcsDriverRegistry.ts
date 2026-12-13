@@ -5,10 +5,13 @@ import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 
 import type { VcsDriverKind, VcsError, VcsRepositoryIdentity } from "@t3tools/contracts";
-import { VcsUnsupportedOperationError } from "@t3tools/contracts";
+import { VcsRepositoryDetectionError, VcsUnsupportedOperationError } from "@t3tools/contracts";
+import { isSameOrInsideProjectPath } from "@t3tools/shared/path";
+import { TaskFolderStore } from "../workspace/TaskFolderStore.ts";
 import * as GitVcsDriver from "./GitVcsDriver.ts";
 import * as VcsProjectConfig from "./VcsProjectConfig.ts";
 import * as VcsDriver from "./VcsDriver.ts";
@@ -62,6 +65,7 @@ export const make = Effect.gen(function* () {
   const fileSystem = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const projectConfig = yield* VcsProjectConfig.VcsProjectConfig;
+  const taskFolders = yield* Effect.serviceOption(TaskFolderStore);
   const git = yield* GitVcsDriver.makeVcsDriver;
   const drivers: Partial<Record<VcsDriverKind, VcsDriver.VcsDriver["Service"]>> = {
     git,
@@ -161,15 +165,37 @@ export const make = Effect.gen(function* () {
       const cached = yield* Cache.get(detectionCache, key);
       if (cached === null) return null;
       const disk = yield* readDiskState(input.cwd, cached.handle.repository);
+      let handle = cached.handle;
       if (
-        disk?.repositoryOnDisk &&
-        disk.gitEntries.length === cached.gitEntries.length &&
-        disk.gitEntries.every((exists, index) => exists === cached.gitEntries[index])
+        !disk?.repositoryOnDisk ||
+        disk.gitEntries.length !== cached.gitEntries.length ||
+        disk.gitEntries.some((exists, index) => exists !== cached.gitEntries[index])
       ) {
-        return cached.handle;
+        yield* Cache.invalidate(detectionCache, key);
+        const fresh = yield* Cache.get(detectionCache, key);
+        if (fresh === null) return null;
+        handle = fresh.handle;
       }
-      yield* Cache.invalidate(detectionCache, key);
-      return (yield* Cache.get(detectionCache, key))?.handle ?? null;
+      // Git walks up from a plain task folder and can find an unrelated enclosing checkout.
+      if (handle.repository.rootPath === input.cwd || Option.isNone(taskFolders)) return handle;
+      const folder = yield* taskFolders.value.findContaining(input.cwd).pipe(
+        Effect.mapError(
+          (cause) =>
+            new VcsRepositoryDetectionError({
+              operation: "VcsDriverRegistry.detect",
+              cwd: input.cwd,
+              detail: "Could not check the task folder.",
+              cause,
+            }),
+        ),
+      );
+      if (folder?.projectIsWorktree === false) {
+        const root = yield* fileSystem
+          .realPath(folder.root)
+          .pipe(Effect.orElseSucceed(() => folder.root));
+        if (isSameOrInsideProjectPath(handle.repository.rootPath, root)) return null;
+      }
+      return handle;
     },
   );
 
