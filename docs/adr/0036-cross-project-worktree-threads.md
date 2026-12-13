@@ -18,8 +18,12 @@ Isolated child threads inherit the sibling list and use the owning checkout for 
 
 Reuse the multi-repository task folder and its recorded checkouts. Unrelated projects
 can share no useful parent directory, so a missing layout anchor means one checkout
-per basename directly under the agent's working directory. The store encodes that as
+per repository directly under the agent's working directory. The store encodes that as
 an empty string in the existing non-null column. The owning repository is also a child.
+Keep local folder names where unique. For a case-insensitive collision, use the safe
+repository name from each checkout's primary Git remote when available. Resolve the
+whole group so selection order never decides which checkout keeps the local name.
+Reject any remaining collision before creating worktrees.
 Do not link files from the original projects or run layout, setup or settle scripts
 that assume a particular root. Keep the record after background cleanup so resuming
 the thread restores the same layout. The sidebar uses that record to distinguish

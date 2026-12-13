@@ -213,6 +213,32 @@ it.live("treats a plain wrapper with a partial .git directory as a plain wrapper
   ),
 );
 
+it.live("uses remote names only for cross-project checkouts with matching folder names", () =>
+  withState((state) =>
+    Effect.gen(function* () {
+      const { path, run, repository } = yield* fixture;
+      const backend = yield* repository("back/admin");
+      const frontend = yield* repository("front/admin");
+      const docs = yield* repository("docs");
+      yield* run(backend, "remote", "add", "origin", "git@example.test:team/admin-backend.git");
+      yield* run(frontend, "remote", "add", "origin", "https://git.test/team/admin-frontend.git");
+      yield* run(docs, "remote", "add", "origin", "https://git.test/team/admin-docs.git");
+      state.workspaceRoot = backend;
+      state.otherProjectRoots = [frontend, docs];
+
+      const { taskFolder } = yield* create("feature", tracked(frontend, docs));
+      assert.deepEqual(
+        taskFolder.repositories.toSorted(byName),
+        [
+          { name: "admin-backend", repositoryPath: backend },
+          { name: "admin-frontend", repositoryPath: frontend },
+          { name: "docs", repositoryPath: docs },
+        ].map((entry) => ({ ...entry, worktreePath: path.join(taskFolder.root, entry.name) })),
+      );
+    }),
+  ),
+);
+
 it.live("keeps a Git project and its sibling repository side by side", () =>
   withState((state) =>
     Effect.gen(function* () {

@@ -44,10 +44,14 @@ Start a **New worktree** in the project where you want the thread to appear. Ope
 The starting project's own Git repository is included automatically. Your choices
 from other projects apply only to this draft.
 
-The agent starts in a folder containing the selected worktrees side by side. Each
-repository needs a distinct folder name. Project setup, layout and settle scripts
-are skipped for this layout. The starting project's worktree cleanup settings apply
-to the whole folder, including the waiting period after you settle the thread.
+The agent starts in a folder containing the selected worktrees side by side.
+When local folders share a name, T3 Code uses the repository names from their Git
+remotes when available. For example, two folders named `admin` can appear as
+`admin-backend` and `admin-frontend`. The resulting names must be distinct.
+
+Project setup, layout and settle scripts are skipped for this layout. The starting
+project's worktree cleanup settings apply to the whole folder, including the waiting
+period after you settle the thread.
 
 ### Custom worktree layout
 
