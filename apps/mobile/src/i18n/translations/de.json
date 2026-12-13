@@ -1,4 +1,5 @@
 {
+  "b7b059f03bb7f99c": ["Wähle bis zu ", ["max"], " Repositorys aus."],
   "20bcb51b72f81d18": "Trotzdem laden",
   "ff043b6f11a3c75e": "Diese Datei ist zu groß für die Vorschau.",
   "1cddd78588e82fc5": "Chats",
@@ -1006,6 +1007,8 @@
       }
     ]
   ],
+  "bb5f78dc3e2bde29": "Andere Projekte",
+  "89e97f6ce9412b22": "Andere Projekte",
   "c06519791743846f": "Repositorys werden geladen…",
   "93d59b8f1587be26": "Dieses Projekt verfolgt keine Repositorys",
   "327bba2f0381e93b": "Wähle die Repositorys, an denen dieser Thread arbeitet.",

@@ -1,3 +1,4 @@
+import * as TaskFolderStore from "../workspace/TaskFolderStore.ts";
 import { linkOriginIsFenced, ProjectId, type ProjectScript, ThreadId } from "@t3tools/contracts";
 import { splitsSurrogatePair } from "@t3tools/shared/assistantCitations";
 import {
@@ -272,6 +273,7 @@ function wrapCommandForCompletion(
 export const make = Effect.gen(function* () {
   const projects = yield* ProjectService.ProjectService;
   const threads = yield* ProjectionStore.ProjectionStoreV2;
+  const taskFolders = yield* TaskFolderStore.TaskFolderStore;
   const terminalManager = yield* TerminalManager.TerminalManager;
   const serverSettings = yield* ServerSettings.ServerSettingsService;
   const random = yield* SecureRandom.SecureRandom;
@@ -514,7 +516,20 @@ export const make = Effect.gen(function* () {
     const scripts = resolveProjectScripts(settings, project);
     const script =
       trigger === "settle" ? settleProjectScript(scripts) : setupProjectScript(scripts);
-    if (!script) {
+    // A cross-project folder has no project scripts of its own.
+    if (
+      !script ||
+      (yield* taskFolders.findContaining(input.worktreePath).pipe(
+        Effect.mapError(
+          (cause) =>
+            new ProjectSetupScriptOperationError({
+              ...errorContext,
+              operation: "resolveProject",
+              cause,
+            }),
+        ),
+      ))?.anchor === null
+    ) {
       return {
         status: "no-script",
       } as const;

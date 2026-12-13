@@ -1,4 +1,5 @@
 {
+  "b7b059f03bb7f99c": ["Wähle bis zu ", ["max"], " Repositorys aus."],
   "58340a699c9ec941": "Nebenchat",
   "80b5e637e4e2b99b": "Kommentare müssen an einer Zeile innerhalb des Diffs verankert sein.",
   "ee478f4526b4ca8f": "Thread",
@@ -10969,6 +10970,8 @@
   "e1aa7836151aae97": ["Repository ", ["name"]],
   "7972b771c0723991": "Kein Git-Repository",
   "8731715f1dd2fde8": "Detached HEAD",
+  "bb5f78dc3e2bde29": "Andere Projekte",
+  "946b1120ca70ed47": "Repositorys werden geladen…",
   "b4f7b1026cc9d789": "Repositorys werden geladen...",
   "649cf2b56d20bc6c": "Repositorys erscheinen hier, sobald dieser Thread sie ändert.",
   "712008dc3d24f18f": "Dieser Thread hat noch keine Repository-Worktrees.",

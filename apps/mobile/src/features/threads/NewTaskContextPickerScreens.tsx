@@ -1,3 +1,6 @@
+import { worktreeRepositoryPicker } from "@t3tools/client-runtime/state/thread-repositories";
+import { filesystemEnvironment } from "../../state/filesystem";
+import { useEnvironmentQuery } from "../../state/query";
 import { NativeScrollView } from "../../native/NativeScrollViewMarker";
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
 import { Button } from "../../components/ui/Button";
@@ -404,44 +407,58 @@ export function NewTaskRepositoriesPickerRouteScreen() {
   const flow = useNewTaskFlow();
   const navigation = useNavigation();
   const insets = useSafeAreaInsets();
-  const choices = flow.worktreeRepositoryChoices;
+  const project = flow.selectedProject;
+  const others = useEnvironmentQuery(
+    project && flow.canAddOtherProjects
+      ? filesystemEnvironment.listFolders({
+          environmentId: project.environmentId,
+          input: { projectId: project.id, otherProjects: true },
+        })
+      : null,
+  );
+  const local = flow.worktreeRepositoryChoices;
+  const picker = worktreeRepositoryPicker(
+    local ?? [],
+    flow.worktreeRepositorySelection.selected,
+    others.data?.folders,
+    useMessages(),
+  );
+  const choices =
+    local === null || (others.isPending && local.length === 0)
+      ? null
+      : [...local, ...picker.others];
   const selection = flow.worktreeRepositorySelection;
   const selected = new Set(selection.selected);
   const toggle = (repositoryPath: string) => {
     if (choices === null) return;
     void Haptics.selectionAsync();
-    flow.setWorktreeRepositories(
-      choices.flatMap((choice) =>
-        (choice.repositoryPath === repositoryPath) !== selected.has(choice.repositoryPath)
-          ? [choice.repositoryPath]
-          : [],
-      ),
-    );
+    flow.setWorktreeRepositories(picker.toggle(repositoryPath));
   };
   const header =
     choices === null || choices.length === 0 ? null : (
       <View className="gap-3 pb-3">
         <Text textRole="footnote" className="px-1 text-foreground-muted">
-          {selection.needsChoice
-            ? gt`Choose the repositories this thread works on.`
-            : gt`Each gets its own worktree on the thread's branch.`}
+          {picker.limitHint ??
+            (selection.needsChoice
+              ? gt`Choose the repositories this thread works on.`
+              : gt`Each gets its own worktree on the thread's branch.`)}
         </Text>
-        <View className="flex-row gap-2">
-          <Button
-            label={gt`Select all`}
-            size="compact"
-            disabled={selected.size === choices.length}
-            onPress={() =>
-              flow.setWorktreeRepositories(choices.map((choice) => choice.repositoryPath))
-            }
-          />
-          <Button
-            label={gt`Select none`}
-            size="compact"
-            disabled={!selection.needsChoice && selected.size === 0}
-            onPress={() => flow.setWorktreeRepositories([])}
-          />
-        </View>
+        {picker.local.size > 0 ? (
+          <View className="flex-row gap-2">
+            <Button
+              label={gt`Select all`}
+              size="compact"
+              disabled={selected.size === picker.all.length}
+              onPress={() => flow.setWorktreeRepositories(picker.all)}
+            />
+            <Button
+              label={gt`Select none`}
+              size="compact"
+              disabled={!selection.needsChoice && selected.size === picker.none.length}
+              onPress={() => flow.setWorktreeRepositories(picker.none)}
+            />
+          </View>
+        ) : null}
       </View>
     );
   return (
@@ -474,20 +491,28 @@ export function NewTaskRepositoriesPickerRouteScreen() {
             keyExtractor={(choice) => choice.repositoryPath}
             ListHeaderComponent={header}
             renderItem={({ item, index }) => (
-              <SelectionRow
-                icon="folder"
-                role="checkbox"
-                isFirst={index === 0}
-                isLast={index === choices.length - 1}
-                onPress={() => toggle(item.repositoryPath)}
-                selected={selected.has(item.repositoryPath)}
-                subtitle={
-                  item.relativePath !== undefined && item.relativePath !== item.name
-                    ? item.relativePath
-                    : undefined
-                }
-                title={item.name}
-              />
+              <>
+                {index === picker.local.size ? (
+                  <Text textRole="footnote" className="px-1 py-2 text-foreground-muted">
+                    <T>Other projects</T>
+                  </Text>
+                ) : null}
+                <SelectionRow
+                  icon="folder"
+                  role="checkbox"
+                  isFirst={index === 0 || index === picker.local.size}
+                  isLast={index === choices.length - 1 || index === picker.local.size - 1}
+                  onPress={() => toggle(item.repositoryPath)}
+                  disabled={picker.disabled(item.repositoryPath)}
+                  selected={selected.has(item.repositoryPath)}
+                  subtitle={
+                    item.relativePath !== undefined && item.relativePath !== item.name
+                      ? item.relativePath
+                      : undefined
+                  }
+                  title={item.name}
+                />
+              </>
             )}
             showsVerticalScrollIndicator={false}
           />

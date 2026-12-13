@@ -109,6 +109,19 @@ function buildLargeText(lineCount = 5_000): string {
 }
 
 it.layer(layerTest)("CheckpointStore.layer", (it) => {
+  it.effect("reports an unreadable checkout even when status treats it as missing", () =>
+    Effect.gen(function* () {
+      const cwd = yield* makeTmpDir();
+      yield* writeTextFile(NodePath.join(cwd, ".git"), "invalid gitfile\n");
+      const registry = yield* VcsDriverRegistry.VcsDriverRegistry;
+      const store = yield* CheckpointStore.CheckpointStore;
+      expect(yield* registry.detect({ cwd })).toBeNull();
+      expect((yield* store.isGitRepository(cwd).pipe(Effect.flip))._tag).toBe(
+        "VcsProcessExitError",
+      );
+    }),
+  );
+
   it.effect("detects a nested workspace without its own .git entry", () =>
     Effect.gen(function* () {
       const tmp = yield* makeTmpDir();

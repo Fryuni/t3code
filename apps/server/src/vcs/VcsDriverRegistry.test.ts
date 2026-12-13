@@ -1,12 +1,15 @@
 import { assert, it, describe } from "@effect/vitest";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
+import { ProjectId } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
 import { ChildProcessSpawner } from "effect/process";
 
+import * as TaskFolderStore from "../workspace/TaskFolderStore.ts";
+import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import * as VcsProcess from "./VcsProcess.ts";
 import * as VcsProjectConfig from "./VcsProjectConfig.ts";
 import * as VcsDriverRegistry from "./VcsDriverRegistry.ts";
@@ -65,6 +68,46 @@ describe("VcsDriverRegistry", () => {
         }),
       ),
     );
+
+  it.live("keeps an enclosing checkout out of a plain task folder", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const vcs = yield* VcsProcess.VcsProcess;
+      const registry = yield* VcsDriverRegistry.VcsDriverRegistry;
+      const store = yield* TaskFolderStore.TaskFolderStore;
+      const outer = yield* fs.realPath(yield* fs.makeTempDirectoryScoped());
+      const root = path.join(outer, "task");
+      const child = path.join(root, "repo");
+      for (const cwd of [outer, child]) {
+        yield* fs.makeDirectory(cwd, { recursive: true });
+        yield* vcs.run({ operation: "detect.test", command: "git", args: ["init", "-q"], cwd });
+      }
+      assert.equal((yield* registry.resolve({ cwd: root })).repository.rootPath, outer);
+      yield* store.put({
+        root,
+        projectId: ProjectId.make("owner"),
+        projectRoot: outer,
+        anchor: null,
+        projectPath: root,
+        projectIsWorktree: false,
+        repositories: [{ repositoryPath: outer, worktreePath: child, name: "repo" }],
+      });
+      assert.isNull(yield* registry.detect({ cwd: root }));
+      assert.isTrue(yield* Effect.isFailure(registry.resolve({ cwd: root })));
+      assert.equal((yield* registry.resolve({ cwd: child })).repository.rootPath, child);
+    }).pipe(
+      Effect.provide(
+        VcsDriverRegistry.layer.pipe(
+          Layer.provideMerge(
+            TaskFolderStore.layer.pipe(Layer.provide(SqlitePersistence.layerMemory)),
+          ),
+          Layer.provideMerge(VcsProcess.layer),
+          Layer.provideMerge(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
+        ),
+      ),
+    ),
+  );
 
   it.effect("detects a repository created after a negative lookup", () =>
     Effect.gen(function* () {

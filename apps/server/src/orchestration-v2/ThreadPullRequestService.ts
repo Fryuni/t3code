@@ -1,3 +1,4 @@
+import * as TaskFolderStore from "../workspace/TaskFolderStore.ts";
 import { normalizeSourceControlRepository } from "@t3tools/shared/sourceControl";
 import {
   CommandId,
@@ -124,6 +125,7 @@ interface RefreshRequest {
 export const make = Effect.gen(function* () {
   const orchestrator = yield* Orchestrator.OrchestratorV2;
   const projectStore = yield* ProjectStore.ProjectStoreV2;
+  const taskFolders = yield* TaskFolderStore.TaskFolderStore;
   const git = yield* GitManager.GitManager;
   const pullRequests = yield* PullRequestService.PullRequestService;
   const repositoryIdentities = yield* RepositoryIdentityResolver.RepositoryIdentityResolver;
@@ -167,15 +169,20 @@ export const make = Effect.gen(function* () {
     project: OrchestrationProjectShell,
     refresh: boolean,
   ) {
-    const tracked = project.trackedFolders ?? [];
-    if (tracked.length === 0 || thread.archivedAt !== null) return;
+    if (thread.archivedAt !== null) return;
+    const taskFolder =
+      thread.worktreePath === null ? null : yield* taskFolders.findContaining(thread.worktreePath);
+    const tracked =
+      taskFolder?.anchor !== null
+        ? (project.trackedFolders ?? []).map((folder) => folder.path)
+        : taskFolder.repositories.map((repository) => repository.repositoryPath);
+    if (tracked.length === 0) return;
     const { checkpointScopes } = yield* orchestrator.getThreadRecords(thread.id, [
       "checkpointScopes",
     ]);
     const cwds = new Set(
       checkpointScopes.flatMap((scope) =>
-        typeof scope.repositoryPath === "string" &&
-        tracked.some((folder) => folder.path === scope.repositoryPath)
+        typeof scope.repositoryPath === "string" && tracked.includes(scope.repositoryPath)
           ? [scope.cwd]
           : [],
       ),

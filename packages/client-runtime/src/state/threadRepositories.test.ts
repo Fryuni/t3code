@@ -3,6 +3,7 @@ import {
   CheckpointRef,
   CheckpointScopeId,
   NodeId,
+  PROJECT_TRACKED_FOLDERS_MAX,
   RunId,
   ThreadId,
   type OrchestrationV2Checkpoint,
@@ -30,6 +31,7 @@ import {
   threadRepositorySections,
   turnDiffSections,
   worktreeRepositoryChoices,
+  worktreeRepositoryPicker,
 } from "./threadRepositories.ts";
 
 const now = DateTime.makeUnsafe("2026-11-10T00:00:00.000Z");
@@ -338,8 +340,54 @@ describe("worktree repository selection", () => {
       selected: ["/work/wrapper/web", "/work/wrapper/services/api", "/work/shared"],
       label: "All repositories",
       needsChoice: false,
+      crossProject: false,
       strategyRepositories: undefined,
     });
+  });
+
+  it("only sends explicit choices while local repositories are unknown", () => {
+    const input = { choices: null, chosen: ["/other"] };
+    expect(resolveWorktreeRepositorySelection(input).strategyRepositories).toBeUndefined();
+    expect(resolveWorktreeRepositorySelection({ ...input, drafted: true })).toMatchObject({
+      strategyRepositories: [{ path: "/other" }],
+      crossProject: null,
+    });
+  });
+
+  it("keeps bulk and individual choices within the launch limit", () => {
+    const many = Array.from({ length: PROJECT_TRACKED_FOLDERS_MAX }, (_, i) => ({
+      name: String(i),
+      repositoryPath: "/repo/" + i,
+    }));
+    const picker = worktreeRepositoryPicker(many, ["/other"]);
+    expect(picker.all).toEqual(["/other"]);
+    const full = worktreeRepositoryPicker(many, [
+      "/other",
+      ...many.slice(1).map((entry) => entry.repositoryPath),
+    ]);
+    expect(full.toggle("/repo/0")).toHaveLength(PROJECT_TRACKED_FOLDERS_MAX);
+    expect(full.toggle("/other")).toHaveLength(PROJECT_TRACKED_FOLDERS_MAX - 1);
+  });
+
+  it("keeps another project in the draft only and counts the starting repository", () => {
+    const chosen = worktreeRepositoryPicker([], []).toggle("/other");
+    const stale = worktreeRepositoryPicker(choices, chosen);
+    expect(stale.none).toEqual(chosen);
+    expect(stale.others[0]?.repositoryPath).toBe("/other");
+    expect(stale.toggle("/other")).toEqual([]);
+    expect(
+      resolveWorktreeRepositorySelection({
+        choices: [],
+        chosen,
+        drafted: true,
+        includesRoot: true,
+      }),
+    ).toMatchObject({
+      label: "2 repositories",
+      crossProject: true,
+      strategyRepositories: [{ path: "/other" }],
+    });
+    expect(resolveWorktreeRepositorySelection({ choices: [], chosen }).selected).toEqual([]);
   });
 
   it("sends the chosen repositories the project still tracks, and an empty choice as none", () => {

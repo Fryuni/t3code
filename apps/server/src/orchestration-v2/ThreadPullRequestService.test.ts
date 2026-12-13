@@ -1,3 +1,4 @@
+import * as TaskFolderStore from "../workspace/TaskFolderStore.ts";
 import {
   ProjectId,
   ProviderInstanceId,
@@ -143,6 +144,7 @@ describe("ThreadPullRequestServiceV2 reads", () => {
         ),
         FileSystem.layerNoop({}),
         Path.layer,
+        Layer.mock(TaskFolderStore.TaskFolderStore)({ findContaining: () => Effect.succeed(null) }),
       );
       yield* Effect.gen(function* () {
         const service = yield* ThreadPullRequestService.make;
@@ -216,6 +218,7 @@ describe("ThreadPullRequestServiceV2 reads", () => {
         ),
         FileSystem.layerNoop({}),
         Path.layer,
+        Layer.mock(TaskFolderStore.TaskFolderStore)({ findContaining: () => Effect.succeed(null) }),
       );
       yield* Effect.gen(function* () {
         const service = yield* ThreadPullRequestService.make;
@@ -338,6 +341,9 @@ describe("ThreadPullRequestServiceV2 reads", () => {
                 : Effect.succeed(existingPaths.some((entry) => entry === path)),
           }),
           Path.layer,
+          Layer.mock(TaskFolderStore.TaskFolderStore)({
+            findContaining: () => Effect.succeed(null),
+          }),
         );
         yield* Effect.gen(function* () {
           const service = yield* ThreadPullRequestService.make;
@@ -356,9 +362,15 @@ describe("ThreadPullRequestServiceV2 reads", () => {
     { name: "in the project folder", checkouts: "/workspace/wrapper", branch: null },
     // The repositories are the thread's worktrees; `web` stands for a checkout off its branch.
     { name: "in a task folder", checkouts: "/worktrees/wrapper/task", branch: "feature/api" },
+    {
+      name: "with a repository from another project",
+      checkouts: "/worktrees/siblings",
+      branch: "feature/api",
+      siblings: true,
+    },
   ])(
     "links the open pull request of each tracked repository a thread $name changed",
-    ({ checkouts, branch }) =>
+    ({ checkouts, branch, siblings }) =>
       Effect.scoped(
         Effect.gen(function* () {
           let thread: OrchestrationV2ThreadShell = {
@@ -370,10 +382,12 @@ describe("ThreadPullRequestServiceV2 reads", () => {
             id: thread.projectId,
             title: "Wrapper",
             workspaceRoot: "/workspace/wrapper",
-            trackedFolders: ["api", "web", "docs"].map((name) => ({
-              name,
-              path: `/workspace/wrapper/${name}`,
-            })),
+            trackedFolders: siblings
+              ? []
+              : ["api", "web", "docs"].map((name) => ({
+                  name,
+                  path: `/workspace/wrapper/${name}`,
+                })),
             defaultModelSelection: null,
             scripts: [],
             createdAt: "2026-08-01T00:00:00.000Z",
@@ -456,6 +470,26 @@ describe("ThreadPullRequestServiceV2 reads", () => {
             ),
             FileSystem.layerNoop({}),
             Path.layer,
+            Layer.mock(TaskFolderStore.TaskFolderStore)({
+              findContaining: () =>
+                Effect.succeed(
+                  siblings
+                    ? {
+                        root: checkouts,
+                        projectPath: checkouts,
+                        projectId: project.id,
+                        projectRoot: project.workspaceRoot,
+                        anchor: null,
+                        projectIsWorktree: false,
+                        repositories: ["api", "web"].map((name) => ({
+                          name,
+                          worktreePath: `${checkouts}/${name}`,
+                          repositoryPath: `/workspace/wrapper/${name}`,
+                        })),
+                      }
+                    : null,
+                ),
+            }),
           );
           yield* Effect.gen(function* () {
             const service = yield* ThreadPullRequestService.make;
@@ -611,6 +645,9 @@ describe("ThreadPullRequestServiceV2 reads", () => {
           ),
           FileSystem.layerNoop({}),
           Path.layer,
+          Layer.mock(TaskFolderStore.TaskFolderStore)({
+            findContaining: () => Effect.succeed(null),
+          }),
         );
         yield* Effect.gen(function* () {
           const service = yield* ThreadPullRequestService.make;
@@ -753,6 +790,9 @@ describe("ThreadPullRequestServiceV2 reads", () => {
           ),
           FileSystem.layerNoop({}),
           Path.layer,
+          Layer.mock(TaskFolderStore.TaskFolderStore)({
+            findContaining: () => Effect.succeed(null),
+          }),
         );
         yield* Effect.gen(function* () {
           const service = yield* ThreadPullRequestService.make;
@@ -881,6 +921,7 @@ describe("ThreadPullRequestServiceV2 reads", () => {
         ),
         FileSystem.layerNoop({}),
         Path.layer,
+        Layer.mock(TaskFolderStore.TaskFolderStore)({ findContaining: () => Effect.succeed(null) }),
       );
       yield* Effect.gen(function* () {
         const service = yield* ThreadPullRequestService.make;

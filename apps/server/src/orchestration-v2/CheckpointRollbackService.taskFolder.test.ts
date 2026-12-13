@@ -61,6 +61,7 @@ interface Options {
   readonly projectIsRepository: boolean;
   /** The worktrees directory is reached through a symlink. */
   readonly symlinkedWorktrees?: boolean;
+  readonly siblingsInsideCheckout?: boolean;
 }
 
 /** What the test supplies before the layer is built; the last commit's events land in `committed`. */
@@ -102,7 +103,10 @@ const layerFor = (state: State, options: Options) => {
   });
   const layerCheckpointStore = CheckpointStore.layer.pipe(
     Layer.provide(
-      VcsDriverRegistry.layer.pipe(Layer.provide(VcsProcess.layer.pipe(Layer.provide(layerNode)))),
+      VcsDriverRegistry.layer.pipe(
+        Layer.provide(layerTaskFolders),
+        Layer.provide(VcsProcess.layer.pipe(Layer.provide(layerNode))),
+      ),
     ),
     Layer.provide(layerNode),
   );
@@ -232,14 +236,20 @@ const taskFolderThread = Effect.fn(function* (state: State, options: Options) {
   const shop = path.join(tmp, "shop");
   yield* write(path.join(shop, "AGENTS.md"), "rules\n");
   if (options.projectIsRepository) yield* repository(shop);
-  yield* repository(path.join(shop, "api"));
-  yield* repository(path.join(tmp, "web"));
+  const api = { path: path.join(shop, "api"), name: "api" };
+  const web = { path: path.join(tmp, "web"), name: "web" };
+  yield* repository(api.path);
+  yield* repository(web.path);
   state.workspaceRoot = shop;
-  state.trackedFolders = [
-    { path: path.join(shop, "api"), name: "api" },
-    { path: path.join(tmp, "web"), name: "web" },
-  ];
-  const plan = yield* taskFolders.plan({ projectId });
+  state.trackedFolders = options.siblingsInsideCheckout ? [api] : [api, web];
+  if (options.siblingsInsideCheckout) {
+    yield* repository((yield* ServerConfig.ServerConfig).worktreesDir);
+    state.otherProjectRoots = [web.path];
+  }
+  const plan = yield* taskFolders.plan({
+    projectId,
+    repositories: options.siblingsInsideCheckout ? [api, web] : undefined,
+  });
   // On the live clock a new worktree swaps in a refreshed index a second later, briefly holding
   // index.lock; a rewind landing then fails. The test clock keeps that refresh in the foreground.
   const { taskFolder } = yield* taskFolders
@@ -549,6 +559,27 @@ it.live.each([{ symlinkedWorktrees: false }])(
         });
       }),
     ),
+);
+
+it.live("rewinds sibling worktrees to thread start inside an unrelated checkout", () =>
+  withThread({ projectIsRepository: false, siblingsInsideCheckout: true }, (thread) =>
+    Effect.gen(function* () {
+      const { path, folders, write, read, taskFolder } = thread;
+      assert.isNull(taskFolder.anchor);
+      const files = [folders.api, folders.web].map((cwd) => path.join(cwd, "README.md"));
+      yield* thread.turn(
+        1,
+        Effect.forEach(files, (file) => write(file, "changed"), { discard: true }),
+      );
+      assert.deepEqual((yield* thread.recorded).checkpoints, {
+        shop: { 0: "missing", 1: "missing" },
+        api: { 0: "ready", 1: "ready" },
+        web: { 0: "ready", 1: "ready" },
+      });
+      yield* thread.rewind(0);
+      assert.deepEqual(yield* Effect.forEach(files, read), ["start\n", "start\n"]);
+    }),
+  ),
 );
 
 it.live("rewinds a linked project folder's repositories to how each was before the turn", () =>

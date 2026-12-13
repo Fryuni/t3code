@@ -1,5 +1,6 @@
 import {
   PROJECT_TRACKED_FOLDERS_MAX,
+  type OrchestrationProjectShell,
   type ProjectId,
   type ProjectTrackedFolder,
   type TaskFolder,
@@ -434,6 +435,42 @@ export const sameProjectFolders = (
     );
   });
 
+/** The same registered paths are offered by the picker and accepted by the worktree planner. */
+export const otherProjectFolders = Effect.fn("WorkspaceFolders.otherProjectFolders")(function* (
+  projects: ReadonlyArray<
+    Pick<OrchestrationProjectShell, "workspaceRoot" | "trackedFolders" | "title" | "archivedAt">
+  >,
+  projectRoot: string,
+  requested?: ReadonlySet<string>,
+) {
+  const path = yield* Path.Path;
+  const { realPath } = yield* folderProbes;
+  const requestedPaths = requested
+    ? yield* Effect.forEach(requested, realPath, { concurrency: DETECTION_CONCURRENCY })
+    : null;
+  const folders = new Map<string, ProjectTrackedFolder>();
+  for (const project of projects) {
+    if (project.workspaceRoot === projectRoot || project.archivedAt != null) continue;
+    folders.set(project.workspaceRoot, { name: project.title, path: project.workspaceRoot });
+    const trackedFolders = project.trackedFolders ?? [];
+    // Real paths narrow the scan. Only the exact paths returned by discovery are selectable.
+    const root = requestedPaths ? yield* realPath(project.workspaceRoot) : project.workspaceRoot;
+    const recheck =
+      !requestedPaths ||
+      requestedPaths.some((folder) => folder !== root && isWithinRoot(path, folder, root));
+    const current = recheck
+      ? yield* projectFolders({ workspaceRoot: project.workspaceRoot, trackedFolders })
+      : trackedFolders.filter((folder) => !folder.discovered);
+    for (const folder of current) {
+      if (!folders.has(folder.path)) {
+        folders.set(folder.path, { name: `${project.title} / ${folder.name}`, path: folder.path });
+      }
+    }
+  }
+  folders.delete(projectRoot);
+  return folders;
+});
+
 const make = Effect.gen(function* () {
   const fileSystem = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
@@ -531,6 +568,8 @@ const make = Effect.gen(function* () {
   // A tracked repository an agent checked out where the task folder would have put it, after the
   // folder was laid out. Only those inside the thread's own folder count: they need no grant.
   const checkedOutSince = Effect.fnUntraced(function* (cwd: string, taskFolder: TaskFolder) {
+    const { anchor } = taskFolder;
+    if (anchor === null) return [];
     const project = yield* readProject(taskFolder.projectId).pipe(Effect.option);
     if (Option.isNone(project)) return [];
     const recorded = new Set(
@@ -542,9 +581,8 @@ const make = Effect.gen(function* () {
     const found = yield* Effect.forEach(
       yield* foldersOf(project.value),
       Effect.fnUntraced(function* (folder) {
-        if (recorded.has(folder.path) || !isWithinRoot(path, folder.path, taskFolder.anchor))
-          return [];
-        const checkout = path.join(taskFolder.root, path.relative(taskFolder.anchor, folder.path));
+        if (recorded.has(folder.path) || !isWithinRoot(path, folder.path, anchor)) return [];
+        const checkout = path.join(taskFolder.root, path.relative(anchor, folder.path));
         if (recorded.has(checkout) || !(yield* exists(path.join(checkout, ".git")))) return [];
         const real = yield* realPath(checkout);
         if (real === cwd || !isWithinRoot(path, real, cwd)) return [];
@@ -640,6 +678,29 @@ const make = Effect.gen(function* () {
   const list: WorkspaceFolders["Service"]["list"] = Effect.fn("WorkspaceFolders.list")(
     function* (input) {
       const project = yield* readProject(input.projectId);
+      if (input.otherProjects) {
+        const shells = yield* projects.listShells().pipe(
+          Effect.tapError((cause) =>
+            Effect.logWarning("Could not read projects for the repository picker", {
+              operation: cause.operation,
+            }),
+          ),
+          Effect.mapError(
+            () =>
+              new WorkspaceFoldersError({
+                operation: "list",
+                detail: "Could not read projects.",
+              }),
+          ),
+        );
+        // Probe only on opening the picker. Launch checks HEAD for the selected repositories.
+        const others = yield* otherProjectFolders(shells, project.workspaceRoot).pipe(
+          Effect.provideService(FileSystem.FileSystem, fileSystem),
+          Effect.provideService(Path.Path, path),
+        );
+        const folders = yield* classifyAll([...others.values()]);
+        return { folders: folders.filter((folder) => folder.state === "git") };
+      }
       const folders = yield* classifyAll(yield* foldersOf(project));
       return {
         folders: yield* Effect.forEach(

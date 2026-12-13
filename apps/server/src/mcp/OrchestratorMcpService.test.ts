@@ -2365,8 +2365,11 @@ describe("OrchestratorMcpService provider resolution", () => {
         const layerService = OrchestratorMcpService.layer.pipe(
           Layer.provide(
             Layer.mock(ThreadLaunchService.ThreadLaunchService)({
-              isNonGitProject: () => Effect.succeed(true),
-              childWorktreeRepositories: () => Effect.succeed([{ path: `${workspaceRoot}/a` }]),
+              childWorktreeSource: () =>
+                Effect.succeed({
+                  ownerCheckout: null,
+                  repositories: [{ path: `${workspaceRoot}/a` }],
+                }),
             }),
           ),
           Layer.provide(
@@ -2400,9 +2403,9 @@ describe("OrchestratorMcpService provider resolution", () => {
 
   // docs/user/multi-repo-projects.md: each repository starts from the thread's base branch
   // where it has one, so the child's launch has to carry the parent's branch, not only its commit.
-  it.live(
-    "names the parent's branch as a worktree child's base so other repositories can match it",
-    () =>
+  it.live.each([false, true])(
+    "names the parent's branch as a worktree child's base so other repositories can match it, siblings=%s",
+    (siblings) =>
       Effect.gen(function* () {
         const fileSystem = yield* FileSystem.FileSystem;
         const git = yield* GitVcsDriver.GitVcsDriver;
@@ -2440,7 +2443,11 @@ describe("OrchestratorMcpService provider resolution", () => {
                       const parent = parentProjection(commands.length > 0 ? [task] : []);
                       return {
                         ...parent,
-                        thread: { ...parent.thread, worktreePath: null, branch: "release" },
+                        thread: {
+                          ...parent.thread,
+                          worktreePath: siblings ? `${workspaceRoot}/../container` : null,
+                          branch: "release",
+                        },
                       } as OrchestrationV2ThreadProjection;
                     })()
                   : childProjection,
@@ -2471,7 +2478,12 @@ describe("OrchestratorMcpService provider resolution", () => {
           Layer.mock(RemoteDelegation.RemoteDelegation)({}),
           Layer.mock(ScheduledTaskService.ScheduledTaskService)({}),
           Layer.mock(ThreadLaunchService.ThreadLaunchService)({
-            isNonGitProject: () => Effect.succeed(false),
+            childWorktreeSource: () =>
+              Effect.succeed(
+                siblings
+                  ? { ownerCheckout: workspaceRoot, repositories: [{ path: "/other" }] }
+                  : undefined,
+              ),
           }),
           Layer.succeed(GitVcsDriver.GitVcsDriver, git),
         );
@@ -2485,6 +2497,8 @@ describe("OrchestratorMcpService provider resolution", () => {
           });
           const workspaceStrategy = (commands[0] as { workspaceStrategy?: unknown })
             .workspaceStrategy;
+          if (siblings)
+            assert.deepInclude(workspaceStrategy, { repositories: [{ path: "/other" }] });
           assert.include(
             JSON.stringify(workspaceStrategy),
             "release",

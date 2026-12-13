@@ -938,7 +938,12 @@ export function NewTaskDraftScreen(props: {
 
   const startsNewWorktree = flow.workspaceMode === "worktree";
   const offersRepositoryChoice =
-    startsNewWorktree && (flow.worktreeRepositoryChoices?.length ?? 0) > 0;
+    startsNewWorktree &&
+    flow.createNewBranch &&
+    !flow.pullRequestReference &&
+    (flow.canAddOtherProjects ||
+      flow.worktreeRepositorySelection.selected.length > 0 ||
+      (flow.worktreeRepositoryChoices?.length ?? 0) > 0);
   const workspaceControls = (
     <View className="flex-row flex-wrap items-center gap-x-1 px-2">
       <ComposerInlineControl

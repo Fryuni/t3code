@@ -1,3 +1,4 @@
+import * as TaskFolderStore from "../workspace/TaskFolderStore.ts";
 import { deriveProviderInstanceConfigMap } from "../provider/ProviderInstanceRegistryHydration.ts";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
@@ -1458,6 +1459,9 @@ it.layer(
                       .pipe(Effect.tap(() => Deferred.succeed(written, undefined))),
                 }),
               ),
+              Layer.mock(TaskFolderStore.TaskFolderStore)({
+                findContaining: () => Effect.succeed(null),
+              }),
               Layer.mock(ProjectService.ProjectService)({}),
               Layer.mock(ProjectionStore.ProjectionStoreV2)({
                 getThreadShell: () => Effect.succeed(null),

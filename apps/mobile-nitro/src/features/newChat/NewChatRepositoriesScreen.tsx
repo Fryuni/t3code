@@ -1,3 +1,4 @@
+import { worktreeRepositoryPicker } from "@t3tools/client-runtime/state/thread-repositories";
 import { useAtomValue } from "@effect/atom-react";
 import { msg } from "gt-i18n";
 import { Text, View } from "nitro-ui-renderer";
@@ -16,28 +17,27 @@ import { useNewChatContext } from "./newChatContext.ts";
 function RepositoriesChecklist(props: { readonly draft: NewChatDraft }) {
   const theme = useTheme();
   const m = useMessages();
-  const { repositoryChoices: choices, repositorySelection: selection } = useNewChatContext(
-    props.draft,
-  );
+  const {
+    repositoryChoices: local,
+    repositorySelection: selection,
+    otherFolders,
+  } = useNewChatContext(props.draft, true);
+  const picker = worktreeRepositoryPicker(local ?? [], selection.selected, otherFolders ?? [], m);
+  const loading = local === null || (local.length === 0 && otherFolders === null);
   const selected = new Set(selection.selected);
   const toggle = (path: string) => {
-    if (choices === null) return;
     updateNewChat({
-      repositories: choices.flatMap((choice) =>
-        (choice.repositoryPath === path) !== selected.has(choice.repositoryPath)
-          ? [choice.repositoryPath]
-          : [],
-      ),
+      repositories: picker.toggle(path),
     });
   };
   return (
     <View layout={{ flex: 1 }} style={{ background: theme.screen }}>
       <NavigationBar title={{ text: m(msg("Repositories")) }} />
-      {choices === null || choices.length === 0 ? (
+      {loading || (local.length === 0 && picker.others.length === 0) ? (
         <ListMessage
           icon="folder"
           title={
-            choices === null
+            loading
               ? m(msg("Loading repositories…"))
               : m(msg("This project tracks no repositories"))
           }
@@ -45,46 +45,57 @@ function RepositoriesChecklist(props: { readonly draft: NewChatDraft }) {
       ) : (
         <ScrollPage gap={16} paddingTop={16} paddingBottom={24} paddingHorizontal={16}>
           <Text key="hint" fontSize={13} color={theme.secondary} numberOfLines={0}>
-            {selection.needsChoice
-              ? m(msg("Choose the repositories this thread works on."))
-              : m(msg("Each gets its own worktree on the thread's branch."))}
+            {picker.limitHint ??
+              (selection.needsChoice
+                ? m(msg("Choose the repositories this thread works on."))
+                : m(msg("Each gets its own worktree on the thread's branch.")))}
           </Text>
-          <View key="bulk" layout={{ flexDirection: "row", gap: 8 }}>
-            <Button
-              label={m(msg("Select all"))}
-              compact
-              disabled={selected.size === choices.length}
-              onPress={() =>
-                updateNewChat({ repositories: choices.map((choice) => choice.repositoryPath) })
-              }
-            />
-            <Button
-              label={m(msg("Select none"))}
-              compact
-              disabled={!selection.needsChoice && selected.size === 0}
-              onPress={() => updateNewChat({ repositories: [] })}
-            />
-          </View>
-          <GroupedSection key="choices">
-            {choices.map((choice) => (
-              <GroupedRow
-                key={choice.repositoryPath}
-                icon="folder"
-                title={choice.name}
-                {...(choice.relativePath !== undefined && choice.relativePath !== choice.name
-                  ? { subtitle: choice.relativePath }
-                  : {})}
-                accessory={
-                  <Icon
-                    name={selected.has(choice.repositoryPath) ? "checkmark.circle.fill" : "circle"}
-                    size={22}
-                    color={selected.has(choice.repositoryPath) ? theme.icon : theme.iconMuted}
-                  />
-                }
-                onPress={() => toggle(choice.repositoryPath)}
+          {picker.local.size > 0 ? (
+            <View key="bulk" layout={{ flexDirection: "row", gap: 8 }}>
+              <Button
+                label={m(msg("Select all"))}
+                compact
+                disabled={selected.size === picker.all.length}
+                onPress={() => updateNewChat({ repositories: picker.all })}
               />
-            ))}
-          </GroupedSection>
+              <Button
+                label={m(msg("Select none"))}
+                compact
+                disabled={!selection.needsChoice && selected.size === picker.none.length}
+                onPress={() => updateNewChat({ repositories: picker.none })}
+              />
+            </View>
+          ) : null}
+          {[local, picker.others].map((group, index) =>
+            group.length === 0 ? null : (
+              <GroupedSection
+                key={index === 0 ? "local" : "others"}
+                {...(index === 1 ? { title: m(msg("Other projects")) } : {})}
+              >
+                {group.map((choice) => (
+                  <GroupedRow
+                    key={choice.repositoryPath}
+                    icon="folder"
+                    title={choice.name}
+                    disabled={picker.disabled(choice.repositoryPath)}
+                    {...(choice.relativePath !== undefined && choice.relativePath !== choice.name
+                      ? { subtitle: choice.relativePath }
+                      : {})}
+                    accessory={
+                      <Icon
+                        name={
+                          selected.has(choice.repositoryPath) ? "checkmark.circle.fill" : "circle"
+                        }
+                        size={22}
+                        color={selected.has(choice.repositoryPath) ? theme.icon : theme.iconMuted}
+                      />
+                    }
+                    onPress={() => toggle(choice.repositoryPath)}
+                  />
+                ))}
+              </GroupedSection>
+            ),
+          )}
         </ScrollPage>
       )}
     </View>

@@ -298,14 +298,18 @@ export class ThreadLaunchService extends Context.Service<
     >;
     /** True only when the project's folder is known not to be a Git repository. */
     readonly isNonGitProject: (projectId: ProjectId) => Effect.Effect<boolean>;
-    /**
-     * The repositories a worktree child gets in a project with several: those of the task folder
-     * at `parentWorktreePath`, else the default choice. Fails when that leaves none of them.
-     */
-    readonly childWorktreeRepositories: (input: {
+    /** A task folder's selected repositories and owner checkout, if it has one. */
+    readonly childWorktreeSource: (input: {
       readonly projectId: ProjectId;
       readonly parentWorktreePath: string | null;
-    }) => Effect.Effect<ReadonlyArray<{ readonly path: string }> | undefined, TaskFolderError>;
+    }) => Effect.Effect<
+      | {
+          readonly ownerCheckout: string | null;
+          readonly repositories: ReadonlyArray<{ readonly path: string }> | undefined;
+        }
+      | undefined,
+      TaskFolderError
+    >;
     /**
      * A person's worktree request runs in the folder when the project is a plain folder with no
      * repository to check out; agents keep the not-a-repository error from `checkWorktreeBase`.
@@ -2202,26 +2206,31 @@ const make = Effect.gen(function* () {
       return taskPlan === null ? { type: "root" } : strategy;
     });
 
-  const childWorktreeRepositories: ThreadLaunchService["Service"]["childWorktreeRepositories"] =
-    Effect.fn("ThreadLaunchService.childWorktreeRepositories")(function* (input) {
-      const parentFolder =
-        input.parentWorktreePath === null
-          ? null
-          : yield* taskFolders.find(input.parentWorktreePath);
-      const repositories = parentFolder?.repositories.map((repository) => ({
-        path: repository.repositoryPath,
-      }));
-      yield* TaskFolders.requireSomeRepository(
-        yield* taskFolders.plan({ projectId: input.projectId, repositories }),
-      );
-      return repositories;
-    });
+  const childWorktreeSource: ThreadLaunchService["Service"]["childWorktreeSource"] = Effect.fn(
+    "ThreadLaunchService.childWorktreeSource",
+  )(function* (input) {
+    const parentFolder =
+      input.parentWorktreePath === null ? null : yield* taskFolders.find(input.parentWorktreePath);
+    if (parentFolder?.anchor !== null && !(yield* isNonGitProject(input.projectId)))
+      return undefined;
+    const ownerCheckout =
+      parentFolder?.repositories.find(
+        (repository) => repository.repositoryPath === parentFolder.projectRoot,
+      )?.worktreePath ?? null;
+    const repositories = parentFolder?.repositories
+      .filter((repository) => repository.repositoryPath !== parentFolder.projectRoot)
+      .map((repository) => ({ path: repository.repositoryPath }));
+    yield* TaskFolders.requireSomeRepository(
+      yield* taskFolders.plan({ projectId: input.projectId, repositories }),
+    );
+    return { ownerCheckout, repositories };
+  });
 
   return ThreadLaunchService.of({
     launch,
     checkWorktreeBase,
     isNonGitProject,
-    childWorktreeRepositories,
+    childWorktreeSource,
     resolveClientWorkspaceStrategy,
     retryPreparation,
     prepareRun,

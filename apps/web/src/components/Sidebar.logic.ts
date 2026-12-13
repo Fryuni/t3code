@@ -31,6 +31,7 @@ import {
   type ResolvedKeybindingsConfig,
   type ScopedProjectRef,
   type ScopedThreadRef,
+  type TaskFolder,
 } from "@t3tools/contracts";
 import type { SidebarProjectSortOrder, SidebarThreadSortOrder } from "@t3tools/contracts/settings";
 import type { AsyncResult } from "effect/reactivity";
@@ -175,17 +176,23 @@ export function useSnoozeWakeClock(
   return clockMs;
 }
 
-// Live status that says the cwd is not a repository means the checkout was removed. A worktree
-// thread of a project with tracked folders may sit in a plain task folder, which never is one.
+// A plain task folder has no Git checkout at its root, even when the owner is a repository.
 export function withoutRemovedCheckout<
   T extends { readonly branch: string | null; readonly worktreePath: string | null },
 >(
   thread: T,
   gitStatus: { readonly isRepo?: boolean | undefined } | null,
   project: { readonly trackedFolders?: ReadonlyArray<unknown> | undefined } | null,
+  taskFolder: Pick<TaskFolder, "anchor"> | null | undefined,
 ): T {
   if (gitStatus?.isRepo !== false) return thread;
-  if (thread.worktreePath !== null && (project?.trackedFolders?.length ?? 0) > 0) return thread;
+  if (
+    thread.worktreePath !== null &&
+    ((project?.trackedFolders?.length ?? 0) > 0 ||
+      taskFolder === undefined ||
+      taskFolder?.anchor === null)
+  )
+    return thread;
   return { ...thread, branch: null, worktreePath: null };
 }
 

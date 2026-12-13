@@ -1,4 +1,5 @@
 {
+  "b7b059f03bb7f99c": ["Select up to ", ["max"], " repositories."],
   "20bcb51b72f81d18": "Load anyway",
   "ff043b6f11a3c75e": "This file is too large to preview.",
   "1cddd78588e82fc5": "Chats",
@@ -981,6 +982,8 @@
       }
     ]
   ],
+  "bb5f78dc3e2bde29": "Other projects",
+  "89e97f6ce9412b22": "Other projects",
   "c06519791743846f": "Loading repositories…",
   "93d59b8f1587be26": "This project tracks no repositories",
   "327bba2f0381e93b": "Choose the repositories this thread works on.",

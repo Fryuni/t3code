@@ -32,6 +32,7 @@ import {
 import { scopeThreadRef, scopedThreadKey } from "@t3tools/client-runtime/environment";
 import { secondTick, toServerClock } from "@t3tools/client-runtime/clock";
 import {
+  AuthFilesystemReadScope,
   AuthOrchestrationOperateScope,
   type ContextMenuSource,
   type EnvironmentId,
@@ -86,6 +87,7 @@ import { useUiStateStore } from "../../uiStateStore";
 import { useThreadSelectionStore } from "../../threadSelectionStore";
 import { useNowMinute } from "../../hooks/useNowMinute";
 import { vcsEnvironment, vcsBranchRevalidation } from "../../state/vcs";
+import { filesystemEnvironment } from "../../state/filesystem";
 import { useEnvironmentQuery } from "../../state/query";
 import { threadEnvironment } from "../../state/threads";
 import {
@@ -814,6 +816,50 @@ const NO_INTENT_PREFETCH = {
   onPointerDown: undefined,
 } as const;
 
+function useSidebarCheckout(
+  thread: SidebarThreadSummary,
+  project: EnvironmentProject | null,
+  leaseLiveStatus: boolean,
+) {
+  const gitCwd = thread.worktreePath ?? project?.workspaceRoot ?? null;
+  const branchTarget =
+    leaseLiveStatus && (thread.branch != null || thread.worktreePath !== null) && gitCwd !== null
+      ? { environmentId: thread.environmentId, cwd: gitCwd }
+      : null;
+  const gitStatus = useEnvironmentQuery(
+    branchTarget === null
+      ? null
+      : vcsEnvironment.branch({
+          environmentId: branchTarget.environmentId,
+          input: { cwd: branchTarget.cwd },
+        }),
+  );
+  useAtomMount(vcsBranchRevalidation(branchTarget));
+  const key = JSON.stringify([thread.environmentId, gitCwd]);
+  const visibleGitStatus = useRetainedValue(key, gitStatus.data);
+  const canRead = useEnvironmentScope(thread.environmentId, AuthFilesystemReadScope);
+  const lookup =
+    leaseLiveStatus &&
+    canRead &&
+    visibleGitStatus?.isRepo === false &&
+    (project?.trackedFolders?.length ?? 0) === 0 &&
+    thread.worktreePath !== null
+      ? filesystemEnvironment.taskFolder({
+          environmentId: thread.environmentId,
+          input: { worktreePath: thread.worktreePath },
+        })
+      : null;
+  const folder = useEnvironmentQuery(lookup);
+  const recorded = useRetainedValue(key, folder.data);
+  const checkoutThread = withoutRemovedCheckout(
+    thread,
+    visibleGitStatus,
+    project,
+    recorded?.taskFolder,
+  );
+  return { checkoutThread, visibleGitStatus };
+}
+
 export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThreadRowProps) {
   const gt = useGT();
   const messages = useMessages();
@@ -884,7 +930,6 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
     discardComposerDraft(threadRef);
   };
 
-  const gitCwd = thread.worktreePath ?? props.project?.workspaceRoot ?? null;
   const linkedPullRequestStatus = useLinkedThreadPullRequestWithSupport(
     thread.environmentId,
     thread.linkedPullRequest,
@@ -894,24 +939,11 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
     thread.projectId,
     props.multiplePullRequestsSupported,
   );
-  const branchTarget =
-    leaseLiveStatus && (thread.branch != null || thread.worktreePath !== null) && gitCwd !== null
-      ? { environmentId: thread.environmentId, cwd: gitCwd }
-      : null;
-  const gitStatus = useEnvironmentQuery(
-    branchTarget === null
-      ? null
-      : vcsEnvironment.branch({
-          environmentId: branchTarget.environmentId,
-          input: { cwd: branchTarget.cwd },
-        }),
+  const { checkoutThread, visibleGitStatus } = useSidebarCheckout(
+    thread,
+    props.project,
+    leaseLiveStatus,
   );
-  useAtomMount(vcsBranchRevalidation(branchTarget));
-  const visibleGitStatus = useRetainedValue(
-    JSON.stringify([thread.environmentId, gitCwd]),
-    gitStatus.data,
-  );
-  const checkoutThread = withoutRemovedCheckout(thread, visibleGitStatus, props.project);
   const pr = linkedPullRequestStatus?.pr ?? null;
   const supportsMultiplePullRequests = props.multiplePullRequestsSupported;
   const currentLinkedPr = supportsMultiplePullRequests
@@ -2313,25 +2345,11 @@ export const SidebarSearchResultRow = memo(function SidebarSearchResultRow(props
     setDragNodeRef(row);
     return leaseRowRef(row);
   };
-  const gitCwd = thread.worktreePath ?? props.project?.workspaceRoot ?? null;
-  const branchTarget =
-    leaseLiveStatus && (thread.branch != null || thread.worktreePath !== null) && gitCwd !== null
-      ? { environmentId: thread.environmentId, cwd: gitCwd }
-      : null;
-  const gitStatus = useEnvironmentQuery(
-    branchTarget === null
-      ? null
-      : vcsEnvironment.branch({
-          environmentId: branchTarget.environmentId,
-          input: { cwd: branchTarget.cwd },
-        }),
+  const { checkoutThread, visibleGitStatus } = useSidebarCheckout(
+    thread,
+    props.project,
+    leaseLiveStatus,
   );
-  useAtomMount(vcsBranchRevalidation(branchTarget));
-  const visibleGitStatus = useRetainedValue(
-    JSON.stringify([thread.environmentId, gitCwd]),
-    gitStatus.data,
-  );
-  const checkoutThread = withoutRemovedCheckout(thread, visibleGitStatus, props.project);
   const projectIconFallbacks = props.projectIconFallbacks ?? [];
   const branchMismatch = resolveLocalCheckoutBranchMismatch({
     effectiveEnvMode: thread.worktreePath === null ? "local" : "worktree",

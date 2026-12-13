@@ -245,6 +245,7 @@ export const make = Effect.gen(function* () {
       inlineMessageContext: true,
       requiredWorktreeBootstrap: true,
       existingBranchWorktree: true,
+      crossProjectWorktrees: true,
       threadLaunchSetupMessages: true,
       threadSettlement: true,
       threadAutoSettlement: true,

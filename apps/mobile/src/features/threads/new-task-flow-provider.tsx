@@ -1,3 +1,4 @@
+import { useEnvironmentScope } from "../../state/session";
 import { ActiveNewTaskContext } from "../../state/active-new-task";
 import { orderPinnedEnvironmentsFirst } from "@t3tools/client-runtime/state/presentation";
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
@@ -18,6 +19,7 @@ import type {
   ServerProvider,
 } from "@t3tools/contracts";
 import {
+  AuthFilesystemReadScope,
   CommandId,
   DEFAULT_PROVIDER_INTERACTION_MODE,
   MessageId,
@@ -119,6 +121,7 @@ import { usePrepareTriage } from "../triage/usePrepareTriage";
 import { useEnvironmentShellReadiness } from "../../state/shell";
 import { useWorktreeRepositoryChoices } from "../../state/use-worktree-repository-choices";
 import {
+  hasOtherProjects,
   resolveWorktreeRepositorySelection,
   type WorktreeRepositoryChoice,
   type WorktreeRepositorySelection,
@@ -160,6 +163,7 @@ type NewTaskFlowContextValue = {
   readonly isGitRepoKnown: boolean;
   /** The project tracks a Git folder, so a worktree is possible without a Git project folder. */
   readonly tracksGitRepositories: boolean;
+  readonly canAddOtherProjects: boolean;
   /** The project's tracked Git folders; null while they load. */
   readonly worktreeRepositoryChoices: ReadonlyArray<WorktreeRepositoryChoice> | null;
   readonly refreshWorktreeRepositoryChoices: () => void;
@@ -470,7 +474,12 @@ export function NewTaskFlowProvider(
   const draftStartFromOrigin = selectedProjectDraft.workspaceSelection?.startFromOrigin;
   const draftRepositories = workspaceSelection.repositories;
   const worktreeRepositorySelection = resolveWorktreeRepositorySelection(
-    { choices: worktreeRepositoryChoices, chosen: draftRepositories },
+    {
+      choices: worktreeRepositoryChoices,
+      chosen: draftRepositories,
+      drafted: true,
+      includesRoot: isGitRepo,
+    },
     messages,
   );
   const startFromOrigin =
@@ -841,15 +850,13 @@ export function NewTaskFlowProvider(
     }
   };
 
-  const worktreeCreation = (chosen: ReadonlyArray<string> | undefined) => {
-    const repositories = resolveWorktreeRepositorySelection({
-      choices: worktreeRepositoryChoices,
-      chosen,
-    }).strategyRepositories;
+  const canAddOtherProjects =
+    useEnvironmentScope(selectedEnvironmentId, AuthFilesystemReadScope) &&
+    selectedEnvironmentServerConfig?.environment.capabilities.crossProjectWorktrees === true &&
+    hasOtherProjects(projects, selectedProject);
+  const worktreeCreation = (repositories: ReadonlyArray<string> | undefined) => {
     return {
-      ...(repositories === undefined
-        ? {}
-        : { repositories: repositories.map((repository) => repository.path) }),
+      ...(repositories === undefined ? {} : { repositories }),
       ...(isGitRepo ? {} : { startsFromRepositoryDefaults: true }),
     };
   };
@@ -922,7 +929,11 @@ export function NewTaskFlowProvider(
         workspaceSelection?.createNewBranch === false
           ? { createNewBranch: false }
           : {}),
-        ...(mode === "worktree" ? worktreeCreation(workspaceSelection.repositories) : {}),
+        ...(mode === "worktree" &&
+        !workspaceSelection.pullRequestReference &&
+        !(supportsExistingBranchWorktree && workspaceSelection.createNewBranch === false)
+          ? worktreeCreation(workspaceSelection.repositories)
+          : {}),
       },
       createdAt: metadata.createdAt,
     };
@@ -1025,6 +1036,7 @@ export function NewTaskFlowProvider(
     isGitRepo,
     isGitRepoKnown: knownIsGitRepo !== null,
     tracksGitRepositories,
+    canAddOtherProjects,
     worktreeRepositoryChoices,
     refreshWorktreeRepositoryChoices,
     worktreeRepositorySelection,

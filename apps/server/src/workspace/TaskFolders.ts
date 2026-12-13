@@ -56,7 +56,7 @@ import { resolveWorktreesDirectory } from "../worktreesDirectory.ts";
 import { isWithinRoot } from "./KnownWorkspaces.ts";
 import * as LayoutCommandApprovals from "./LayoutCommandApprovals.ts";
 import * as TaskFolderStore from "./TaskFolderStore.ts";
-import { projectFolders, parseGitmodulesPaths } from "./WorkspaceFolders.ts";
+import { otherProjectFolders, projectFolders, parseGitmodulesPaths } from "./WorkspaceFolders.ts";
 import { withWorkspaceLease } from "./workspaceLease.ts";
 
 // Each worktree is a checkout: enough at once to finish four repositories together, few enough
@@ -70,7 +70,7 @@ export interface TaskFolderPlan {
   readonly projectId: ProjectId;
   readonly projectRoot: string;
   readonly projectIsRepository: boolean;
-  readonly anchor: string;
+  readonly anchor: string | null;
   /** The tracked Git folders that get a worktree. */
   readonly repositories: ReadonlyArray<ProjectTrackedFolder>;
   /**
@@ -507,11 +507,12 @@ const make = Effect.gen(function* () {
    * Untraced: every caller is a traced operation, and its span covers these reads.
    */
   const layoutCommand: (
-    project: { readonly projectId: ProjectId; readonly projectRoot: string },
+    project: Pick<TaskFolder, "projectId" | "projectRoot" | "anchor">,
     kind: WorktreeLayoutCommandKind,
     projectCommands: ProjectCommandsNow,
   ) => ClearedLayoutCommand["recheck"] = Effect.fnUntraced(
     function* (project, kind, projectCommands) {
+      if (project.anchor === null) return null;
       const text = (yield* worktreeLayout(project.projectRoot))?.[kind];
       if (text === undefined) return null;
       const refuse = (refusal: string) => ({ refusal }) as const;
@@ -678,7 +679,10 @@ const make = Effect.gen(function* () {
   });
 
   const mapped = (taskFolder: Pick<TaskFolder, "root" | "anchor">, source: string) =>
-    path.join(taskFolder.root, path.relative(taskFolder.anchor, source));
+    path.join(
+      taskFolder.root,
+      taskFolder.anchor === null ? path.basename(source) : path.relative(taskFolder.anchor, source),
+    );
   const depth = (target: string) => path.resolve(target).split(path.sep).length;
 
   const readProject = Effect.fn("TaskFolders.readProject")(function* (
@@ -719,6 +723,62 @@ const make = Effect.gen(function* () {
     const tracked = classified.filter(
       (folder) => folder.git && !folder.submodule && folder.path !== projectRoot,
     );
+    const requested = new Set(input.repositories?.map(({ path: folder }) => path.resolve(folder)));
+    if (
+      [...requested].some(
+        (folder) => folder !== projectRoot && !classified.some((entry) => entry.path === folder),
+      )
+    ) {
+      const local = new Set(tracked.map((folder) => folder.path));
+      const shells = yield* projects
+        .listShells()
+        .pipe(Effect.mapError(fail("plan", "Could not read projects")));
+      const others = yield* otherProjectFolders(shells, projectRoot, requested).pipe(
+        Effect.provideService(FileSystem.FileSystem, fileSystem),
+        Effect.provideService(Path.Path, path),
+      );
+      if (yield* isRepository(projectRoot)) requested.add(projectRoot);
+      const repositories: ProjectTrackedFolder[] = [];
+      const names = new Set<string>();
+      for (const folder of requested) {
+        if (folder !== projectRoot && !local.has(folder) && !others.has(folder)) {
+          return yield* new TaskFolderError({
+            operation: "plan",
+            detail: `"${folder}" is not a tracked folder of project "${project.title}" or another registered project.`,
+          });
+        }
+        const name = path.basename(folder);
+        if (!name || name.toLowerCase() === ".git" || names.has(name.toLowerCase())) {
+          return yield* new TaskFolderError({
+            operation: "plan",
+            detail: `Cannot give "${folder}" a unique folder in this worktree.`,
+          });
+        }
+        names.add(name.toLowerCase());
+        if (
+          !(yield* isRepository(folder)) ||
+          (yield* isSubmodule(folder)) ||
+          !(yield* git
+            .hasCommit({ cwd: folder, refName: "HEAD" })
+            .pipe(Effect.mapError(fail("plan", "Could not read HEAD"))))
+        ) {
+          return yield* new TaskFolderError({
+            operation: "plan",
+            detail: `"${folder}" needs an independent Git repository with a commit.`,
+          });
+        }
+        repositories.push({ name, path: folder });
+      }
+      return {
+        projectId: project.projectId,
+        projectRoot,
+        projectIsRepository: requested.has(projectRoot),
+        anchor: null,
+        repositories,
+        trackedRepositories: [...requested],
+        laysOutFolder: false,
+      };
+    }
     const layout = yield* worktreeLayout(projectRoot);
     // A project that lays its own thread folder out gets one even with nothing else to check out.
     // An explicit choice still goes through the checks below, so it is refused, not dropped.
@@ -973,7 +1033,7 @@ const make = Effect.gen(function* () {
     }
     const base = path.join(
       parent,
-      path.basename(taskPlan.anchor) || "workspace",
+      path.basename(taskPlan.anchor ?? taskPlan.projectRoot) || "workspace",
       `${prefix}-${Hex.encode(hash).slice(0, 16)}`,
     );
     const allocateFailed = fail("create", "Could not create the worktree folder");
@@ -1199,8 +1259,7 @@ const make = Effect.gen(function* () {
     taskFolder: TaskFolder,
     repository: ProjectTrackedFolder,
     branch: string,
-    startFromOrigin: boolean,
-    baseBranch: string | undefined,
+    input: Parameters<TaskFolders["Service"]["create"]>[0],
     recordBranch: <A, E>(exit: Exit.Exit<A, E>) => Effect.Effect<void>,
   ) {
     const worktreePath = mapped(taskFolder, repository.path);
@@ -1212,7 +1271,10 @@ const make = Effect.gen(function* () {
     )
       return null;
     yield* fileSystem.makeDirectory(path.dirname(worktreePath), { recursive: true });
-    const start = yield* repositoryStart(repository.path, startFromOrigin, baseBranch);
+    const start =
+      repository.path === taskFolder.projectRoot
+        ? input.projectStart
+        : yield* repositoryStart(repository.path, input.startFromOrigin, input.baseBranch);
     yield* git
       .createWorktree({
         cwd: repository.path,
@@ -1253,7 +1315,8 @@ const make = Effect.gen(function* () {
       const names = yield* branchNames(
         taskPlan.repositories.map((repository) => repository.path),
       ).pipe(Effect.mapError(listFailed));
-      const projectNames = taskPlan.projectIsRepository
+      const projectIsWorktree = taskPlan.projectIsRepository && taskPlan.anchor !== null;
+      const projectNames = projectIsWorktree
         ? yield* git.listLocalBranchNames(taskPlan.projectRoot).pipe(Effect.mapError(listFailed))
         : [];
       // A temporary name nests under its prefix, which a repository may hold as a branch.
@@ -1274,15 +1337,18 @@ const make = Effect.gen(function* () {
         projectId: taskPlan.projectId,
         projectRoot: taskPlan.projectRoot,
         anchor: taskPlan.anchor,
-        projectPath: path.join(root, path.relative(taskPlan.anchor, taskPlan.projectRoot)),
-        projectIsWorktree: taskPlan.projectIsRepository,
+        projectPath:
+          taskPlan.anchor === null
+            ? root
+            : path.join(root, path.relative(taskPlan.anchor, taskPlan.projectRoot)),
+        projectIsWorktree,
         repositories: [],
       };
       const created: TaskFolderRepository[] = [];
       let repositoriesStartedFromOrigin = false;
       const current = (): TaskFolder => ({ ...empty, repositories: [...created] });
       const checkedOutFrom = [
-        ...(taskPlan.projectIsRepository ? [taskPlan.projectRoot] : []),
+        ...(projectIsWorktree ? [taskPlan.projectRoot] : []),
         ...taskPlan.trackedRepositories,
       ];
       // A layout command may check out a branch that was already there; a rollback leaves it.
@@ -1293,9 +1359,7 @@ const make = Effect.gen(function* () {
         ...taskPlan.repositories
           .filter((_, index) => !names[index]!.includes(branch))
           .map((repository) => repository.path),
-        ...(taskPlan.projectIsRepository && !projectNames.includes(branch)
-          ? [taskPlan.projectRoot]
-          : []),
+        ...(projectIsWorktree && !projectNames.includes(branch) ? [taskPlan.projectRoot] : []),
       ]);
       // Where this attempt made the branch: a checkout that fails halfway leaves it behind. Only
       // a checkout it ran counts, and not one Git refused because another creation made it first.
@@ -1369,7 +1433,7 @@ const make = Effect.gen(function* () {
               detail: `The project's worktree layout command left no folder at ${empty.projectPath}.`,
             });
           }
-          if (taskPlan.projectIsRepository && (yield* isRepository(empty.projectPath))) {
+          if (projectIsWorktree && (yield* isRepository(empty.projectPath))) {
             const reason = yield* unadoptable(
               { repositoryPath: taskPlan.projectRoot, worktreePath: empty.projectPath },
               branch,
@@ -1384,8 +1448,7 @@ const make = Effect.gen(function* () {
           }
           const taskFolder: TaskFolder = {
             ...current(),
-            projectIsWorktree:
-              taskPlan.projectIsRepository && (yield* isRepository(empty.projectPath)),
+            projectIsWorktree: projectIsWorktree && (yield* isRepository(empty.projectPath)),
           };
           yield* store.put(taskFolder);
           return {
@@ -1396,7 +1459,7 @@ const make = Effect.gen(function* () {
             skippedRepositories: [],
           };
         }
-        if (taskPlan.projectIsRepository) {
+        if (projectIsWorktree) {
           yield* fileSystem.makeDirectory(path.dirname(empty.projectPath), { recursive: true });
           yield* git
             .createWorktree(
@@ -1410,7 +1473,7 @@ const make = Effect.gen(function* () {
               input.projectProgress === undefined ? {} : { progress: input.projectProgress },
             )
             .pipe(Effect.onExit(recordBranch(taskPlan.projectRoot)));
-        } else {
+        } else if (taskPlan.anchor !== null) {
           yield* linkFolder(taskPlan.projectRoot, empty.projectPath, taskPlan.trackedRepositories);
         }
         let finished = 0;
@@ -1441,8 +1504,7 @@ const make = Effect.gen(function* () {
                     empty,
                     repository,
                     branch,
-                    input.startFromOrigin,
-                    input.baseBranch,
+                    input,
                     recordBranch(repository.path),
                   )
               ).pipe(
@@ -1501,12 +1563,14 @@ const make = Effect.gen(function* () {
           }
         }
         // A plain folder holds nothing of its own, so one left with no repository is no worktree.
-        if (
-          !taskPlan.projectIsRepository &&
-          created.length === 0 &&
-          firstLeftOutCause !== undefined
-        ) {
+        if (!projectIsWorktree && created.length === 0 && firstLeftOutCause !== undefined) {
           return yield* Effect.failCause(firstLeftOutCause);
+        }
+        if (taskPlan.anchor === null && created.length !== taskPlan.repositories.length) {
+          return yield* new TaskFolderError({
+            operation: "create",
+            detail: "A selected worktree could not be created because its folder was occupied.",
+          });
         }
         const taskFolder = current();
         yield* store.put(taskFolder);
@@ -1650,12 +1714,13 @@ const make = Effect.gen(function* () {
           return yield* refuse(`${folder.name} is a submodule, so it comes with its repository.`);
         if (taskFolder.repositories.some((entry) => entry.repositoryPath === repositoryPath))
           return yield* refuse(`${folder.name} already has a worktree in this thread.`);
-        if (!isWithinRoot(path, repositoryPath, taskFolder.anchor))
+        if (taskFolder.anchor !== null && !isWithinRoot(path, repositoryPath, taskFolder.anchor))
           return yield* refuse(
             `${folder.name} lies outside the folders this thread's worktree was laid out for. Start a new worktree thread to include it.`,
           );
         const worktreePath = mapped(taskFolder, repositoryPath);
         const insideLinkedProject =
+          taskFolder.anchor !== null &&
           !taskFolder.projectIsWorktree &&
           isWithinRoot(path, repositoryPath, taskFolder.projectRoot) &&
           repositoryPath !== taskFolder.projectRoot;
@@ -1877,7 +1942,7 @@ const make = Effect.gen(function* () {
     const restoreFailed = fail("create", "Could not restore the worktrees");
     // A project that lays its own folder out rebuilds it; whatever is still missing after that
     // comes back as a plain checkout below.
-    const config = yield* projectFile(taskFolder.projectRoot);
+    const config = taskFolder.anchor === null ? null : yield* projectFile(taskFolder.projectRoot);
     // A package manager may replace an excluded dependency's worktree with its own clone. The
     // thread resumes without it instead of refusing the clone, unless the project tracks it by hand.
     const ignored = (config?.ignoreRepositories ?? []).map((entry) =>
@@ -1956,7 +2021,7 @@ const make = Effect.gen(function* () {
         worktreePath: taskFolder.projectPath,
         repositoryPath: taskFolder.projectRoot,
       });
-    } else if (!(yield* exists(taskFolder.projectPath))) {
+    } else if (taskFolder.anchor !== null && !(yield* exists(taskFolder.projectPath))) {
       const project = yield* readProject("create", taskFolder.projectId);
       const tracked = yield* Effect.filter(
         (yield* trackedFolders(project)).map((folder) => path.resolve(folder.path)),

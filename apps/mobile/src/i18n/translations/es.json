@@ -1,4 +1,5 @@
 {
+  "b7b059f03bb7f99c": ["Selecciona hasta ", ["max"], " repositorios."],
   "20bcb51b72f81d18": "Cargar de todos modos",
   "ff043b6f11a3c75e": "Este archivo es demasiado grande para la vista previa.",
   "1cddd78588e82fc5": "Chats",
@@ -991,6 +992,8 @@
       }
     ]
   ],
+  "bb5f78dc3e2bde29": "Otros proyectos",
+  "89e97f6ce9412b22": "Otros proyectos",
   "c06519791743846f": "Cargando repositorios…",
   "93d59b8f1587be26": "Este proyecto no sigue ningún repositorio",
   "327bba2f0381e93b": "Elige los repositorios en los que trabaja este hilo.",

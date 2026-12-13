@@ -1,6 +1,7 @@
 import { mFallback, msg, plural, part } from "gt-i18n";
 import type { M } from "gt-i18n";
 import {
+  PROJECT_TRACKED_FOLDERS_MAX,
   repositoryRewindCheckpoint,
   TASK_FOLDER_DEFAULT_REPOSITORIES_MAX,
   type TaskFolder,
@@ -18,6 +19,8 @@ import type {
 } from "@t3tools/contracts";
 import { quoteGitPatchPath, unquoteGitPatchPath } from "@t3tools/shared/gitPatchPath";
 import { fileBasename, isAbsolutePath } from "@t3tools/shared/path";
+
+import type { EnvironmentProject } from "./models.ts";
 
 type ChangedFiles = OrchestrationV2Checkpoint["files"];
 
@@ -660,6 +663,51 @@ export function worktreeRepositoryChoices(input: {
   });
 }
 
+export function hasOtherProjects(
+  projects: ReadonlyArray<EnvironmentProject>,
+  owner: EnvironmentProject | null,
+) {
+  return (
+    owner !== null &&
+    projects.some(
+      (project) =>
+        project.environmentId === owner.environmentId &&
+        project.id !== owner.id &&
+        !project.isScratch &&
+        !project.archivedAt,
+    )
+  );
+}
+
+/** Other projects are opt-in. Bulk selection and remembered defaults only cover this project. */
+export function worktreeRepositoryPicker(
+  choices: ReadonlyArray<WorktreeRepositoryChoice>,
+  selected: ReadonlyArray<string>,
+  otherFolders: ReadonlyArray<WorkspaceFolder> = [],
+  resolve: M = mFallback,
+) {
+  const local = new Set(choices.map((choice) => choice.repositoryPath));
+  const external = selected.filter((path) => !local.has(path));
+  const names = new Map(otherFolders.map((folder) => [folder.path, folder.name]));
+  // A project removed after selection must still be possible to uncheck.
+  for (const path of external) if (!names.has(path)) names.set(path, fileBasename(path));
+  const others = [...names].flatMap(([path, name]) =>
+    local.has(path) ? [] : [{ name, repositoryPath: path, relativePath: path }],
+  );
+  const max = PROJECT_TRACKED_FOLDERS_MAX;
+  const disabled = (path: string) => selected.length >= max && !selected.includes(path);
+  const toggle = (path: string) =>
+    disabled(path)
+      ? selected
+      : selected.includes(path)
+        ? selected.filter((entry) => entry !== path)
+        : [...selected, path];
+  const all = local.size + external.length > max ? selected : [...local, ...external];
+  const limitHint =
+    local.size + others.length > max ? resolve(msg`Select up to ${{ max }} repositories.`) : null;
+  return { others, local, toggle, all, none: external, disabled, limitHint };
+}
+
 export interface WorktreeRepositorySelection {
   /** Chosen tracked paths, in the choices' order. */
   readonly selected: ReadonlyArray<string>;
@@ -667,6 +715,8 @@ export interface WorktreeRepositorySelection {
   readonly label: string;
   /** Nothing is selected only because the project tracks too many to take them all by default. */
   readonly needsChoice: boolean;
+  /** Null when the local folders needed to classify explicit draft paths are unavailable. */
+  readonly crossProject: boolean | null;
   /**
    * What the launch sends as `workspaceStrategy.repositories`. Undefined until the user chooses,
    * so the server applies its own default.
@@ -676,53 +726,69 @@ export interface WorktreeRepositorySelection {
 
 /**
  * Which repositories a new worktree thread takes. Without a choice it mirrors the server: all of
- * them up to `TASK_FOLDER_DEFAULT_REPOSITORIES_MAX`, none above. Chosen paths the project no
- * longer tracks are dropped once its folders are known.
+ * them up to `TASK_FOLDER_DEFAULT_REPOSITORIES_MAX`, none above. Remembered defaults only apply
+ * to paths the project still tracks. The server validates explicit draft choices.
  */
 export function resolveWorktreeRepositorySelection(
   input: {
     /** Null while the project's tracked folders are still loading. */
     readonly choices: ReadonlyArray<WorktreeRepositoryChoice> | null;
     readonly chosen: ReadonlyArray<string> | undefined;
+    /** A draft can include other projects, which are only listed while the picker is open. */
+    readonly drafted?: boolean;
+    readonly includesRoot?: boolean;
   },
   resolve: M = mFallback,
 ): WorktreeRepositorySelection {
   const { choices, chosen } = input;
   if (choices === null) {
-    const selected = chosen ?? [];
+    const explicit = input.drafted ? chosen : undefined;
+    const selected = explicit ?? [];
     return {
       selected,
       label: resolve(msg("Repositories")),
       needsChoice: false,
-      strategyRepositories: chosen?.map((path) => ({ path })),
+      crossProject: selected.length > 0 ? null : false,
+      strategyRepositories: explicit?.map((path) => ({ path })),
     };
   }
   const takesAllByDefault = choices.length <= TASK_FOLDER_DEFAULT_REPOSITORIES_MAX;
   const wanted = chosen === undefined ? null : new Set(chosen);
-  const selected = choices.flatMap((choice) =>
-    (wanted === null ? takesAllByDefault : wanted.has(choice.repositoryPath))
-      ? [choice.repositoryPath]
-      : [],
-  );
+  const selected =
+    input.drafted && chosen !== undefined
+      ? chosen
+      : choices.flatMap((choice) =>
+          (wanted === null ? takesAllByDefault : wanted.has(choice.repositoryPath))
+            ? [choice.repositoryPath]
+            : [],
+        );
   const needsChoice = chosen === undefined && !takesAllByDefault;
+  const hasOther = selected.some(
+    (path) => !choices.some((choice) => choice.repositoryPath === path),
+  );
+  const count = selected.length + (hasOther && input.includesRoot ? 1 : 0);
   return {
     selected,
-    label: needsChoice
-      ? resolve(msg("Choose repositories"))
-      : selected.length === 0
-        ? resolve(msg("No repositories"))
-        : selected.length !== 1 && selected.length === choices.length
-          ? resolve(msg("All repositories"))
-          : resolve(
-              msg`${plural(
-                { count: selected.length },
-                {
-                  one: part`${{ count: selected.length }} repository`,
-                  other: part`${{ count: selected.length }} repositories`,
-                },
-              )}`,
-            ),
+    label:
+      choices.length === 0 && selected.length === 0
+        ? resolve(msg("Repositories"))
+        : needsChoice
+          ? resolve(msg("Choose repositories"))
+          : selected.length === 0
+            ? resolve(msg("No repositories"))
+            : !hasOther && selected.length !== 1 && selected.length === choices.length
+              ? resolve(msg("All repositories"))
+              : resolve(
+                  msg`${plural(
+                    { count },
+                    {
+                      one: part`${{ count }} repository`,
+                      other: part`${{ count }} repositories`,
+                    },
+                  )}`,
+                ),
     needsChoice,
+    crossProject: hasOther,
     strategyRepositories: chosen === undefined ? undefined : selected.map((path) => ({ path })),
   };
 }

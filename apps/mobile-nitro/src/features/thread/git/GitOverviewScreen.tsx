@@ -1,4 +1,8 @@
-import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
+import { AuthFilesystemReadScope, type EnvironmentId, type ThreadId } from "@t3tools/contracts";
+import { AsyncResult } from "effect/reactivity";
+import { filesystemEnvironment } from "../../../state/filesystem.ts";
+import { useOptionalAtomValue } from "../../../state/optionalAtom.ts";
+import { useEnvironmentScope } from "../../../state/server.ts";
 import {
   buildMenuItems,
   type GitActionMenuItem,
@@ -61,7 +65,15 @@ export function GitOverviewScreen(props?: { readonly inspector?: GitOverviewInsp
   const git = useThreadGit(threadRef);
   const { status, target } = git;
   const busy = git.operationLabel !== null;
-  const isRepo = status?.isRepo ?? true;
+  const worktreePath = target?.worktreePath ?? null;
+  const canRead = useEnvironmentScope(environmentId, AuthFilesystemReadScope);
+  const folder = useOptionalAtomValue(
+    canRead && worktreePath !== null
+      ? filesystemEnvironment.taskFolder({ environmentId, input: { worktreePath } })
+      : null,
+  );
+  const taskFolder = folder === null ? null : AsyncResult.getOrElse(folder, () => null)?.taskFolder;
+  const isRepo = taskFolder?.projectIsWorktree !== false && (status?.isRepo ?? true);
   const [refreshing, setRefreshing] = useState(false);
 
   const items = (
@@ -131,8 +143,7 @@ export function GitOverviewScreen(props?: { readonly inspector?: GitOverviewInsp
     setRefreshing(false);
   };
 
-  const behind = status?.behindCount ?? 0;
-  const worktreePath = target?.worktreePath ?? null;
+  const behind = isRepo ? (status?.behindCount ?? 0) : 0;
   return (
     <View layout={{ flex: 1 }} style={{ background: theme.screen }}>
       <NavigationBar
@@ -196,12 +207,31 @@ export function GitOverviewScreen(props?: { readonly inspector?: GitOverviewInsp
             ]}
           </GroupedSection>
         ) : null}
+        {taskFolder?.repositories.length ? (
+          <GroupedSection key="repositories" title={m(msg("Repositories"))}>
+            {taskFolder.repositories.map((repo) => (
+              <GroupedRow
+                key={repo.repositoryPath}
+                icon="doc.on.doc"
+                title={repo.name}
+                subtitle={repo.worktreePath}
+                onPress={() => copyText(repo.worktreePath)}
+              />
+            ))}
+          </GroupedSection>
+        ) : null}
         <GroupedSection key="navigate">
           <GroupedRow
             icon="text.bubble"
             title={m(msg("Review changes"))}
-            subtitle={m(msg("Inspect changes, uncommitted edits, and turn diffs"))}
-            disabled={busy || !isRepo}
+            subtitle={
+              isRepo
+                ? m(msg("Inspect changes, uncommitted edits, and turn diffs"))
+                : m(msg("Turn diffs"))
+            }
+            disabled={
+              busy || (!isRepo && !taskFolder?.repositories.length && !git.tracksRepositories)
+            }
             chevron
             onPress={() => {
               if (inspector?.onReviewChanges !== undefined) {

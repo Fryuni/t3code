@@ -33,6 +33,7 @@ it.effect.each([true])(
         thread("current", "union", "/worktree"),
         thread("root", "main", null),
         thread("other", "feature", "/other"),
+        thread("siblings", "t3/task", "/plain"),
       ],
       archivedThreads: [thread("archived", "t3/bfc349ae", "/worktree")],
     };
@@ -60,6 +61,7 @@ it.effect.each([true])(
       Effect.provide(
         Layer.mergeAll(
           FileSystem.layerNoop({
+            exists: (path) => Effect.succeed(path === "/worktree/.git"),
             realPath: (path) => Effect.succeed(path === "/link/worktree" ? "/worktree" : path),
           }),
           Layer.mock(ProjectionStore.ProjectionStoreV2)({
@@ -73,13 +75,12 @@ it.effect.each([true])(
               ),
           }),
           Layer.mock(VcsStatusBroadcaster.VcsStatusBroadcaster)({
-            streamBranchChanges: Stream.fromIterable([null, "t3/bfc349ae", "union"]).pipe(
-              Stream.map((refName) => ({
-                cwd: "/worktree",
-                refName,
-              })),
-              Stream.ensuring(Deferred.succeed(reconciled, undefined)),
-            ),
+            streamBranchChanges: Stream.fromIterable([
+              { cwd: "/plain", refName: "union" },
+              { cwd: "/worktree", refName: null },
+              { cwd: "/worktree", refName: "t3/bfc349ae" },
+              { cwd: "/worktree", refName: "union" },
+            ]).pipe(Stream.ensuring(Deferred.succeed(reconciled, undefined))),
           }),
           Layer.mock(GitWorkflowService.GitWorkflowService)({
             currentBranch: () => Effect.succeed("union"),
