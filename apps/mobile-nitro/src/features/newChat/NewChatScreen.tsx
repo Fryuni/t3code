@@ -377,7 +377,7 @@ function NewChatContent(props: { readonly draft: NewChatDraft }) {
             }
           : {})}
       />
-      {worktree && (context.repositoryChoices?.length ?? 0) > 0 ? (
+      {worktree && (context.canAddOtherProjects || (context.repositoryChoices?.length ?? 0) > 0) ? (
         <InlineControl
           icon="folder.badge.plus"
           label={context.repositorySelection.label}

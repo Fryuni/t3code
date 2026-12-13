@@ -1,3 +1,4 @@
+import * as TaskFolderStore from "../workspace/TaskFolderStore.ts";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, describe, expect, it } from "@effect/vitest";
@@ -107,6 +108,7 @@ const makeHarness = Effect.fn(function* (options: {
     Effect.provide(
       Layer.mergeAll(
         terminals,
+        Layer.mock(TaskFolderStore.TaskFolderStore)({ findContaining: () => Effect.succeed(null) }),
         Layer.mock(ProjectService.ProjectService)({}),
         Layer.mock(ProjectionStore.ProjectionStoreV2)({
           getThreadShell: () => Effect.succeed(null),

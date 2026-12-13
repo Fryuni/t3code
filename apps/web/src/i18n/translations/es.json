@@ -10830,6 +10830,8 @@
   "e1aa7836151aae97": ["Repositorio ", ["name"]],
   "7972b771c0723991": "No es un repositorio Git",
   "8731715f1dd2fde8": "HEAD desacoplado",
+  "bb5f78dc3e2bde29": "Otros proyectos",
+  "946b1120ca70ed47": "Cargando repositorios…",
   "b4f7b1026cc9d789": "Cargando repositorios...",
   "649cf2b56d20bc6c": "Los repositorios aparecen aquí cuando este hilo los modifica.",
   "712008dc3d24f18f": "Este hilo aún no tiene worktrees de repositorio.",

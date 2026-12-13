@@ -2127,6 +2127,7 @@ export default function ChatView(props: ChatViewProps) {
   // A plain folder holding tracked repositories has turn diffs without being a Git repository.
   const diffAvailable =
     isGitRepo ||
+    (activeThreadWorktreePath != null && activeThread?.branch != null) ||
     (activeProject?.trackedFolders?.length ?? 0) > 0 ||
     turnDiffSummaries.some((summary) => summary.repositories !== undefined);
   // Provider-native subagents cannot take messages; approvals and questions go to the top-level parent.
@@ -2716,6 +2717,7 @@ export default function ChatView(props: ChatViewProps) {
   // Only a new thread's draft holds a choice; anything else leaves it to the server's default.
   const worktreeRepositories = resolveWorktreeRepositorySelection({
     choices: worktreeRepositoryChoices.choices,
+    drafted: draftThread?.worktreeRepositories !== undefined,
     chosen: isLocalDraftThread
       ? (draftThread?.worktreeRepositories ?? rememberedWorktreeRepositories)
       : undefined,

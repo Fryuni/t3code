@@ -19,6 +19,7 @@ export type WorkspaceFolder = typeof WorkspaceFolder.Type;
 
 export const WorkspaceListFoldersInput = Schema.Struct({
   projectId: ProjectId,
+  otherProjects: Schema.optionalKey(Schema.Boolean),
 });
 export type WorkspaceListFoldersInput = typeof WorkspaceListFoldersInput.Type;
 
@@ -74,11 +75,11 @@ export const TaskFolder = Schema.Struct({
   projectId: ProjectId,
   /** The project folder this was laid out from. */
   projectRoot: TrimmedNonEmptyString,
-  /** The folder `root` stands in for: a path below it sits at the same place below `root`. */
-  anchor: TrimmedNonEmptyString,
+  /** The mirrored directory, or null for sibling checkouts from independent projects. */
+  anchor: Schema.NullOr(TrimmedNonEmptyString),
   /** Where the project folder sits inside `root`: the thread's `worktreePath`. */
   projectPath: TrimmedNonEmptyString,
-  /** False when the project folder is not a repository: `projectPath` then links to its files. */
+  /** True when the working directory is itself a checkout. */
   projectIsWorktree: Schema.Boolean,
   repositories: Schema.Array(TaskFolderRepository),
 });

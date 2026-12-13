@@ -919,6 +919,98 @@ const submoduleCleanupFixture = () =>
     return { ...fixture, submodule, child, recordSubmodules };
   });
 
+it.live(
+  "cleans up every checkout of a settled cross-project thread and keeps its restore record",
+  () =>
+    runCleanupTest(
+      Effect.gen(function* () {
+        const { service, fs, repo, command, setTaskFolders, setThreads } = yield* cleanupFixture({
+          ...DEFAULT_SERVER_SETTINGS.storageCleanup,
+          worktreeAfterDays: null,
+          worktreeSettledAfterDays: 8,
+        });
+        const other = yield* fs.makeTempDirectoryScoped({ prefix: "other-project-" });
+        yield* command(repo, ["clone", "-q", repo, other]);
+        const context = yield* Layer.build(
+          layerTaskFoldersWithGit({
+            workspaceRoot: repo,
+            trackedFolders: [],
+            otherProjectRoots: [other],
+            thread: null,
+          }).pipe(Layer.provide(NodeCrypto.layer)),
+        );
+        const taskFolders = Context.get(context, TaskFolders.TaskFolders);
+        const plan = yield* taskFolders.plan({
+          projectId: ProjectId.make("project-1"),
+          repositories: [{ path: other }],
+        });
+        const { taskFolder } = yield* taskFolders.create({
+          plan: plan!,
+          branch: "task",
+          projectStart: { refName: "main", baseRefName: "main" },
+          startFromOrigin: false,
+          projectCommands: "permitted",
+        });
+        const { root, repositories } = taskFolder;
+        expect(taskFolder.projectPath).toBe(root);
+        expect(repositories.map((entry) => entry.repositoryPath).sort()).toEqual(
+          [repo, other].sort(),
+        );
+        setTaskFolders(taskFolders);
+        const thread = shell({ branch: "task", worktreePath: root });
+        setThreads([thread]);
+        yield* service.runNow;
+        for (const checkout of repositories) {
+          expect(yield* fs.exists(`${checkout.worktreePath}/tracked.txt`)).toBe(true);
+        }
+        setThreads([{ ...thread, settledAt: at(-20 * DAY_MS) }]);
+        const report = yield* service.runNow;
+        for (const checkout of repositories) {
+          expect(report.entries).toContainEqual(
+            expect.objectContaining({
+              path: checkout.worktreePath,
+              outcome: "removed",
+              reason: expect.stringMatching(/^Settled for /u),
+            }),
+          );
+          const listed = yield* command(checkout.repositoryPath, [
+            "worktree",
+            "list",
+            "--porcelain",
+          ]);
+          expect(listed.stdout).not.toContain(root);
+          expect(yield* fs.readFileString(`${checkout.repositoryPath}/tracked.txt`)).toBe(
+            "original\n",
+          );
+        }
+        expect(yield* fs.exists(root)).toBe(false);
+        const saved = yield* taskFolders.find(root);
+        expect(saved).toEqual(taskFolder);
+        yield* taskFolders.restore({
+          taskFolder: saved!,
+          branch: "task",
+          projectCommands: "permitted",
+          recreate: (checkout) =>
+            command(checkout.repositoryPath, [
+              "worktree",
+              "add",
+              "-q",
+              checkout.worktreePath,
+              "task",
+            ]).pipe(Effect.asVoid),
+        });
+        expect((yield* fs.readDirectory(root)).sort()).toEqual(
+          repositories.map((entry) => entry.name).sort(),
+        );
+        for (const checkout of repositories) {
+          expect(yield* fs.readFileString(`${checkout.worktreePath}/tracked.txt`)).toBe(
+            "original\n",
+          );
+        }
+      }),
+    ),
+);
+
 it.live("removes a task folder's clean worktrees and keeps the one with uncommitted work", () =>
   runCleanupTest(
     Effect.gen(function* () {

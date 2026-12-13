@@ -1,10 +1,12 @@
 import { Menu as MenuPrimitive } from "@base-ui/react/menu";
 import {
+  hasOtherProjects,
   resolveWorktreeRepositorySelection,
+  worktreeRepositoryPicker,
   type WorktreeRepositoryChoice,
 } from "@t3tools/client-runtime/state/thread-repositories";
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
-import { trimAsciiWhitespace } from "@t3tools/contracts";
+import { AuthFilesystemReadScope, trimAsciiWhitespace } from "@t3tools/contracts";
 import { foldSearchText } from "@t3tools/shared/path";
 import { FolderGitIcon } from "lucide-react";
 import { T, useGT, useMessages } from "gt-react";
@@ -18,6 +20,10 @@ import {
   useRememberedWorktreeRepositories,
   useWorktreeBaseBranch,
 } from "../worktreeRepositoryChoiceStore";
+import { useEnvironmentScope } from "../state/session";
+import { useProjects, useServerConfigs } from "../state/entities";
+import { filesystemEnvironment } from "../state/filesystem";
+import { useEnvironmentQuery } from "../state/query";
 import { cn } from "../lib/utils";
 import { ComposerContextLabel } from "./ComposerContextLabel";
 import { ComposerControl } from "./chat/ComposerControl";
@@ -67,34 +73,71 @@ export const WorktreeRepositoriesControl = memo(function WorktreeRepositoriesCon
   const effective = drafted ?? chosen;
   const setDraftThreadContext = useComposerDraftStore((store) => store.setDraftThreadContext);
   const [filter, setFilter] = useState("");
+  const [open, setOpen] = useState(false);
+  const { environmentId, id: projectId } = props.project;
+  const projects = useProjects();
+  const canRead = useEnvironmentScope(environmentId, AuthFilesystemReadScope);
+  const canAdd =
+    useServerConfigs().get(environmentId)?.environment.capabilities.crossProjectWorktrees ===
+      true &&
+    canRead &&
+    hasOtherProjects(projects, props.project);
+  const otherFolders = useEnvironmentQuery(
+    open && canAdd
+      ? filesystemEnvironment.listFolders({
+          environmentId,
+          input: { projectId, otherProjects: true },
+        })
+      : null,
+  );
   const gt = useGT();
   const messages = useMessages();
-  const noChoice = choices?.length === 0;
+  const noChoice = !canAdd && choices?.length === 0;
   const refreshFolders = useEffectEvent(refresh);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- a hidden picker has no menu to open; re-read the folders when it is offered, as a repository may have had its first commit since. The chat view re-reads them when the user returns.
   useEffect(() => {
     if (noChoice) refreshFolders();
   }, [noChoice, props.project.environmentId, props.project.id]);
 
-  if (choices === null || choices.length === 0) return null;
+  if (choices === null || (!canAdd && choices.length === 0)) return null;
 
-  const selection = resolveWorktreeRepositorySelection({ choices, chosen: effective }, messages);
+  const selection = resolveWorktreeRepositorySelection(
+    {
+      choices,
+      chosen: effective,
+      drafted: drafted !== undefined,
+      includesRoot: !props.offersBaseBranch,
+    },
+    messages,
+  );
+  const picker = worktreeRepositoryPicker(choices, selection.selected, otherFolders.data?.folders);
   const selected = new Set(selection.selected);
-  const choose = (paths: ReadonlyArray<string>) => {
+  const choose = (paths: ReadonlyArray<string>, remember = true) => {
     setDraftThreadContext(props.draftTarget, { worktreeRepositories: paths });
-    rememberWorktreeRepositories(props.project, paths);
+    if (remember)
+      rememberWorktreeRepositories(
+        props.project,
+        paths.filter((path) => picker.local.has(path)),
+      );
   };
   const normalizedFilter = foldSearchText(filter.trim());
+  const items = [...choices, ...picker.others];
   const visible =
     normalizedFilter === ""
-      ? choices
-      : choices.filter((choice) => matchesFilter(choice, normalizedFilter));
-  const filterable = choices.length > FILTER_ABOVE_CHOICES;
+      ? items
+      : items.filter((choice) => matchesFilter(choice, normalizedFilter));
+  const filterable = items.length > FILTER_ABOVE_CHOICES;
   // Base UI focuses a Menu.List on click open; keep small menus without a filter as they were.
   const Items = filterable ? MenuPrimitive.List : Fragment;
 
   const menu = (
-    <Menu onOpenChange={(open) => (open ? refresh() : setFilter(""))}>
+    <Menu
+      onOpenChange={(next) => {
+        setOpen(next);
+        if (next) refresh();
+        else setFilter("");
+      }}
+    >
       <MenuTrigger
         render={<ComposerControl size="xs" />}
         className={cn(
@@ -125,37 +168,46 @@ export const WorktreeRepositoriesControl = memo(function WorktreeRepositoriesCon
                 ? gt`Choose the repositories this thread works on`
                 : gt`Each gets its own worktree on the thread's branch`}
             </MenuGroupLabel>
-            {visible.length === 0 ? (
+            {!props.offersBaseBranch && canAdd && normalizedFilter === "" ? (
+              <MenuCheckboxItem disabled checked>
+                {props.project.title}
+              </MenuCheckboxItem>
+            ) : null}
+            {visible.length === 0 && otherFolders.isPending ? (
+              <MenuItem disabled>
+                <T>Loading repositories…</T>
+              </MenuItem>
+            ) : visible.length === 0 ? (
               <MenuItem disabled>
                 <T>No repositories match</T>
               </MenuItem>
             ) : null}
-            {visible.map((choice) => (
-              <MenuCheckboxItem
-                key={choice.repositoryPath}
-                checked={selected.has(choice.repositoryPath)}
-                closeOnClick={false}
-                onCheckedChange={(next) =>
-                  choose(
-                    choices.flatMap((candidate) =>
-                      (
-                        candidate.repositoryPath === choice.repositoryPath
-                          ? next
-                          : selected.has(candidate.repositoryPath)
-                      )
-                        ? [candidate.repositoryPath]
-                        : [],
-                    ),
-                  )
-                }
-              >
-                <span className="flex min-w-0 items-baseline gap-2">
-                  <MenuItemLabel>{choice.name}</MenuItemLabel>
-                  {choice.relativePath !== undefined && choice.relativePath !== choice.name ? (
-                    <MenuItemDetail>{choice.relativePath}</MenuItemDetail>
-                  ) : null}
-                </span>
-              </MenuCheckboxItem>
+            {visible.map((choice, index) => (
+              <Fragment key={choice.repositoryPath}>
+                {!picker.local.has(choice.repositoryPath) &&
+                (index === 0 || picker.local.has(visible[index - 1]!.repositoryPath)) ? (
+                  <MenuGroupLabel>
+                    <T>Other projects</T>
+                  </MenuGroupLabel>
+                ) : null}
+                <MenuCheckboxItem
+                  checked={selected.has(choice.repositoryPath)}
+                  closeOnClick={false}
+                  onCheckedChange={() =>
+                    choose(
+                      picker.toggle(choice.repositoryPath),
+                      picker.local.has(choice.repositoryPath),
+                    )
+                  }
+                >
+                  <span className="flex min-w-0 items-baseline gap-2">
+                    <MenuItemLabel>{choice.name}</MenuItemLabel>
+                    {choice.relativePath !== undefined && choice.relativePath !== choice.name ? (
+                      <MenuItemDetail>{choice.relativePath}</MenuItemDetail>
+                    ) : null}
+                  </span>
+                </MenuCheckboxItem>
+              </Fragment>
             ))}
           </MenuGroup>
           {props.offersBaseBranch ? (
@@ -179,28 +231,28 @@ export const WorktreeRepositoriesControl = memo(function WorktreeRepositoriesCon
               </MenuGroup>
             </>
           ) : null}
-          <MenuSeparator />
-          <MenuItem
-            closeOnClick={false}
-            disabled={selected.size === choices.length}
-            onClick={() => choose(choices.map((choice) => choice.repositoryPath))}
-          >
-            <T>Select all</T>
-          </MenuItem>
-          <MenuItem
-            closeOnClick={false}
-            disabled={chosen !== undefined && selected.size === 0}
-            onClick={() => choose([])}
-          >
-            <T>Select none</T>
-          </MenuItem>
+          {choices.length > 0 ? (
+            <>
+              <MenuSeparator />
+              <MenuItem
+                closeOnClick={false}
+                disabled={selected.size === picker.all.length}
+                onClick={() => choose(picker.all)}
+              >
+                <T>Select all</T>
+              </MenuItem>
+              <MenuItem
+                closeOnClick={false}
+                disabled={!selection.needsChoice && selected.size === 0}
+                onClick={() => choose([])}
+              >
+                <T>Select none</T>
+              </MenuItem>
+            </>
+          ) : null}
         </Items>
       </MenuPopup>
     </Menu>
   );
-  return filterable ? (
-    <MenuPrimitive.FilterProvider filter={null}>{menu}</MenuPrimitive.FilterProvider>
-  ) : (
-    menu
-  );
+  return <MenuPrimitive.FilterProvider filter={null}>{menu}</MenuPrimitive.FilterProvider>;
 });

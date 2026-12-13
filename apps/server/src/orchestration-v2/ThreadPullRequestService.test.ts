@@ -1,3 +1,4 @@
+import * as TaskFolderStore from "../workspace/TaskFolderStore.ts";
 import {
   ProjectId,
   ProviderInstanceId,
@@ -143,6 +144,7 @@ describe("ThreadPullRequestServiceV2 reads", () => {
         ),
         FileSystem.layerNoop({}),
         Path.layer,
+        Layer.mock(TaskFolderStore.TaskFolderStore)({ findContaining: () => Effect.succeed(null) }),
       );
       yield* Effect.gen(function* () {
         const service = yield* ThreadPullRequestService.make;
@@ -216,6 +218,7 @@ describe("ThreadPullRequestServiceV2 reads", () => {
         ),
         FileSystem.layerNoop({}),
         Path.layer,
+        Layer.mock(TaskFolderStore.TaskFolderStore)({ findContaining: () => Effect.succeed(null) }),
       );
       yield* Effect.gen(function* () {
         const service = yield* ThreadPullRequestService.make;
@@ -338,6 +341,9 @@ describe("ThreadPullRequestServiceV2 reads", () => {
                 : Effect.succeed(existingPaths.some((entry) => entry === path)),
           }),
           Path.layer,
+          Layer.mock(TaskFolderStore.TaskFolderStore)({
+            findContaining: () => Effect.succeed(null),
+          }),
         );
         yield* Effect.gen(function* () {
           const service = yield* ThreadPullRequestService.make;
@@ -456,6 +462,9 @@ describe("ThreadPullRequestServiceV2 reads", () => {
             ),
             FileSystem.layerNoop({}),
             Path.layer,
+            Layer.mock(TaskFolderStore.TaskFolderStore)({
+              findContaining: () => Effect.succeed(null),
+            }),
           );
           yield* Effect.gen(function* () {
             const service = yield* ThreadPullRequestService.make;
@@ -611,6 +620,9 @@ describe("ThreadPullRequestServiceV2 reads", () => {
           ),
           FileSystem.layerNoop({}),
           Path.layer,
+          Layer.mock(TaskFolderStore.TaskFolderStore)({
+            findContaining: () => Effect.succeed(null),
+          }),
         );
         yield* Effect.gen(function* () {
           const service = yield* ThreadPullRequestService.make;
@@ -753,6 +765,9 @@ describe("ThreadPullRequestServiceV2 reads", () => {
           ),
           FileSystem.layerNoop({}),
           Path.layer,
+          Layer.mock(TaskFolderStore.TaskFolderStore)({
+            findContaining: () => Effect.succeed(null),
+          }),
         );
         yield* Effect.gen(function* () {
           const service = yield* ThreadPullRequestService.make;
@@ -881,6 +896,7 @@ describe("ThreadPullRequestServiceV2 reads", () => {
         ),
         FileSystem.layerNoop({}),
         Path.layer,
+        Layer.mock(TaskFolderStore.TaskFolderStore)({ findContaining: () => Effect.succeed(null) }),
       );
       yield* Effect.gen(function* () {
         const service = yield* ThreadPullRequestService.make;

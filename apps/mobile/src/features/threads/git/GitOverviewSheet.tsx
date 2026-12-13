@@ -127,10 +127,9 @@ function GitOverviewSheetContent(props: GitOverviewSheetProps) {
   const isRepo = gitStatus.data?.isRepo ?? true;
   // A plain folder that tracks repositories has no branch of its own; its turns still have diffs.
   const projectRepositoryCount = selectedThreadProject?.trackedFolders?.length ?? 0;
-  const trackedRepositoryCount = isRepo || repository !== undefined ? 0 : projectRepositoryCount;
   // A worktree thread reaches tracked repositories only through its own task folder.
   const taskFolderQuery = useEnvironmentQuery(
-    selectedThread !== null && selectedThreadWorktreePath !== null && projectRepositoryCount > 0
+    selectedThread !== null && selectedThreadWorktreePath !== null
       ? filesystemEnvironment.taskFolder({
           environmentId: selectedThread.environmentId,
           input: { worktreePath: selectedThreadWorktreePath },
@@ -138,10 +137,14 @@ function GitOverviewSheetContent(props: GitOverviewSheetProps) {
       : null,
   );
   const taskFolder = taskFolderQuery.data?.taskFolder ?? null;
+  const trackedRepositoryCount =
+    isRepo || repository !== undefined
+      ? 0
+      : (taskFolder?.repositories.length ?? projectRepositoryCount);
   // Also for a project that tracks nothing: a thread can change a submodule.
   const listsRepositories = repository === undefined && selectedThreadProject !== null;
   const reachesTracked =
-    projectRepositoryCount > 0 && (selectedThreadWorktreePath === null || taskFolder !== null);
+    selectedThreadWorktreePath === null ? projectRepositoryCount > 0 : taskFolder !== null;
   const currentBranchLabel =
     repository !== undefined
       ? repository.name

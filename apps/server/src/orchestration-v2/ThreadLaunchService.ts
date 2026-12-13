@@ -2208,9 +2208,9 @@ const make = Effect.gen(function* () {
         input.parentWorktreePath === null
           ? null
           : yield* taskFolders.find(input.parentWorktreePath);
-      const repositories = parentFolder?.repositories.map((repository) => ({
-        path: repository.repositoryPath,
-      }));
+      const repositories = parentFolder?.repositories
+        .filter((repository) => repository.repositoryPath !== parentFolder.projectRoot)
+        .map((repository) => ({ path: repository.repositoryPath }));
       yield* TaskFolders.requireSomeRepository(
         yield* taskFolders.plan({ projectId: input.projectId, repositories }),
       );

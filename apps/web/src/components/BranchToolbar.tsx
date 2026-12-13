@@ -814,10 +814,7 @@ export const BranchToolbar = memo(function BranchToolbar({
   const startsNewWorktree =
     showGitControls && effectiveEnvMode === "worktree" && activeWorktreePath === null;
   const offersRepositoryChoice =
-    startsNewWorktree &&
-    !isServerThread &&
-    !envModeLocked &&
-    (activeProject.trackedFolders?.length ?? 0) > 0;
+    startsNewWorktree && !isServerThread && !envModeLocked && effectiveCreateNewBranch;
 
   if (layout === "panel") {
     return (

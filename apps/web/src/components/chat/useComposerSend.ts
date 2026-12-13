@@ -1109,7 +1109,12 @@ export function useComposerSend(input: ComposerSendInput) {
     // A project may set its worktrees up with its own commands, which run only once a person
     // has approved their text. Asking takes as long as the user does, so the draft is compared
     // across it like any other wait before a send.
-    if (baseBranchForWorktree || multipleModelSelections !== null) {
+    const crossProject =
+      (createNewBranch || multipleModelSelections !== null) &&
+      worktreeRepositories?.some(
+        ({ path }) => !activeProject.trackedFolders?.some((folder) => folder.path === path),
+      );
+    if (!crossProject && (baseBranchForWorktree || multipleModelSelections !== null)) {
       const draftBeforeApproval = useComposerDraftStore
         .getState()
         .getComposerDraft(composerDraftTarget);
@@ -1682,7 +1687,9 @@ export function useComposerSend(input: ComposerSendInput) {
                       projectCwd: activeProject.workspaceRoot,
                       baseBranch: baseBranchForWorktree,
                       ...resolvePrepareWorktreeBranchOptions({ createNewBranch, startFromOrigin }),
-                      ...(worktreeRepositories ? { repositories: worktreeRepositories } : {}),
+                      ...(createNewBranch && worktreeRepositories
+                        ? { repositories: worktreeRepositories }
+                        : {}),
                     },
                     runSetupScript: true,
                   }

@@ -3,6 +3,7 @@ import { buildHomeProjectScopes } from "@t3tools/client-runtime/state/home-proje
 import { isScratchProject } from "@t3tools/client-runtime/state/projects";
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
 import {
+  hasOtherProjects,
   resolveWorktreeRepositorySelection,
   type WorktreeRepositoryChoice,
   worktreeRepositoryChoices,
@@ -95,7 +96,7 @@ function useWorktreeRepositoryChoices(project: EnvironmentProject | null): {
 }
 
 /** Where a new-thread draft runs, resolved against what the environment reports. */
-export function useNewChatContext(draft: NewChatDraft) {
+export function useNewChatContext(draft: NewChatDraft, loadOtherProjects = false) {
   const m = useMessages();
   const useLastProject = useAtomValue(preferencesAtom, (p) => p.useLastProjectForNewThreads);
   const projectGroupingMode = useAtomValue(preferencesAtom, (p) => p.projectGroupingMode);
@@ -178,8 +179,26 @@ export function useNewChatContext(draft: NewChatDraft) {
   const startFromOrigin =
     isGitRepo &&
     (draft.startFromOrigin ?? projectSettingsOf(config, project).newWorktreesStartFromOrigin);
+  const canRead = useEnvironmentScope(environmentId, AuthFilesystemReadScope);
+  const canAddOtherProjects =
+    canRead &&
+    config?.environment.capabilities.crossProjectWorktrees === true &&
+    hasOtherProjects(projects, project);
+  const otherFolders = useAtomValue(
+    loadOtherProjects && canAddOtherProjects && project !== null
+      ? filesystemEnvironment.listFolders({
+          environmentId: project.environmentId,
+          input: { projectId: project.id, otherProjects: true },
+        })
+      : NO_RESULT,
+  );
   const repositorySelection = resolveWorktreeRepositorySelection(
-    { choices: repositories.choices, chosen: draft.repositories ?? undefined },
+    {
+      choices: repositories.choices,
+      chosen: draft.repositories ?? undefined,
+      drafted: true,
+      includesRoot: isGitRepo,
+    },
     m,
   );
 
@@ -205,6 +224,11 @@ export function useNewChatContext(draft: NewChatDraft) {
     workspaceMode,
     baseBranch,
     startFromOrigin,
+    canAddOtherProjects,
+    otherFolders:
+      loadOtherProjects && canAddOtherProjects && AsyncResult.isInitial(otherFolders)
+        ? null
+        : AsyncResult.getOrElse(otherFolders, () => null)?.folders,
     repositoryChoices: repositories.choices,
     refreshRepositoryChoices: repositories.refresh,
     tracksGitRepositories: repositories.tracksGitRepositories,

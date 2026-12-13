@@ -1234,7 +1234,9 @@ function ThreadRouteContent(
         ? () => void handleMergeBack()
         : undefined,
     currentBranch: selectedThread?.branch ?? null,
-    tracksRepositories: (selectedThreadProject?.trackedFolders?.length ?? 0) > 0,
+    tracksRepositories:
+      (selectedThreadProject?.trackedFolders?.length ?? 0) > 0 ||
+      (selectedThreadWorktreePath != null && selectedThread?.branch != null),
     gitStatus: gitStatus.data,
     gitOperationLabel: gitState.gitOperationLabel,
     canOpenTerminal:

@@ -30,6 +30,7 @@ import {
   threadRepositorySections,
   turnDiffSections,
   worktreeRepositoryChoices,
+  worktreeRepositoryPicker,
 } from "./threadRepositories.ts";
 
 const now = DateTime.makeUnsafe("2026-11-10T00:00:00.000Z");
@@ -340,6 +341,22 @@ describe("worktree repository selection", () => {
       needsChoice: false,
       strategyRepositories: undefined,
     });
+  });
+
+  it("keeps another project in the draft only and counts the starting repository", () => {
+    const chosen = worktreeRepositoryPicker([], []).toggle("/other");
+    expect(
+      resolveWorktreeRepositorySelection({
+        choices: [],
+        chosen,
+        drafted: true,
+        includesRoot: true,
+      }),
+    ).toMatchObject({
+      label: "2 repositories",
+      strategyRepositories: [{ path: "/other" }],
+    });
+    expect(resolveWorktreeRepositorySelection({ choices: [], chosen }).selected).toEqual([]);
   });
 
   it("sends the chosen repositories the project still tracks, and an empty choice as none", () => {

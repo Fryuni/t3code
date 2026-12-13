@@ -29,7 +29,7 @@ const TaskFolderRow = Schema.Struct({
   root: Schema.String,
   projectId: ProjectId,
   projectRoot: Schema.String,
-  anchor: Schema.String,
+  anchor: Schema.NullOr(Schema.String),
   projectPath: Schema.String,
   projectIsWorktree: Schema.BooleanFromBit,
   repositories: Schema.fromJsonString(Schema.Array(TaskFolderRepository)),
@@ -65,7 +65,7 @@ const make = Effect.gen(function* () {
     root,
     project_id AS "projectId",
     project_root AS "projectRoot",
-    anchor,
+    NULLIF(anchor, '') AS anchor,
     project_path AS "projectPath",
     project_is_worktree AS "projectIsWorktree",
     repositories_json AS "repositories"
@@ -131,7 +131,7 @@ const make = Effect.gen(function* () {
           project_is_worktree, repositories_json, created_at
         ) VALUES (
           ${taskFolder.root}, ${realRoot}, ${taskFolder.projectId}, ${taskFolder.projectRoot},
-          ${taskFolder.anchor}, ${taskFolder.projectPath},
+          ${taskFolder.anchor ?? ""}, ${taskFolder.projectPath},
           ${taskFolder.projectIsWorktree ? 1 : 0}, ${repositories}, ${createdAt}
         )
         ON CONFLICT (root) DO UPDATE SET
