@@ -18,7 +18,7 @@ import {
   IDLE_COMPACTION_MODES,
   type IdleCompactionMode,
   globalIdleCompaction,
-  ProviderDriverKind,
+  type ModelSelection,
   type ProviderInstanceId,
   type SidebarProjectGroupingMode,
 } from "@t3tools/contracts";
@@ -183,7 +183,6 @@ const QUIT_CONFIRMATION_MODE_LABELS: Record<QuitConfirmationMode, string> = {
   "double-click": msg("Double press"),
 };
 
-const DEFAULT_DRIVER_KIND = ProviderDriverKind.make("codex");
 function AboutVersionSection() {
   const setting = useSearchableSetting();
   const gt = useGT();
@@ -695,6 +694,7 @@ export function useSettingsRestore(onRestored?: () => void) {
       : []),
     ...(settings.confirmQuit !== DEFAULT_UNIFIED_SETTINGS.confirmQuit ? [gt`Quit shortcut`] : []),
     ...(isTextGenerationModelDirty ? [gt`Text generation model`] : []),
+    ...(settings.textGenerationFallbackModelSelection ? [gt`Text generation fallback model`] : []),
     ...(settings.threadTitleInstructions !== DEFAULT_UNIFIED_SETTINGS.threadTitleInstructions
       ? [gt`Thread title instructions`]
       : []),
@@ -812,6 +812,7 @@ export function useSettingsRestore(onRestored?: () => void) {
       confirmThreadUnpin: DEFAULT_UNIFIED_SETTINGS.confirmThreadUnpin,
       confirmQuit: DEFAULT_UNIFIED_SETTINGS.confirmQuit,
       textGenerationModelSelection: DEFAULT_UNIFIED_SETTINGS.textGenerationModelSelection,
+      textGenerationFallbackModelSelection: null,
       threadTitleInstructions: DEFAULT_UNIFIED_SETTINGS.threadTitleInstructions,
       sidebarRowLayout: DEFAULT_UNIFIED_SETTINGS.sidebarRowLayout,
       ...RESET_THREAD_DETAILS_ITEMS,
@@ -2066,43 +2067,116 @@ export function ThreadsSettingsPanel() {
     settings,
     providers: serverProviders.filter((provider) => provider.supportsTextGeneration !== false),
     projectId: target?.projectId ?? null,
-    selections: [settings.textGenerationModelSelection],
+    selections: [
+      settings.textGenerationModelSelection,
+      settings.textGenerationFallbackModelSelection,
+    ],
   });
-  const textGenerationProviders = textGenerationTargets.providers;
-  const textGenerationModelSelection = resolveAppModelSelectionState(
-    settings,
-    textGenerationProviders,
-    textGenerationTargets.entries,
-  );
-  const textGenInstanceId = textGenerationModelSelection.instanceId;
-  const textGenModel = textGenerationModelSelection.model;
-  const textGenModelOptions = textGenerationModelSelection.options;
-  const textGenerationModelInstanceEntries = textGenerationTargets.entries;
-  const hasTextGenerationProvider = textGenerationModelInstanceEntries.some(
-    (entry) => entry.enabled && entry.isAvailable,
-  );
-  const textGenInstanceEntry = textGenerationModelInstanceEntries.find(
-    (entry) => entry.instanceId === textGenInstanceId,
-  );
-  const textGenProvider: ProviderDriverKind =
-    textGenInstanceEntry?.driverKind ?? DEFAULT_DRIVER_KIND;
-  const textGenerationModelOptionsByInstance = getTextGenerationModelOptionsByInstance(
-    settings,
-    textGenerationProviders,
-    textGenInstanceId,
-    textGenModel,
-  );
+  const { providers, entries } = textGenerationTargets;
+  const primary = resolveAppModelSelectionState(settings, providers, entries);
+  const fallback = settings.textGenerationFallbackModelSelection;
+  const hasTextGenerationProvider = entries.some((entry) => entry.enabled && entry.isAvailable);
   const isTextGenerationModelDirty = !Equal.equals(
     settings.textGenerationModelSelection ?? null,
     DEFAULT_UNIFIED_SETTINGS.textGenerationModelSelection ?? null,
   );
-  const textGenerationModelDisabledReason = useScopedModelDisabledReason(
-    settings,
-    textGenerationModelInstanceEntries,
-    true,
-  );
+  const modelDisabledReason = useScopedModelDisabledReason(settings, entries, true);
   const mixedAddProjectBaseDirectory = useScopedSettingsMixed(["addProjectBaseDirectory"]);
   const mixedTextGenerationModel = useScopedSettingsMixed(["textGenerationModelSelection"]);
+  const mixedFallback = useScopedSettingsMixed(["textGenerationFallbackModelSelection"]);
+
+  const modelPicker = (
+    key: "textGenerationModelSelection" | "textGenerationFallbackModelSelection",
+  ) => {
+    if (!hasServerTargets) {
+      return (
+        <span className="text-sm text-muted-foreground">
+          <T>Connect an environment to choose its text generation model.</T>
+        </span>
+      );
+    }
+    if (!hasTextGenerationProvider) {
+      return (
+        <span className="text-sm text-muted-foreground">
+          <T>No text generation providers available.</T>
+        </span>
+      );
+    }
+    const isFallback = key === "textGenerationFallbackModelSelection";
+    const mixed = isFallback ? mixedFallback : mixedTextGenerationModel;
+    const selection = isFallback ? (mixed ? null : fallback) : primary;
+    const { instanceId, model, options } = selection ?? primary;
+    const entry = entries.find((candidate) => candidate.instanceId === instanceId);
+    const save = (next: ModelSelection) =>
+      updateSettings({
+        [key]: resolveAppModelSelectionState(
+          { ...settings, textGenerationModelSelection: next },
+          providers,
+          entries,
+        ),
+      });
+    return (
+      <div className="flex min-w-0 flex-wrap items-center justify-end gap-1.5">
+        <ProviderModelPicker
+          environmentId={environmentId}
+          activeInstanceId={instanceId}
+          model={model}
+          lockedProvider={null}
+          instanceEntries={entries}
+          modelOptionsByInstance={getTextGenerationModelOptionsByInstance(
+            settings,
+            providers,
+            instanceId,
+            model,
+          )}
+          triggerClassName={SETTINGS_PICKER_TRIGGER_CLASSNAME}
+          {...(isFallback ? { triggerAriaLabel: gt`Text generation fallback model` } : {})}
+          {...(mixed
+            ? { triggerLabel: gt`Mixed` }
+            : !selection
+              ? { triggerLabel: gt`Automatic` }
+              : {})}
+          getModelDisabledReason={modelDisabledReason}
+          {...(environmentId
+            ? {
+                onOpenProviderSetup: (instanceId: ProviderInstanceId) => {
+                  void navigate({
+                    to: "/settings/providers",
+                    search: { environmentId, instanceId },
+                  });
+                },
+              }
+            : {})}
+          onInstanceModelChange={(instanceId, model) => {
+            const reason = modelDisabledReason(instanceId, model);
+            if (reason) {
+              toastManager.add({
+                type: "error",
+                title: gt`Text generation model not saved`,
+                description: reason,
+              });
+              return;
+            }
+            save(pickModelSelection(selection, instanceId, model));
+          }}
+        />
+        {entry && selection ? (
+          <TraitsPicker
+            provider={entry.driverKind}
+            models={entry.models}
+            model={model}
+            modelOptions={options}
+            allowPromptInjectedEffort={false}
+            includePlanAgent={selectsPlanAgent(options)}
+            triggerClassName={SETTINGS_PICKER_TRIGGER_CLASSNAME}
+            onModelOptionsChange={(nextOptions) =>
+              save(createModelSelection(instanceId, model, nextOptions))
+            }
+          />
+        ) : null}
+      </div>
+    );
+  };
 
   return (
     <SettingsPageContainer>
@@ -2327,94 +2401,25 @@ export function ThreadsSettingsPanel() {
               />
             ) : null
           }
-          control={
-            !hasServerTargets ? (
-              <span className="text-sm text-muted-foreground">
-                <T>Connect an environment to choose its text generation model.</T>
-              </span>
-            ) : !hasTextGenerationProvider ? (
-              <span className="text-sm text-muted-foreground">
-                <T>No text generation providers available.</T>
-              </span>
-            ) : (
-              <div className="flex flex-wrap items-center justify-end gap-1.5">
-                <ProviderModelPicker
-                  environmentId={environmentId}
-                  activeInstanceId={textGenInstanceId}
-                  model={textGenModel}
-                  lockedProvider={null}
-                  instanceEntries={textGenerationModelInstanceEntries}
-                  modelOptionsByInstance={textGenerationModelOptionsByInstance}
-                  triggerClassName={SETTINGS_PICKER_TRIGGER_CLASSNAME}
-                  {...(mixedTextGenerationModel ? { triggerLabel: gt`Mixed` } : {})}
-                  getModelDisabledReason={textGenerationModelDisabledReason}
-                  {...(environmentId
-                    ? {
-                        onOpenProviderSetup: (instanceId: ProviderInstanceId) => {
-                          void navigate({
-                            to: "/settings/providers",
-                            search: { environmentId, instanceId },
-                          });
-                        },
-                      }
-                    : {})}
-                  onInstanceModelChange={(instanceId, model) => {
-                    const reason = textGenerationModelDisabledReason(instanceId, model);
-                    if (reason) {
-                      toastManager.add({
-                        type: "error",
-                        title: gt`Text generation model not saved`,
-                        description: reason,
-                      });
-                      return;
-                    }
-                    updateSettings({
-                      textGenerationModelSelection: resolveAppModelSelectionState(
-                        {
-                          ...settings,
-                          textGenerationModelSelection: pickModelSelection(
-                            textGenerationModelSelection,
-                            instanceId,
-                            model,
-                          ),
-                        },
-                        textGenerationProviders,
-                        textGenerationTargets.entries,
-                      ),
-                    });
-                  }}
-                />
-                {textGenInstanceEntry ? (
-                  <TraitsPicker
-                    provider={textGenProvider}
-                    models={textGenInstanceEntry?.models ?? []}
-                    model={textGenModel}
-                    modelOptions={textGenModelOptions}
-                    allowPromptInjectedEffort={false}
-                    includePlanAgent={selectsPlanAgent(textGenModelOptions)}
-                    triggerClassName={SETTINGS_PICKER_TRIGGER_CLASSNAME}
-                    onModelOptionsChange={(nextOptions) => {
-                      updateSettings({
-                        textGenerationModelSelection: resolveAppModelSelectionState(
-                          {
-                            ...settings,
-                            textGenerationModelSelection: createModelSelection(
-                              textGenInstanceId,
-                              textGenModel,
-                              nextOptions,
-                            ),
-                          },
-                          textGenerationProviders,
-                          textGenerationTargets.entries,
-                        ),
-                      });
-                    }}
-                  />
-                ) : null}
-              </div>
-            )
-          }
+          control={modelPicker("textGenerationModelSelection")}
         />
+        {!isProjectScope ? (
+          <SettingsRow
+            serverScoped
+            settingKeys={["textGenerationFallbackModelSelection"]}
+            {...setting("text-generation-fallback-model")}
+            description={gt`Used when the primary agent reports no quota left. Automatic picks an available model.`}
+            resetAction={
+              hasServerTargets && (fallback || mixedFallback) ? (
+                <SettingResetButton
+                  ariaLabel={gt`Reset text generation fallback to automatic`}
+                  onClick={() => updateSettings({ textGenerationFallbackModelSelection: null })}
+                />
+              ) : null
+            }
+            control={modelPicker("textGenerationFallbackModelSelection")}
+          />
+        ) : null}
         <PromptSuggestionsRow />
         <AdvancedSettings
           targetIds={[setting("thread-title-instructions").id, setting("response-streaming").id]}

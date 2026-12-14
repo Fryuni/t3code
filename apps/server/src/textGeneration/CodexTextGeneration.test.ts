@@ -541,6 +541,7 @@ const PREFLIGHT_PRIMARY_STATES = [
   "ready",
   "pending",
   "exhausted",
+  "exhausted, preferred fallback",
   "not installed",
   "not installed, fallback disabled for project",
   "not installed, fallback model cannot generate text",
@@ -571,6 +572,14 @@ it.effect.each(PREFLIGHT_PRIMARY_STATES)("text generation preflight: %s", (prima
       model: "z-ai/glm-5.3-flash",
       options: [{ id: "thinking", value: false }],
     };
+    const preferred =
+      primaryState === "exhausted, preferred fallback"
+        ? {
+            instanceId: fallback,
+            model: "small",
+            options: [{ id: "effort", value: "low" }],
+          }
+        : null;
     const calls: ModelSelection[] = [];
     const instanceIds = piOnly ? [primary] : [primary, fallback];
     const instances: ProviderInstance[] = instanceIds.map((instanceId) => {
@@ -633,7 +642,7 @@ it.effect.each(PREFLIGHT_PRIMARY_STATES)("text generation preflight: %s", (prima
         ...(primaryState.startsWith("disabled") && instanceId === primary
           ? { enabled: false, status: "disabled" }
           : {}),
-        ...(primaryState === "exhausted" && instanceId === primary
+        ...(primaryState.startsWith("exhausted") && instanceId === primary
           ? {
               usageLimits: {
                 checkedAt: "1970-01-01T00:00:00Z",
@@ -680,6 +689,8 @@ it.effect.each(PREFLIGHT_PRIMARY_STATES)("text generation preflight: %s", (prima
               },
             },
             defaultModelSelection: threadDefault,
+            textGenerationModelSelection: selection,
+            textGenerationFallbackModelSelection: preferred,
             ...(primaryState.endsWith("fallback disabled for project")
               ? {
                   projectSettingsOverrides: {
@@ -727,7 +738,7 @@ it.effect.each(PREFLIGHT_PRIMARY_STATES)("text generation preflight: %s", (prima
               model:
                 DEFAULT_TEXT_GENERATION_MODEL_BY_PROVIDER[ProviderDriverKind.make("claudeAgent")],
             }
-          : threadDefault,
+          : (preferred ?? threadDefault),
     ]);
   }),
 );

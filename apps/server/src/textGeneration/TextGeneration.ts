@@ -11,8 +11,10 @@ import {
   isProviderAvailable,
   isProviderTextGenerationCapable,
   resolveProjectProviderInstanceEnabled,
+  textGeneratorForSelection,
 } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
+import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
 import { exhaustedUsageWindow } from "@t3tools/shared/usageLimits";
 import { fallbackTextGenerationModelSelection } from "@t3tools/shared/serverSettings";
 import * as ServerSettings from "../serverSettings.ts";
@@ -120,7 +122,8 @@ export const make = Effect.gen(function* () {
       unsupported ||
       (selected?.status === "error" &&
         (!selected.installed || selected.auth.status === "unauthenticated"));
-    if (unusable || exhaustedUsageWindow(selected, now, selection.model)) {
+    const exhausted = exhaustedUsageWindow(selected, now, selection.model);
+    if (unusable || exhausted) {
       const settings = yield* serverSettings.getSettings.pipe(
         Effect.mapError(
           (cause) =>
@@ -132,28 +135,49 @@ export const make = Effect.gen(function* () {
         ),
       );
       const rejected = selection;
+      const canUse = (instanceId: ProviderInstanceId, model: string) => {
+        const provider = snapshots.find((candidate) => candidate.instanceId === instanceId);
+        return (
+          provider !== undefined &&
+          resolveProjectProviderInstanceEnabled(settings, projectId ?? null, instanceId) &&
+          provider.installed &&
+          provider.auth.status !== "unauthenticated" &&
+          provider.status !== "error" &&
+          isProviderAvailable(provider) &&
+          supportsGeneration(provider, model) &&
+          (operation !== "generateReviewGuide" || investigates(instanceId)) &&
+          !exhaustedUsageWindow(provider, now, model)
+        );
+      };
+      const primary = resolveProjectSettings(settings, projectId ?? null).settings
+        .textGenerationModelSelection;
+      const preferred =
+        exhausted && primary.instanceId === rejected.instanceId && primary.model === rejected.model
+          ? settings.textGenerationFallbackModelSelection
+          : null;
+      const generator = preferred && textGeneratorForSelection(settings, preferred.instanceId);
+      if (preferred && generator?.enabled && operation !== "generateReviewGuide") {
+        const runner = yield* textGenerators.runner(preferred.instanceId);
+        if (runner) {
+          return yield* invoke(
+            TextGenerationOperations.fromRunner("TextGenerator", runner),
+            preferred,
+          );
+        }
+      }
       const fallbackWhere = (sameInstance: boolean) =>
         fallbackTextGenerationModelSelection(
           settings.providerInstances,
-          (instanceId, _driver, model) => {
-            const provider = snapshots.find((candidate) => candidate.instanceId === instanceId);
-            return (
-              (sameInstance ? model !== rejected.model : instanceId !== rejected.instanceId) &&
-              provider !== undefined &&
-              resolveProjectProviderInstanceEnabled(settings, projectId ?? null, instanceId) &&
-              provider.installed &&
-              provider.auth.status !== "unauthenticated" &&
-              provider.status !== "error" &&
-              isProviderAvailable(provider) &&
-              supportsGeneration(provider, model) &&
-              (operation !== "generateReviewGuide" || investigates(instanceId)) &&
-              !exhaustedUsageWindow(provider, now, model)
-            );
-          },
+          (instanceId, _driver, model) =>
+            (sameInstance ? model !== rejected.model : instanceId !== rejected.instanceId) &&
+            canUse(instanceId, model),
           { defaultModelSelection: settings.defaultModelSelection },
         );
       // Another instance first; the rejected instance's other models only when none qualifies.
-      const fallback = fallbackWhere(false) ?? fallbackWhere(true);
+      const fallback =
+        preferred && !generator && canUse(preferred.instanceId, preferred.model)
+          ? preferred
+          : (fallbackWhere(false) ?? fallbackWhere(true));
       if (cannotInvestigate && (fallback === null || fallback.instanceId === rejected.instanceId)) {
         return yield* new TextGenerationError({
           operation,
