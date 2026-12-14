@@ -698,11 +698,14 @@ it.live("a plain worktree checkout skips project setup scripts for links below f
   }),
 );
 
-it.live(
-  "cancels tracked worktree setup before provider work is released and cleans up the worktree",
-  () =>
+it.live.each([true, false])(
+  "cancels tracked worktree setup before provider work is released and cleans up the worktree (createBranch=%s)",
+  (createBranch) =>
     withGitRepo("launch-cancel-setup-", ({ repo, git }) =>
       Effect.gen(function* () {
+        if (!createBranch) {
+          yield* git.execute({ operation: "launch-test", cwd: repo, args: ["branch", "feature"] });
+        }
         const setupEntered = yield* Deferred.make<void>();
         const fixture = makeLaunchFixture({
           workspaceRoot: repo,
@@ -718,7 +721,11 @@ it.live(
             command: "command:launch:cancel-setup",
             thread: "thread:cancel-setup",
             message: "Start",
-            workspace: { type: "worktree", baseRef: "main" },
+            workspace: {
+              type: "worktree",
+              baseRef: createBranch ? "main" : "feature",
+              createBranch,
+            },
           });
           const launched = yield* launches.launch(input);
           yield* Deferred.await(setupEntered);
@@ -731,7 +738,9 @@ it.live(
           assert.isEmpty(
             yield* outbox.listByCommandId(CommandId.make(`${input.commandId}:release`)),
           );
-          assert.notInclude(yield* git.listLocalBranchNames(repo), "generated-branch");
+          const branches = yield* git.listLocalBranchNames(repo);
+          assert.notInclude(branches, "generated-branch");
+          if (!createBranch) assert.include(branches, "feature");
         }).pipe(Effect.provide(fixture.layer));
       }),
     ),

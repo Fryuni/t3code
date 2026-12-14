@@ -20,6 +20,7 @@ import {
   type ThreadPullRequestLink,
   TrimmedNonEmptyString,
 } from "@t3tools/contracts";
+import { normalizeSourceControlRepository } from "@t3tools/shared/sourceControl";
 import { PullRequestProviderError } from "@t3tools/source-control-core/server/PullRequestProvider";
 import * as Cause from "effect/Cause";
 import * as SecureRandom from "effect/crypto/SecureRandom";
@@ -762,6 +763,7 @@ const make = Effect.gen(function* () {
         : sourceControlDefinitions
             .changeRequestHost(project.repositoryIdentity, project.repositoryIdentity.provider)
             ?.toLowerCase();
+    const provider = project.repositoryIdentity?.provider;
     // A number names a PR on the project's own host when it has one; links only fill a missing host.
     const matchedLinks =
       input.number === undefined
@@ -771,7 +773,8 @@ const make = Effect.gen(function* () {
               link.number === input.number &&
               (projectHost == null || link.host.toLowerCase() === projectHost) &&
               (targetRepository === undefined ||
-                link.repository.toLowerCase() === targetRepository.toLowerCase()),
+                normalizeSourceControlRepository(link.repository, provider) ===
+                  normalizeSourceControlRepository(targetRepository, provider)),
           );
     // A known PR's own URL names its host, which a project without a recognised remote cannot.
     const known =

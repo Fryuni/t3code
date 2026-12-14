@@ -1551,7 +1551,7 @@ const make = Effect.gen(function* () {
               ).pipe(
                 // A failed checkout removes its own folder; one that went is no longer the thread's.
                 Effect.onError(() =>
-                  occupied(mapped(empty, repository.path)).pipe(
+                  occupied(mapped(empty, repository.path, repository.name)).pipe(
                     Effect.map((left) => {
                       if (!left) {
                         const index = created.findIndex(

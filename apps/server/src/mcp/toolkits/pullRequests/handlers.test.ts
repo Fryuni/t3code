@@ -1004,6 +1004,38 @@ describe("source control tools", () => {
     }),
   );
 
+  it.effect("ignores a link on another Forgejo mount when reading by number", () =>
+    Effect.gen(function* () {
+      const harness = yield* makeHarness({
+        thread: makeThread([
+          makeLink(42, {
+            host: "forge.example.test:3000",
+            repository: "forge/owner/repo",
+            url: "http://forge.example.test:3000/forge/owner/repo/pulls/42",
+          }),
+        ]),
+        pullRequests: {
+          detail: () => Effect.succeed(detail),
+          activity: () => Effect.succeed(activity),
+        },
+        project: makeProject({
+          canonicalKey: "forge.example.test:3000/Forge/owner/repo",
+          locator: {
+            source: "git-remote",
+            remoteName: "origin",
+            remoteUrl: "http://forge.example.test:3000/Forge/Owner/Repo.git",
+          },
+          provider: SourceControlProviderKind.make("forgejo"),
+          displayName: "Forge/Owner/Repo",
+        }),
+      });
+      expect(yield* harness.call("pull_request_read", { number: 42 })).toMatchObject({
+        repository: "Forge/owner/repo",
+        url: "http://forge.example.test:3000/Forge/owner/repo/pulls/42",
+      });
+    }),
+  );
+
   it.effect("reads a linked PR by number, keeping a recognised project host", () =>
     Effect.gen(function* () {
       const asked: Array<PullRequestRef> = [];

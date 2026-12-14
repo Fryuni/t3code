@@ -157,5 +157,9 @@ by a lower-cased repository. Those references carry no provider, so the fork kee
 match: only one project reading PRs from both `Forge/o/r` and `forge/o/r` on one host could
 patch the wrong reader, until its next read.
 
+When a tool looks up a linked PR by number, compare repository paths with the same
+provider-aware normalization before reusing a link. A URL on a different mount can
+direct reads and writes to a different instance on the same host.
+
 Drop this when upstream's Forgejo identity keeps the web port and the mount's
 case.
