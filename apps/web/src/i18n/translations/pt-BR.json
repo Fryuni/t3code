@@ -18284,6 +18284,8 @@
   "a52641d13d0ce376": "Deixe em branco para o T3 Code iniciar o servidor quando necessário.",
   "85ed7d87f9d82e97": "Armazenado separadamente no host.",
   "05100e67460b0231": "Caminho do binário do agente de código Pi.",
+  "081b6afeb6bed54c": "Extensão para geração de texto",
+  "422dc6f243af1244": "Caminho para uma extensão confiável do Pi que fornece modelos. O código dela é executado sem pedir aprovação durante a busca de modelos e a geração de texto.",
   "0cd1d572e8d4d0de": "Argumentos de CLI adicionais passados ao pi --mode rpc no início da sessão.",
   "5de5b5e2925cbf52": "Restrito a um repositório, projeto ou workspace. Crie-o nas configurações do Bitbucket desse item.",
   "9e5b039959e38eb3": "Com um token de API em vez de um token de acesso.",

@@ -59,16 +59,18 @@ const makePiSpawner = Effect.fnUntraced(function* (
       if (!ChildProcess.isStandardCommand(command)) return yield* Effect.die("Unexpected pipeline");
       launches.push(command);
       const version = command.args.includes("--version");
+      const listModels = command.args.includes("--list-models");
+      const oneShot = version || listModels;
       const stdout = yield* Queue.unbounded<Uint8Array>();
       const cwd = command.options.cwd;
       return ChildProcessSpawner.makeHandle({
         // Outside the valid PID range, so transport cleanup cannot signal a real process.
         pid: ChildProcessSpawner.ProcessId(999_999_999),
-        exitCode: version ? Effect.succeed(ChildProcessSpawner.ExitCode(0)) : Effect.never,
-        exitStatus: version
+        exitCode: oneShot ? Effect.succeed(ChildProcessSpawner.ExitCode(0)) : Effect.never,
+        exitStatus: oneShot
           ? Effect.succeed({ _tag: "Exited", code: ChildProcessSpawner.ExitCode(0) })
           : Effect.never,
-        isRunning: Effect.succeed(!version),
+        isRunning: Effect.succeed(!oneShot),
         kill: () => Effect.void,
         unref: Effect.succeed(Effect.void),
         stdin: Sink.forEach((chunk: Uint8Array) => {
@@ -109,7 +111,15 @@ const makePiSpawner = Effect.fnUntraced(function* (
             ),
           ).pipe(Effect.asVoid);
         }),
-        stdout: version ? Stream.succeed(encoder.encode("pi 1.0.2\n")) : Stream.fromQueue(stdout),
+        stdout: version
+          ? Stream.succeed(encoder.encode("pi 1.0.2\n"))
+          : listModels
+            ? Stream.succeed(
+                encoder.encode(
+                  "provider  model  context  max-out  thinking  images\ntest      model  128K     16K      yes       no\n",
+                ),
+              )
+            : Stream.fromQueue(stdout),
         stderr: Stream.empty,
         all: Stream.empty,
         getInputFd: () => Sink.drain,
@@ -133,8 +143,22 @@ const create = (config: Partial<PiSettings> = {}, enabled = true) =>
 it.layer(layerTest)("PiDriver workspace discovery", (it) => {
   it.effect("keeps each workspace's skills and commands separate from the machine catalog", () =>
     Effect.gen(function* () {
-      const { spawner, launches } = yield* makePiSpawner();
-      const instance = yield* create({ launchArgs: '--approve --skill "extra skill"' }).pipe(
+      const { spawner, launches } = yield* makePiSpawner({
+        models: [
+          { provider: "test", id: "model" },
+          { provider: "thread", id: "only" },
+        ],
+      });
+      const path = yield* Path.Path;
+      const fs = yield* FileSystem.FileSystem;
+      const home = yield* fs.makeTempDirectoryScoped();
+      const extension = path.join(home, "provider.ts");
+      yield* fs.writeFileString(extension, "");
+      const instance = yield* create({
+        launchArgs: '--approve --skill "extra skill"',
+        textGenerationExtensionPath: "~/provider.ts",
+      }).pipe(
+        Effect.provideService(HostProcess.HomeDirectory, home),
         Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
       );
       yield* instance.snapshot.refresh;
@@ -176,6 +200,18 @@ it.layer(layerTest)("PiDriver workspace discovery", (it) => {
         ["--approve", "--skill", "extra skill", "--no-session"],
       );
       assert.equal(workspaceLaunch!.options.env?.PI_CODING_AGENT_DIR, "/isolated-pi");
+      assert.notInclude(workspaceLaunch!.args, "--extension");
+      const textProbe = launches.find((launch) => launch.args.includes("--no-extensions"));
+      assert.deepEqual(textProbe?.args.slice(-3), ["--extension", extension, "--list-models"]);
+      assert.isUndefined(machine.supportsTextGeneration);
+      assert.deepEqual(
+        machine.models.map((model) => [model.slug, model.supportsTextGeneration]),
+        [
+          ["default", undefined],
+          ["test/model", undefined],
+          ["thread/only", false],
+        ],
+      );
       // Discovery processes are stopped as soon as they answer, so neither may start Pi's
       // network refresh at launch.
       assert.isFalse(launches.some((launch) => launch.options.cwd === "/machine"));
@@ -188,7 +224,7 @@ it.layer(layerTest)("PiDriver workspace discovery", (it) => {
         );
         assert.equal(discovery?.options.env?.PI_OFFLINE, "1");
       }
-    }),
+    }).pipe(Effect.scoped),
   );
 
   it.effect.each([true])(

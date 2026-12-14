@@ -252,6 +252,16 @@ describe("PiProvider", () => {
         ["default"],
       );
       assert.include(snapshot.message ?? "", "could not refresh its models and commands");
+      assert.notEqual(snapshot.supportsTextGeneration, false);
+
+      const restricted = yield* checkPiProviderStatus({
+        ...settings,
+        textGenerationExtensionPath: process.cwd(),
+      }).pipe(
+        Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, piProbeSpawner("0.84.3")),
+      );
+      assert.equal(restricted.status, "ready");
+      assert.equal(restricted.supportsTextGeneration, false);
     }).pipe(Effect.provide(NodeServices.layer)),
   );
 

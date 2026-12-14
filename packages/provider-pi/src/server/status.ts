@@ -19,6 +19,7 @@ import * as Effect from "effect/Effect";
 import * as Stream from "effect/Stream";
 import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
+import type * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
@@ -26,7 +27,11 @@ import * as HttpClient from "effect/http/HttpClient";
 import * as ChildProcess from "effect/process/ChildProcess";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
-import { buildPiRpcLaunch, resolvePiLaunchArgs } from "./mcpInjection.ts";
+import {
+  buildPiRpcLaunch,
+  buildPiTextGenerationLaunch,
+  resolvePiLaunchArgs,
+} from "./mcpInjection.ts";
 import {
   makePiRpcConnection,
   PiRpcError,
@@ -43,6 +48,7 @@ import {
   providerModelsFromSettings,
   providerProbeEnvironment,
   spawnAndCollect,
+  type ProviderProbeResult,
   type ServerProviderDraft,
 } from "@t3tools/provider-core/server/snapshotProbe";
 import {
@@ -85,7 +91,7 @@ interface PiDiscovery extends PiDiscoveredCommands {
   readonly authenticated: boolean;
   /** Pi's active model when Pi lists no model of its provider, so it cannot start a turn. */
   readonly unavailableActiveModel: { readonly provider: string; readonly id: string } | undefined;
-  /** Pi without extensions can load no model, so text generation fails for every entry. */
+  /** The restricted Pi launch can load no model, so text generation fails for every entry. */
   readonly textGenerationUnavailable: boolean;
 }
 
@@ -203,8 +209,7 @@ const readPiInventory = Effect.fn("PiProviderStatus.readPiInventory")(function* 
   return { stateData, modelsData, commandsData };
 }, Effect.scoped);
 
-// Text generation runs Pi with --no-extensions, so it cannot load models that an
-// extension or package registers. Listing models with that launch tells them apart.
+// Only models Pi can load with the same restrictions as the background task belong in its picker.
 const discoverPiTextGenerationModelSlugs = Effect.fn(
   "PiProviderStatus.discoverPiTextGenerationModelSlugs",
 )(function* (
@@ -213,6 +218,37 @@ const discoverPiTextGenerationModelSlugs = Effect.fn(
   launchArgs: ReadonlyArray<string>,
   cwd?: string,
 ) {
+  if (piSettings.textGenerationExtensionPath !== undefined) {
+    const launch = yield* buildPiTextGenerationLaunch(
+      launchArgs,
+      environment,
+      piSettings.textGenerationExtensionPath,
+    );
+    if (launch === null) return new Set<string>();
+    // --list-models loads provider registrations but exits before session_start and resource hooks.
+    const binary = piSettings.binaryPath || "pi";
+    const command = yield* resolveSpawnCommand(binary, [...launch.args, "--list-models"], {
+      env: launch.env,
+    });
+    const result = yield* spawnAndCollect(
+      binary,
+      ChildProcess.make(command.command, command.args, {
+        env: launch.env,
+        shell: command.shell,
+        ...(cwd === undefined ? {} : { cwd }),
+      }),
+    );
+    const slugs = new Set<string>();
+    if (result.code !== 0) return slugs;
+    const rows = result.stdout.split(/\r?\n/);
+    const header = rows.findIndex((row) => /^provider\s+model\s+/.test(row));
+    if (header === -1) return slugs;
+    for (const row of rows.slice(header + 1)) {
+      const [provider, model] = row.trim().split(/\s+/, 2);
+      if (provider && model) slugs.add(`${provider}/${model}`);
+    }
+    return slugs;
+  }
   const connection = yield* makePiDiscoveryConnection(
     piSettings,
     environment,
@@ -234,6 +270,8 @@ const discoverPiViaRpc = Effect.fn("PiProviderStatus.discoverPiViaRpc")(function
   const timeoutMs = resolveProviderProbeTimeoutMs("pi", PI_RPC_DISCOVERY_TIMEOUT_MS, environment);
   // This optional probe must finish before the normal discovery deadline so
   // it cannot discard an otherwise usable catalog and authentication state.
+  const probeFallback =
+    piSettings.textGenerationExtensionPath === undefined ? undefined : new Set<string>();
   const textGenerationModelSlugsFiber = yield* discoverPiTextGenerationModelSlugs(
     piSettings,
     environment,
@@ -246,10 +284,10 @@ const discoverPiViaRpc = Effect.fn("PiProviderStatus.discoverPiViaRpc")(function
         error._tag === "PiRpcError" && (error.operation === "read" || error.operation === "exit"),
       () => Effect.succeed(new Set<string>()),
     ),
-    Effect.orElseSucceed(() => undefined),
+    Effect.orElseSucceed(() => probeFallback),
     Effect.timeoutOrElse({
       duration: PI_TEXT_GENERATION_DISCOVERY_TIMEOUT_MS,
-      orElse: () => Effect.void,
+      orElse: () => Effect.succeed(probeFallback),
     }),
     Effect.forkScoped,
   );
@@ -400,38 +438,38 @@ const describeUnavailablePiModel = Effect.fn("PiProviderStatus.describeUnavailab
   },
 );
 
+// A saved selection can still run on a fallback snapshot. Require a confirmed inventory for opt-in extensions.
+function piFallbackSnapshot(
+  settings: PiSettings,
+  checkedAt: string,
+  probe: ProviderProbeResult,
+): ServerProviderDraft {
+  return {
+    ...buildServerProvider({
+      presentation: PI_PRESENTATION,
+      enabled: settings.enabled,
+      checkedAt,
+      models: piModelsFromSettings(settings.customModels),
+      probe,
+    }),
+    ...(settings.textGenerationExtensionPath === undefined
+      ? {}
+      : { supportsTextGeneration: false }),
+  };
+}
+
 export const buildInitialPiProviderSnapshot = Effect.fn(
   "PiProviderStatus.buildInitialPiProviderSnapshot",
 )(function* (piSettings: PiSettings): Effect.fn.Return<ServerProviderDraft> {
   const checkedAt = yield* Effect.map(DateTime.now, DateTime.formatIso);
-  const models = piModelsFromSettings(piSettings.customModels);
-  if (!piSettings.enabled) {
-    return buildServerProvider({
-      presentation: PI_PRESENTATION,
-      enabled: false,
-      checkedAt,
-      models,
-      probe: {
-        installed: false,
-        version: null,
-        status: "warning",
-        auth: { status: "unknown" },
-        message: "Pi is disabled in T3 Code settings.",
-      },
-    });
-  }
-  return buildServerProvider({
-    presentation: PI_PRESENTATION,
-    enabled: true,
-    checkedAt,
-    models,
-    probe: {
-      installed: true,
-      version: null,
-      status: "warning",
-      auth: { status: "unknown" },
-      message: "Checking Pi CLI availability...",
-    },
+  return piFallbackSnapshot(piSettings, checkedAt, {
+    installed: piSettings.enabled,
+    version: null,
+    status: "warning",
+    auth: { status: "unknown" },
+    message: piSettings.enabled
+      ? "Checking Pi CLI availability..."
+      : "Pi is disabled in T3 Code settings.",
   });
 });
 
@@ -440,25 +478,13 @@ export const checkPiProviderStatus = Effect.fn("checkPiProviderStatus")(function
   environment: NodeJS.ProcessEnv = process.env,
   cwd?: string,
   compatibility: ProviderCompatibilityLookup = noCompatibilityPolicy,
-): Effect.fn.Return<ServerProviderDraft, never, ChildProcessSpawner.ChildProcessSpawner> {
+): Effect.fn.Return<
+  ServerProviderDraft,
+  never,
+  ChildProcessSpawner.ChildProcessSpawner | FileSystem.FileSystem
+> {
+  if (!piSettings.enabled) return yield* buildInitialPiProviderSnapshot(piSettings);
   const checkedAt = DateTime.formatIso(yield* DateTime.now);
-  const fallbackModels = piModelsFromSettings(piSettings.customModels);
-
-  if (!piSettings.enabled) {
-    return buildServerProvider({
-      presentation: PI_PRESENTATION,
-      enabled: false,
-      checkedAt,
-      models: fallbackModels,
-      probe: {
-        installed: false,
-        version: null,
-        status: "warning",
-        auth: { status: "unknown" },
-        message: "Pi is disabled in T3 Code settings.",
-      },
-    });
-  }
 
   const probeEnvironment = providerProbeEnvironment(environment);
   const versionResult = yield* runPiVersionCommand(piSettings, probeEnvironment).pipe(
@@ -471,70 +497,46 @@ export const checkPiProviderStatus = Effect.fn("checkPiProviderStatus")(function
   if (Result.isFailure(versionResult)) {
     const error = versionResult.failure;
     yield* Effect.logWarning("Pi CLI health check failed.", { errorTag: error._tag });
-    return buildServerProvider({
-      presentation: PI_PRESENTATION,
-      enabled: piSettings.enabled,
-      checkedAt,
-      models: fallbackModels,
-      probe: {
-        installed: !isCommandMissingCause(error),
-        version: null,
-        status: "error",
-        auth: { status: "unknown" },
-        message: isCommandMissingCause(error)
-          ? "Pi CLI (`pi`) is not installed or not on PATH. Install with `npm install -g --ignore-scripts @earendil-works/pi-coding-agent`."
-          : "Failed to execute Pi CLI health check.",
-      },
+    return piFallbackSnapshot(piSettings, checkedAt, {
+      installed: !isCommandMissingCause(error),
+      version: null,
+      status: "error",
+      auth: { status: "unknown" },
+      message: isCommandMissingCause(error)
+        ? "Pi CLI (`pi`) is not installed or not on PATH. Install with `npm install -g --ignore-scripts @earendil-works/pi-coding-agent`."
+        : "Failed to execute Pi CLI health check.",
     });
   }
 
   if (Option.isNone(versionResult.success)) {
-    return buildServerProvider({
-      presentation: PI_PRESENTATION,
-      enabled: piSettings.enabled,
-      checkedAt,
-      models: fallbackModels,
-      probe: {
-        installed: true,
-        version: null,
-        status: "error",
-        auth: { status: "unknown" },
-        message: "Pi CLI is installed but timed out while running `pi --version`.",
-      },
+    return piFallbackSnapshot(piSettings, checkedAt, {
+      installed: true,
+      version: null,
+      status: "error",
+      auth: { status: "unknown" },
+      message: "Pi CLI is installed but timed out while running `pi --version`.",
     });
   }
 
   const versionOutput = versionResult.success.value;
   const version = parseCliVersionResult(versionOutput);
   if (versionOutput.code !== 0) {
-    return buildServerProvider({
-      presentation: PI_PRESENTATION,
-      enabled: piSettings.enabled,
-      checkedAt,
-      models: fallbackModels,
-      probe: {
-        installed: true,
-        version,
-        status: "error",
-        auth: { status: "unknown" },
-        message: "Pi CLI is installed but failed to run.",
-      },
+    return piFallbackSnapshot(piSettings, checkedAt, {
+      installed: true,
+      version,
+      status: "error",
+      auth: { status: "unknown" },
+      message: "Pi CLI is installed but failed to run.",
     });
   }
 
   if (version === null) {
-    return buildServerProvider({
-      presentation: PI_PRESENTATION,
-      enabled: piSettings.enabled,
-      checkedAt,
-      models: fallbackModels,
-      probe: {
-        installed: true,
-        version: null,
-        status: "error",
-        auth: { status: "unknown" },
-        message: "T3 Code could not determine the Pi version. Update Pi, then refresh its status.",
-      },
+    return piFallbackSnapshot(piSettings, checkedAt, {
+      installed: true,
+      version: null,
+      status: "error",
+      auth: { status: "unknown" },
+      message: "T3 Code could not determine the Pi version. Update Pi, then refresh its status.",
     });
   }
 
@@ -546,35 +548,23 @@ export const checkPiProviderStatus = Effect.fn("checkPiProviderStatus")(function
     advisory: yield* compatibility(ProviderDriverKind.make("pi"), version),
   });
   if (broken !== undefined) {
-    return buildServerProvider({
-      presentation: PI_PRESENTATION,
-      enabled: piSettings.enabled,
-      checkedAt,
-      models: fallbackModels,
-      probe: {
-        installed: true,
-        version,
-        status: "error",
-        auth: { status: "unknown" },
-        message: broken,
-      },
+    return piFallbackSnapshot(piSettings, checkedAt, {
+      installed: true,
+      version,
+      status: "error",
+      auth: { status: "unknown" },
+      message: broken,
     });
   }
 
   const resolvedLaunchArgs = resolvePiLaunchArgs(piSettings.launchArgs);
   if (!resolvedLaunchArgs.ok) {
-    return buildServerProvider({
-      presentation: PI_PRESENTATION,
-      enabled: piSettings.enabled,
-      checkedAt,
-      models: fallbackModels,
-      probe: {
-        installed: true,
-        version,
-        status: "error",
-        auth: { status: "unknown" },
-        message: resolvedLaunchArgs.message,
-      },
+    return piFallbackSnapshot(piSettings, checkedAt, {
+      installed: true,
+      version,
+      status: "error",
+      auth: { status: "unknown" },
+      message: resolvedLaunchArgs.message,
     });
   }
 
@@ -597,35 +587,16 @@ export const checkPiProviderStatus = Effect.fn("checkPiProviderStatus")(function
         ? { operation: failure.value.operation }
         : {}),
     });
-    return buildServerProvider({
-      presentation: PI_PRESENTATION,
-      enabled: piSettings.enabled,
-      checkedAt,
-      models: fallbackModels,
-      probe: {
-        installed: true,
-        version,
-        status: "ready",
-        auth: { status: "unknown" },
-        message:
-          "Pi is available, but T3 Code could not refresh its models and commands. The live session will retry startup.",
-      },
-    });
   }
-  if (Option.isNone(discoveryExit.value)) {
-    return buildServerProvider({
-      presentation: PI_PRESENTATION,
-      enabled: piSettings.enabled,
-      checkedAt,
-      models: fallbackModels,
-      probe: {
-        installed: true,
-        version,
-        status: "ready",
-        auth: { status: "unknown" },
-        message:
-          "Pi is available, but model and command discovery needs interactive input. The live session will handle it.",
-      },
+  if (Exit.isFailure(discoveryExit) || Option.isNone(discoveryExit.value)) {
+    return piFallbackSnapshot(piSettings, checkedAt, {
+      installed: true,
+      version,
+      status: "ready",
+      auth: { status: "unknown" },
+      message: Exit.isFailure(discoveryExit)
+        ? "Pi is available, but T3 Code could not refresh its models and commands. The live session will retry startup."
+        : "Pi is available, but model and command discovery needs interactive input. The live session will handle it.",
     });
   }
 

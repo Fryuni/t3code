@@ -215,6 +215,13 @@ const PACKAGE_FIELD_TEXT: ReadonlyMap<string, string | Msg> = new Map([
   ],
   ["Stored separately on the host.", msg("Stored separately on the host.")],
   ["Path to the Pi coding agent binary.", msg("Path to the Pi coding agent binary.")],
+  ["Text generation extension", msg("Text generation extension")],
+  [
+    "Path to a trusted Pi extension that provides models. Its code runs without approval during model discovery and text generation.",
+    msg(
+      "Path to a trusted Pi extension that provides models. Its code runs without approval during model discovery and text generation.",
+    ),
+  ],
   [
     "Additional CLI arguments passed to pi --mode rpc on session start.",
     msg("Additional CLI arguments passed to pi --mode rpc on session start."),

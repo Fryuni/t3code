@@ -547,7 +547,9 @@ const PREFLIGHT_PRIMARY_STATES = [
   "signed out",
   "signed out, fallback failed",
   "cannot generate text",
+  "cannot generate text, Pi only",
   "model cannot generate text",
+  "model cannot generate text, Pi only",
   "disabled",
   "disabled, thread default model cannot generate text",
   "disabled, fallback disabled for project",
@@ -555,12 +557,13 @@ const PREFLIGHT_PRIMARY_STATES = [
 
 it.effect.each(PREFLIGHT_PRIMARY_STATES)("text generation preflight: %s", (primaryState) =>
   Effect.gen(function* () {
-    const primary = ProviderInstanceId.make("codex");
+    const piOnly = primaryState.endsWith("Pi only");
+    const primary = ProviderInstanceId.make(piOnly ? "pi" : "codex");
     const fallback = ProviderInstanceId.make("claude_work");
     const projectId = ProjectId.make("project-a");
     const selection = {
       instanceId: primary,
-      model: "chat-model",
+      model: piOnly ? "default" : "chat-model",
       options: [{ id: "effort", value: "high" }],
     };
     const threadDefault = {
@@ -569,8 +572,9 @@ it.effect.each(PREFLIGHT_PRIMARY_STATES)("text generation preflight: %s", (prima
       options: [{ id: "thinking", value: false }],
     };
     const calls: ModelSelection[] = [];
-    const instances: ProviderInstance[] = [primary, fallback].map((instanceId) => {
-      const driver = ProviderDriverKind.make(instanceId === primary ? "codex" : "claudeAgent");
+    const instanceIds = piOnly ? [primary] : [primary, fallback];
+    const instances: ProviderInstance[] = instanceIds.map((instanceId) => {
+      const driver = ProviderDriverKind.make(instanceId === primary ? primary : "claudeAgent");
       const snapshot: ServerProvider = {
         instanceId,
         driver,
@@ -595,10 +599,10 @@ it.effect.each(PREFLIGHT_PRIMARY_STATES)("text generation preflight: %s", (prima
         ...(primaryState === "signed out, fallback failed" && instanceId === fallback
           ? { status: "error", auth: { status: "unknown" } }
           : {}),
-        ...(primaryState === "cannot generate text" && instanceId === primary
+        ...(primaryState.startsWith("cannot generate text") && instanceId === primary
           ? { supportsTextGeneration: false }
           : {}),
-        ...(primaryState === "model cannot generate text" && instanceId === primary
+        ...(primaryState.startsWith("model cannot generate text") && instanceId === primary
           ? {
               models: [
                 {
@@ -704,7 +708,7 @@ it.effect.each(PREFLIGHT_PRIMARY_STATES)("text generation preflight: %s", (prima
         projectId,
       })
       .pipe(Effect.exit);
-    if (primaryState === "disabled, fallback disabled for project") {
+    if (piOnly || primaryState === "disabled, fallback disabled for project") {
       expect(Exit.isFailure(generated)).toBe(true);
       expect(calls).toEqual([]);
       return;

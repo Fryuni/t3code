@@ -67,6 +67,7 @@ import {
 import { turnScopedSelectionTransition } from "@t3tools/provider-core/server/selectionTransition";
 import {
   findReportedPiModel,
+  isPiInteractiveRequest,
   makePiRpcConnection,
   resolvePiModelSlug,
   piRecordField as recordField,
@@ -2497,9 +2498,7 @@ export const makePiAdapterV2 = Effect.fn("makePiAdapterV2")(function* (
           return;
         }
         // Model hooks can show dialogs before turn ownership; keep requests session-scoped and buffer output.
-        const interactiveUiRequest =
-          event["type"] === "extension_ui_request" &&
-          ["select", "confirm", "input", "editor"].includes(String(event["method"]));
+        const interactiveUiRequest = isPiInteractiveRequest(event);
         // Updates/completions for an already-open tool call belong to its originating turn even
         // after that turn settled or while a later native wake is buffered.
         const openToolCallId =

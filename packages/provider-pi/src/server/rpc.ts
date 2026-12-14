@@ -86,11 +86,16 @@ export function resolvePiModelSlug(
   return { provider: slug.slice(0, separator), modelId: slug.slice(separator + 1) };
 }
 
+export const isPiInteractiveRequest = (record: PiRpcRecord) =>
+  record["type"] === "extension_ui_request" &&
+  ["select", "confirm", "input", "editor"].includes(String(record["method"]));
+
 export interface PiRpcSpawnOptions {
   readonly command: string;
   readonly args: ReadonlyArray<string>;
   readonly cwd: string | undefined;
   readonly env: NodeJS.ProcessEnv;
+  readonly rejectInteractiveRequests?: boolean;
   /** Puts the running Pi in its agent scope, where the platform can only do that after spawn. */
   readonly hold?: ((pid: number) => Effect.Effect<void>) | undefined;
 }
@@ -440,6 +445,10 @@ export const makePiRpcConnection = Effect.fnUntraced(function* (options: PiRpcSp
         yield* Effect.logWarning(warning);
       }
       if (record === undefined) return;
+      // Startup hooks can block Pi before it reads stdin, so even a cancellation cannot get through.
+      if (options.rejectInteractiveRequests && isPiInteractiveRequest(record)) {
+        return yield* failTransport(new PiRpcError({ operation: "extension_ui_request" }));
+      }
       if (protocolV2Negotiation === undefined && supportsRpcProtocolV2(record)) {
         const negotiation = yield* Deferred.make<boolean>();
         protocolV2Negotiation = negotiation;

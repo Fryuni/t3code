@@ -19,6 +19,14 @@ Run your existing [Pi](https://pi.dev) (**0.84.3+**, Node.js **22.19+**) install
 - **Skills & extensions**: Pi user and trusted project skills appear in `$`. Extension `select`, `confirm`, `input`, and `editor` dialogs render in the composer, notifications appear in the activity log, and status text appears near the composer.
 - **Subagents**: T3 Code's `delegate_task` creates full child threads; Pi's example `subagent` extension also displays task progress/results (read-only).
 
+## Use an extension’s models for text generation
+
+If Pi appears in threads but not in **Text generation**, your models may all come from an extension. Background tasks such as thread titles and commit messages run without tools or automatic extension discovery.
+
+In **Settings → Providers → Pi**, set **Text generation extension** to the file that registers your models, for example `~/.pi/agent/extensions/provider.ts`. Use an absolute path or `~/` on the server running Pi. Refresh Pi, then choose a model in **Text generation**. The file must also load in your normal Pi sessions.
+
+Only choose an extension you trust: its code runs without approval during discovery and generation, even though Pi tools are disabled. If it asks for input, generation stops without answering. Clear the field to stop loading it for background tasks. An administrator’s runtime mode limit disables this setting.
+
 ## OhMyPi model presets
 
 If Pi's binary path points to [OhMyPi](https://github.com/can1357/oh-my-pi) (`omp`), its saved model presets appear in the model picker labelled **Preset**. Save one in `omp` with `/modelpreset save <name>`, then refresh the provider in Settings. Only presets in your user configuration are listed, not project-only ones.

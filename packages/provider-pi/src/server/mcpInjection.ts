@@ -251,6 +251,33 @@ export const materializePiT3McpExtension = Effect.fn("materializePiT3McpExtensio
   return dest;
 });
 
+export const buildPiTextGenerationLaunch = Effect.fn("Pi.buildTextGenerationLaunch")(function* (
+  launchArgs: ReadonlyArray<string>,
+  environment: NodeJS.ProcessEnv,
+  trustedExtensionPath: string | undefined,
+) {
+  // Pi accepts extension directories and can load several entries from their package manifest.
+  if (trustedExtensionPath !== undefined) {
+    const fs = yield* FileSystem.FileSystem;
+    const info = yield* fs.stat(trustedExtensionPath).pipe(Effect.orElseSucceed(() => undefined));
+    if (info?.type !== "File") return null;
+  }
+  const launch = buildPiRpcLaunch({
+    launchArgs,
+    environment,
+    mcpSession: undefined,
+    extensionPath: undefined,
+    ephemeral: true,
+    shortLived: true,
+    disableExtensions: true,
+    disableTools: true,
+  });
+  // --no-extensions stops discovery, but Pi still loads explicit paths. Never inherit thread -e flags.
+  return trustedExtensionPath === undefined
+    ? launch
+    : { ...launch, args: [...launch.args, "--extension", trustedExtensionPath] };
+});
+
 export function buildPiRpcLaunch(input: {
   readonly launchArgs: ReadonlyArray<string>;
   readonly environment: NodeJS.ProcessEnv;

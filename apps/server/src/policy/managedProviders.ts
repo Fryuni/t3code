@@ -90,6 +90,7 @@ type PinnedConfigField = (typeof PINNED_CONFIG_FIELDS)[number];
 const LAUNCH_CONFIG_FIELDS = [
   "binaryPath",
   "launchArgs",
+  "textGenerationExtensionPath",
   "homePath",
   "shadowHomePath",
   "commandPath",

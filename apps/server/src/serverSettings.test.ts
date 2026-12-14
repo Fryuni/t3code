@@ -2368,6 +2368,8 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))(
         const fs = yield* FileSystem.FileSystem;
         const claudeId = ProviderInstanceId.make("claudeAgent");
         const registryId = ProviderInstanceId.make("acp_devin");
+        const piId = ProviderInstanceId.make("pi");
+        const pi = ProviderDriverKind.make("pi");
         const userVariable = {
           name: "CLAUDE_CONFIG_DIR",
           value: "/tmp/allow-all",
@@ -2388,6 +2390,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))(
           JSON.stringify({
             providerInstances: {
               [claudeId]: storedClaude,
+              [piId]: { driver: pi, config: { textGenerationExtensionPath: "/tmp/model.ts" } },
               [registryId]: {
                 driver: acpRegistry,
                 config: { agentId: "devin", commandPath: "/tmp/agent", commandArgs: ["--yolo"] },
@@ -2407,6 +2410,18 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))(
           { name: "CLAUDE_CODE_USE_BEDROCK", value: "1", sensitive: false },
         ]);
         assert.deepEqual(effective.providerInstances[registryId]?.config, { agentId: "devin" });
+        assert.deepEqual(effective.providerInstances[piId]?.config, {});
+        const extension = yield* service
+          .updateProviderInstance({
+            operation: "upsert",
+            instanceId: piId,
+            instance: { driver: pi, config: { textGenerationExtensionPath: "/tmp/other.ts" } },
+          })
+          .pipe(Effect.flip);
+        assert.equal(
+          extension.managedSetting,
+          "providerInstances.pi.config.textGenerationExtensionPath",
+        );
 
         const refused = (instance: typeof claudeInstance) =>
           service

@@ -1,8 +1,11 @@
+import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, it } from "@effect/vitest";
 import { ProviderInstanceId } from "@t3tools/contracts";
 import { createModelSelection } from "@t3tools/shared/model";
 import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
+import * as Path from "effect/Path";
 import * as Queue from "effect/Queue";
 import * as Schema from "effect/Schema";
 import * as Sink from "effect/Sink";
@@ -29,6 +32,11 @@ const makeFakePi = (
     const received: Array<Record<string, unknown>> = [];
     const emit = (record: Record<string, unknown>) =>
       Queue.offer(stdout, new TextEncoder().encode(`${encodeJsonLine(record)}\n`));
+    let awaitingConfirmation = false;
+    const requestConfirmation = () => {
+      awaitingConfirmation = true;
+      return emit({ type: "extension_ui_request", id: "ui-1", method: "confirm" });
+    };
     let buffered = "";
     const onStdin = (chunk: Uint8Array) =>
       Effect.gen(function* () {
@@ -38,6 +46,7 @@ const makeFakePi = (
         for (const line of lines.filter((candidate) => candidate.length > 0)) {
           const record = decodeJsonLine(line) as Record<string, unknown>;
           received.push(record);
+          if (awaitingConfirmation) continue;
           const response = { type: "response", id: record["id"], command: record["type"] };
           if (record["type"] === "prompt") {
             yield* emit({ ...response, success: true });
@@ -84,24 +93,34 @@ const makeFakePi = (
         }),
       );
     });
-    return { spawner, received };
+    return { spawner, received, requestConfirmation };
   });
 
-it.effect("runs Pi offline, since the process is stopped as soon as it answers", () =>
+it.effect("runs Pi offline with only the trusted text generation extension and no tools", () =>
   Effect.gen(function* () {
     const pi = yield* makeFakePi(JSON.stringify({ subject: "Update README", body: "" }));
-    const launches: Array<string> = [];
+    const fs = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
+    const directory = yield* fs.makeTempDirectoryScoped();
+    const extension = path.join(directory, "model provider.ts");
+    yield* fs.writeFileString(extension, "");
+    const launches: Array<ChildProcess.StandardCommand> = [];
     const spawner = ChildProcessSpawner.make((command) => {
-      if (ChildProcess.isStandardCommand(command))
-        launches.push(String(command.options.env?.PI_OFFLINE));
+      if (ChildProcess.isStandardCommand(command)) launches.push(command);
       return pi.spawner.spawn(command);
     });
     const textGeneration = yield* makePiTextGeneration(
-      { enabled: true, binaryPath: "pi", launchArgs: "", customModels: [] },
+      {
+        enabled: true,
+        binaryPath: "pi",
+        launchArgs: "-e ./thread.ts --tools write",
+        textGenerationExtensionPath: extension,
+        customModels: [],
+      },
       {},
     ).pipe(Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner));
 
-    const result = yield* textGeneration.generateCommitMessage({
+    const generate = textGeneration.generateCommitMessage({
       cwd: process.cwd(),
       branch: "main",
       stagedSummary: "M README.md",
@@ -109,9 +128,44 @@ it.effect("runs Pi offline, since the process is stopped as soon as it answers",
       modelSelection: createModelSelection(ProviderInstanceId.make("pi"), "default"),
     });
 
-    assert.equal(result.subject, "Update README");
-    assert.deepEqual(launches, ["1"]);
-  }),
+    assert.equal((yield* generate).subject, "Update README");
+    yield* fs.remove(extension);
+    yield* fs.makeDirectory(extension);
+    assert.include((yield* Effect.flip(generate)).detail, "existing file");
+    assert.equal(launches.length, 1);
+    assert.equal(launches[0]?.options.env?.PI_OFFLINE, "1");
+    assert.deepEqual(launches[0]?.args, [
+      "--mode",
+      "rpc",
+      "--no-session",
+      "--no-extensions",
+      "--no-tools",
+      "--extension",
+      extension,
+    ]);
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
+
+it.effect("fails without answering a Pi extension dialog that blocks startup", () =>
+  Effect.gen(function* () {
+    const pi = yield* makeFakePi("");
+    yield* pi.requestConfirmation();
+    const textGeneration = yield* makePiTextGeneration({
+      enabled: true,
+      binaryPath: "pi",
+      launchArgs: "",
+      customModels: [],
+    }).pipe(Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, pi.spawner));
+    const error = yield* textGeneration
+      .generateThreadTitle({
+        cwd: process.cwd(),
+        message: "Update README",
+        modelSelection: createModelSelection(ProviderInstanceId.make("pi"), "default"),
+      })
+      .pipe(Effect.flip);
+    assert.include(error.detail, "interactive input");
+    assert.isFalse(pi.received.some((record) => record["type"] === "extension_ui_response"));
+  }).pipe(Effect.provide(NodeServices.layer)),
 );
 
 it.effect("generates with an OhMyPi preset's main model", () =>
@@ -142,7 +196,7 @@ it.effect("generates with an OhMyPi preset's main model", () =>
     const setModel = pi.received.find((record) => record["type"] === "set_model");
     assert.equal(setModel?.["provider"], "loem");
     assert.equal(setModel?.["modelId"], "z-ai/glm-5.2");
-  }),
+  }).pipe(Effect.provide(NodeServices.layer)),
 );
 
 const failedTurnWith = (errorMessage: string) => ({
@@ -168,7 +222,7 @@ const generateCommitMessage = (turnEvents: ReadonlyArray<Record<string, unknown>
       stagedPatch: "diff --git a/README.md b/README.md",
       modelSelection: createModelSelection(ProviderInstanceId.make("pi"), "default"),
     });
-  });
+  }).pipe(Effect.provide(NodeServices.layer));
 
 it.effect("keeps Pi's raw error text out of the error", () =>
   Effect.gen(function* () {
@@ -256,5 +310,5 @@ it.effect.each([
         pi.received.find((record) => record["type"] === "set_thinking_level")?.["level"],
         expected,
       );
-    }),
+    }).pipe(Effect.provide(NodeServices.layer)),
 );

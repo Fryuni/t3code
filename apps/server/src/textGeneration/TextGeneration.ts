@@ -1,7 +1,12 @@
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import type { ModelSelection, ProjectId, ProviderInstanceId } from "@t3tools/contracts";
+import type {
+  ModelSelection,
+  ProjectId,
+  ProviderInstanceId,
+  ServerProvider,
+} from "@t3tools/contracts";
 import {
   isProviderAvailable,
   isProviderTextGenerationCapable,
@@ -49,6 +54,11 @@ type TextGenerationOp =
   | "generateReviewGuide"
   | "generateTranscriptionPostProcessing";
 
+const supportsGeneration = (provider: ServerProvider, model: string) =>
+  provider.enabled &&
+  isProviderTextGenerationCapable(provider) &&
+  provider.models.find((candidate) => candidate.slug === model)?.supportsTextGeneration !== false;
+
 const resolveInstance = (
   registry: ProviderInstanceRegistry.ProviderInstanceRegistry["Service"],
   operation: TextGenerationOp,
@@ -84,7 +94,6 @@ export const make = Effect.gen(function* () {
     ) => Effect.Effect<A, TextGenerationError>,
   ) {
     const textGenerator = yield* textGenerators.runner(selection.instanceId);
-    const rejectedId = selection.instanceId;
     if (textGenerator !== undefined && operation !== "generateReviewGuide") {
       return yield* invoke(
         TextGenerationOperations.fromRunner("TextGenerator", textGenerator),
@@ -99,7 +108,7 @@ export const make = Effect.gen(function* () {
       );
     const now = DateTime.toEpochMillis(yield* DateTime.now);
     const selected = snapshots.find((provider) => provider.instanceId === selection.instanceId);
-    const selectedDisabled = selected?.enabled === false;
+    const unsupported = selected !== undefined && !supportsGeneration(selected, selection.model);
     // A review guide reaches a text generator or non-investigating agent only through a fallback.
     const cannotInvestigate =
       operation === "generateReviewGuide" &&
@@ -108,13 +117,9 @@ export const make = Effect.gen(function* () {
     // Only a failed probe counts: a pending one is also not installed yet.
     const unusable =
       cannotInvestigate ||
-      selectedDisabled ||
-      (selected?.enabled === true &&
-        (!isProviderTextGenerationCapable(selected) ||
-          selected.models.find((model) => model.slug === selection.model)
-            ?.supportsTextGeneration === false ||
-          (selected.status === "error" &&
-            (!selected.installed || selected.auth.status === "unauthenticated"))));
+      unsupported ||
+      (selected?.status === "error" &&
+        (!selected.installed || selected.auth.status === "unauthenticated"));
     if (unusable || exhaustedUsageWindow(selected, now, selection.model)) {
       const settings = yield* serverSettings.getSettings.pipe(
         Effect.mapError(
@@ -134,15 +139,13 @@ export const make = Effect.gen(function* () {
             const provider = snapshots.find((candidate) => candidate.instanceId === instanceId);
             return (
               (sameInstance ? model !== rejected.model : instanceId !== rejected.instanceId) &&
-              provider?.enabled === true &&
+              provider !== undefined &&
               resolveProjectProviderInstanceEnabled(settings, projectId ?? null, instanceId) &&
               provider.installed &&
               provider.auth.status !== "unauthenticated" &&
               provider.status !== "error" &&
               isProviderAvailable(provider) &&
-              isProviderTextGenerationCapable(provider) &&
-              provider.models.find((candidate) => candidate.slug === model)
-                ?.supportsTextGeneration !== false &&
+              supportsGeneration(provider, model) &&
               (operation !== "generateReviewGuide" || investigates(instanceId)) &&
               !exhaustedUsageWindow(provider, now, model)
             );
@@ -150,21 +153,22 @@ export const make = Effect.gen(function* () {
           { defaultModelSelection: settings.defaultModelSelection },
         );
       // Another instance first; the rejected instance's other models only when none qualifies.
-      selection = fallbackWhere(false) ?? fallbackWhere(true) ?? selection;
-    }
-    if (cannotInvestigate && selection.instanceId === rejectedId) {
-      return yield* new TextGenerationError({
-        operation,
-        detail:
-          "Review guides need a coding agent that can read the checkout. None is ready. Pick Codex or Claude as the review guide model in Settings → Source control & issues.",
-      });
-    }
-    if (selectedDisabled && selection.instanceId === selected.instanceId) {
-      return yield* new TextGenerationError({
-        operation,
-        detail:
-          "No text generation provider is available. Enable a provider that can generate text in Settings → Providers.",
-      });
+      const fallback = fallbackWhere(false) ?? fallbackWhere(true);
+      if (cannotInvestigate && (fallback === null || fallback.instanceId === rejected.instanceId)) {
+        return yield* new TextGenerationError({
+          operation,
+          detail:
+            "Review guides need a coding agent that can read the checkout. None is ready. Pick Codex or Claude as the review guide model in Settings → Source control & issues.",
+        });
+      }
+      if (unsupported && fallback === null) {
+        return yield* new TextGenerationError({
+          operation,
+          detail:
+            "No text generation provider is available. Enable a provider that can generate text in Settings → Providers.",
+        });
+      }
+      selection = fallback ?? rejected;
     }
     return yield* installationGate.execute(
       selection.instanceId,
