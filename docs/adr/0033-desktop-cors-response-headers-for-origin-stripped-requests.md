@@ -2,7 +2,7 @@
 
 - Status: accepted
 - Date: 2026-11-28
-- Compared with upstream: `pingdotgg/t3code` at `e9eb84cf3` (2026-12-12)
+- Compared with upstream: `pingdotgg/t3code` at `4c852816e` (2026-12-14)
 
 Upstream added [`RemoteRequestHeaders.ts`](../../apps/desktop/src/window/RemoteRequestHeaders.ts)
 ([pingdotgg/t3code#41092](https://github.com/pingdotgg/t3code/pull/41092)) so outbound main-window

@@ -2,7 +2,7 @@
 
 - Status: accepted
 - Date: 2026-10-11
-- Compared with upstream: `pingdotgg/t3code` at `e9eb84cf3` (2026-12-12)
+- Compared with upstream: `pingdotgg/t3code` at `4c852816e` (2026-12-14)
 
 Upstream binds `terminal.split` to `mod+d` and `terminal.splitVertical` to
 `mod+shift+d` while a terminal is focused. Outside macOS `mod` is Ctrl, and
@@ -17,8 +17,8 @@ Cmd+S too, so one rule covers every platform.
 
 Startup sync only backfills commands missing from a user's `keybindings.json`,
 so existing configs would keep `mod+d`. The late-default list in
-[`keybindings.ts`](../../apps/server/src/keybindings.ts) now accepts a `replaces`
-entry next to `alongside`: on one startup, an untouched old default is swapped in
+[`keybindings.ts`](../../apps/server/src/keybindings.ts) uses `replaceOnly`
+for the two split rules: on one startup, an untouched old default is swapped in
 place for the new rule when its shortcut is free, and the migration id is
 recorded so a user who chooses `mod+d` again keeps it. Customized split
 shortcuts are left alone. The untouched-default check uses upstream's rule comparison,
@@ -26,14 +26,19 @@ which matches equivalent spellings of a shortcut or `when` expression since
 [pingdotgg/t3code#25556](https://github.com/pingdotgg/t3code/pull/25556).
 Upstream now lets a user unassign a default, stored as the rule with `when: "false"`
 ([pingdotgg/t3code#28687](https://github.com/pingdotgg/t3code/pull/28687)), and its late
-defaults skip a rule the user unassigned. The fork's loop applies that skip to `replaces`
+defaults skip a rule the user unassigned. The fork's loop applies that skip to `replaceOnly`
 entries too, so an unassigned `mod+s` split is not added back.
 Upstream now reads each late default's rules from `DEFAULT_KEYBINDINGS` through
 `defaultKeybinding` ([pingdotgg/t3code#49707](https://github.com/pingdotgg/t3code/pull/49707)).
 The fork's entries read their new rule the same way. The `mod+d` rules they replace are no
 longer defaults, so those stay written out.
 
+**Implemented upstream in part.** Upstream can now replace a shortcut while adding
+another for macOS ([pingdotgg/t3code#54942](https://github.com/pingdotgg/t3code/pull/54942)).
+Use its `alongside` field for the old split shortcut too. The split migration still needs
+an in-place replacement because it adds no second shortcut and must work in a full config.
+
 When updating from upstream, keep the `mod+s` defaults, the two
-`terminal.split*` migration entries, and the `replaces` handling in startup sync.
+`terminal.split*` migration entries, and the in-place replacement in startup sync.
 If upstream moves the splits off `mod+d` itself, adopt its shortcut and replace
 these entries with ones that also move fork users off `mod+s`.

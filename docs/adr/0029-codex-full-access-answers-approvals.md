@@ -2,7 +2,7 @@
 
 - Status: accepted
 - Date: 2026-11-18
-- Compared with upstream: `pingdotgg/t3code` at `e9eb84cf3` (2026-12-12)
+- Compared with upstream: `pingdotgg/t3code` at `4c852816e` (2026-12-14)
 
 Upstream [pingdotgg/t3code#37104](https://github.com/pingdotgg/t3code/pull/37104) changed
 Codex **Full access** from `approvalPolicy: "never"` to a `granular` policy, so MCP
@@ -28,6 +28,11 @@ upstream `d63b9c4c7` and keeps upstream's, network asks included. The fork still
 file-change, permissions, and legacy (`execCommandApproval`, `applyPatchApproval`) approvals in
 Full access, which upstream shows, and its check now also steps aside for an explicit sandbox
 policy, as upstream's does.
+
+Upstream's adapter harness defaults to Full access
+([pingdotgg/t3code#54996](https://github.com/pingdotgg/t3code/pull/54996)). Tests that
+inspect pending file and permission requests must run in Supervised mode. A separate
+Full access case checks the actual replies.
 
 Drop the rest of this if upstream answers those approvals itself in Full access, or returns to
 `never`.
