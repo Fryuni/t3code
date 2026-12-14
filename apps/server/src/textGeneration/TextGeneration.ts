@@ -160,7 +160,7 @@ export const make = Effect.gen(function* () {
             slug === null &&
             provider.models.length > 0 &&
             !provider.modelsRetained &&
-            !ProviderRegistry.shouldRetainMissingProviderModels(provider)
+            !ProviderRegistry.shouldRetainMissingProviderModel(provider, model)
           )
             return null;
           model = slug ?? model;

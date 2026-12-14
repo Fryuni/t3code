@@ -1211,7 +1211,7 @@ it.layer(
       );
     });
 
-    it.each(["kiro", "claudeAgent", "pi"] as const)(
+    it.each(["kiro", "claudeAgent"] as const)(
       "keeps %s models a ready probe can omit",
       (driver) => {
         const previousProvider = {
@@ -1234,7 +1234,7 @@ it.layer(
           ...previousProvider,
           checkedAt: "2026-10-30T00:01:00.000Z",
           models: [previousProvider.models[0]],
-          ...(driver === "kiro" ? {} : { modelsIncomplete: true }),
+          ...(driver === "claudeAgent" ? { modelsIncomplete: true } : {}),
         } satisfies ServerProvider;
 
         assert.deepStrictEqual(
@@ -1411,6 +1411,15 @@ it.layer(
         version: "1.0.0",
         message: "Pi is available, but T3 Code could not refresh its models and commands.",
       } satisfies ServerProvider;
+
+      it("keeps only missing presets when Pi lists models but preset discovery fails", () => {
+        const preset = { ...currentModel, slug: "preset:Work", name: "Work" };
+        const refreshed = ProviderRegistry.mergeProviderSnapshot(
+          { ...cachedProvider, models: [...cachedProvider.models, preset] },
+          { ...cachedProvider, models: [defaultModel, currentModel], modelsIncomplete: true },
+        );
+        assert.deepStrictEqual(refreshed.models, [defaultModel, currentModel, preset]);
+      });
 
       it("retains Pi inventories during incomplete probes without restoring removed custom models", () => {
         const incompleteProviders = [
