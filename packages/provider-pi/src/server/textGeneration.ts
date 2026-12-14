@@ -135,6 +135,7 @@ export const makePiTextGeneration = Effect.fn("makePiTextGeneration")(function* 
         args: launch.args,
         cwd,
         env: launch.env,
+        rejectInteractiveRequests: true,
       }).pipe(Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner));
 
       // Text generation runs one prompt with no subagents, so a preset only contributes its main model.
@@ -238,7 +239,10 @@ export const makePiTextGeneration = Effect.fn("makePiTextGeneration")(function* 
             ? cause
             : new TextGenerationError({
                 operation,
-                detail: "Pi text generation failed.",
+                detail:
+                  cause._tag === "PiRpcError" && cause.operation === "extension_ui_request"
+                    ? "A Pi extension requested interactive input. Use an extension that runs without prompts for text generation."
+                    : "Pi text generation failed.",
                 cause,
               }),
         ),

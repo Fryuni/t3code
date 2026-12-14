@@ -32,6 +32,11 @@ const makeFakePi = (
     const received: Array<Record<string, unknown>> = [];
     const emit = (record: Record<string, unknown>) =>
       Queue.offer(stdout, new TextEncoder().encode(`${encodeJsonLine(record)}\n`));
+    let awaitingConfirmation = false;
+    const requestConfirmation = () => {
+      awaitingConfirmation = true;
+      return emit({ type: "extension_ui_request", id: "ui-1", method: "confirm" });
+    };
     let buffered = "";
     const onStdin = (chunk: Uint8Array) =>
       Effect.gen(function* () {
@@ -41,6 +46,7 @@ const makeFakePi = (
         for (const line of lines.filter((candidate) => candidate.length > 0)) {
           const record = decodeJsonLine(line) as Record<string, unknown>;
           received.push(record);
+          if (awaitingConfirmation) continue;
           const response = { type: "response", id: record["id"], command: record["type"] };
           if (record["type"] === "prompt") {
             yield* emit({ ...response, success: true });
@@ -87,7 +93,7 @@ const makeFakePi = (
         }),
       );
     });
-    return { spawner, received };
+    return { spawner, received, requestConfirmation };
   });
 
 it.effect("runs Pi offline with only the trusted text generation extension and no tools", () =>
@@ -138,6 +144,28 @@ it.effect("runs Pi offline with only the trusted text generation extension and n
       extension,
     ]);
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
+
+it.effect("fails without answering a Pi extension dialog that blocks startup", () =>
+  Effect.gen(function* () {
+    const pi = yield* makeFakePi("");
+    yield* pi.requestConfirmation();
+    const textGeneration = yield* makePiTextGeneration({
+      enabled: true,
+      binaryPath: "pi",
+      launchArgs: "",
+      customModels: [],
+    }).pipe(Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, pi.spawner));
+    const error = yield* textGeneration
+      .generateThreadTitle({
+        cwd: process.cwd(),
+        message: "Update README",
+        modelSelection: createModelSelection(ProviderInstanceId.make("pi"), "default"),
+      })
+      .pipe(Effect.flip);
+    assert.include(error.detail, "interactive input");
+    assert.isFalse(pi.received.some((record) => record["type"] === "extension_ui_response"));
+  }).pipe(Effect.provide(NodeServices.layer)),
 );
 
 it.effect("generates with an OhMyPi preset's main model", () =>

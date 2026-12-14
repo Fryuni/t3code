@@ -48,6 +48,7 @@ import {
   providerModelsFromSettings,
   providerProbeEnvironment,
   spawnAndCollect,
+  type ProviderProbeResult,
   type ServerProviderDraft,
 } from "@t3tools/provider-core/server/snapshotProbe";
 import {
@@ -437,38 +438,38 @@ const describeUnavailablePiModel = Effect.fn("PiProviderStatus.describeUnavailab
   },
 );
 
+// A saved selection can still run on a fallback snapshot. Require a confirmed inventory for opt-in extensions.
+function piFallbackSnapshot(
+  settings: PiSettings,
+  checkedAt: string,
+  probe: ProviderProbeResult,
+): ServerProviderDraft {
+  return {
+    ...buildServerProvider({
+      presentation: PI_PRESENTATION,
+      enabled: settings.enabled,
+      checkedAt,
+      models: piModelsFromSettings(settings.customModels),
+      probe,
+    }),
+    ...(settings.textGenerationExtensionPath === undefined
+      ? {}
+      : { supportsTextGeneration: false }),
+  };
+}
+
 export const buildInitialPiProviderSnapshot = Effect.fn(
   "PiProviderStatus.buildInitialPiProviderSnapshot",
 )(function* (piSettings: PiSettings): Effect.fn.Return<ServerProviderDraft> {
   const checkedAt = yield* Effect.map(DateTime.now, DateTime.formatIso);
-  const models = piModelsFromSettings(piSettings.customModels);
-  if (!piSettings.enabled) {
-    return buildServerProvider({
-      presentation: PI_PRESENTATION,
-      enabled: false,
-      checkedAt,
-      models,
-      probe: {
-        installed: false,
-        version: null,
-        status: "warning",
-        auth: { status: "unknown" },
-        message: "Pi is disabled in T3 Code settings.",
-      },
-    });
-  }
-  return buildServerProvider({
-    presentation: PI_PRESENTATION,
-    enabled: true,
-    checkedAt,
-    models,
-    probe: {
-      installed: true,
-      version: null,
-      status: "warning",
-      auth: { status: "unknown" },
-      message: "Checking Pi CLI availability...",
-    },
+  return piFallbackSnapshot(piSettings, checkedAt, {
+    installed: piSettings.enabled,
+    version: null,
+    status: "warning",
+    auth: { status: "unknown" },
+    message: piSettings.enabled
+      ? "Checking Pi CLI availability..."
+      : "Pi is disabled in T3 Code settings.",
   });
 });
 
@@ -482,24 +483,8 @@ export const checkPiProviderStatus = Effect.fn("checkPiProviderStatus")(function
   never,
   ChildProcessSpawner.ChildProcessSpawner | FileSystem.FileSystem
 > {
+  if (!piSettings.enabled) return yield* buildInitialPiProviderSnapshot(piSettings);
   const checkedAt = DateTime.formatIso(yield* DateTime.now);
-  const fallbackModels = piModelsFromSettings(piSettings.customModels);
-
-  if (!piSettings.enabled) {
-    return buildServerProvider({
-      presentation: PI_PRESENTATION,
-      enabled: false,
-      checkedAt,
-      models: fallbackModels,
-      probe: {
-        installed: false,
-        version: null,
-        status: "warning",
-        auth: { status: "unknown" },
-        message: "Pi is disabled in T3 Code settings.",
-      },
-    });
-  }
 
   const probeEnvironment = providerProbeEnvironment(environment);
   const versionResult = yield* runPiVersionCommand(piSettings, probeEnvironment).pipe(
@@ -512,70 +497,46 @@ export const checkPiProviderStatus = Effect.fn("checkPiProviderStatus")(function
   if (Result.isFailure(versionResult)) {
     const error = versionResult.failure;
     yield* Effect.logWarning("Pi CLI health check failed.", { errorTag: error._tag });
-    return buildServerProvider({
-      presentation: PI_PRESENTATION,
-      enabled: piSettings.enabled,
-      checkedAt,
-      models: fallbackModels,
-      probe: {
-        installed: !isCommandMissingCause(error),
-        version: null,
-        status: "error",
-        auth: { status: "unknown" },
-        message: isCommandMissingCause(error)
-          ? "Pi CLI (`pi`) is not installed or not on PATH. Install with `npm install -g --ignore-scripts @earendil-works/pi-coding-agent`."
-          : "Failed to execute Pi CLI health check.",
-      },
+    return piFallbackSnapshot(piSettings, checkedAt, {
+      installed: !isCommandMissingCause(error),
+      version: null,
+      status: "error",
+      auth: { status: "unknown" },
+      message: isCommandMissingCause(error)
+        ? "Pi CLI (`pi`) is not installed or not on PATH. Install with `npm install -g --ignore-scripts @earendil-works/pi-coding-agent`."
+        : "Failed to execute Pi CLI health check.",
     });
   }
 
   if (Option.isNone(versionResult.success)) {
-    return buildServerProvider({
-      presentation: PI_PRESENTATION,
-      enabled: piSettings.enabled,
-      checkedAt,
-      models: fallbackModels,
-      probe: {
-        installed: true,
-        version: null,
-        status: "error",
-        auth: { status: "unknown" },
-        message: "Pi CLI is installed but timed out while running `pi --version`.",
-      },
+    return piFallbackSnapshot(piSettings, checkedAt, {
+      installed: true,
+      version: null,
+      status: "error",
+      auth: { status: "unknown" },
+      message: "Pi CLI is installed but timed out while running `pi --version`.",
     });
   }
 
   const versionOutput = versionResult.success.value;
   const version = parseCliVersionResult(versionOutput);
   if (versionOutput.code !== 0) {
-    return buildServerProvider({
-      presentation: PI_PRESENTATION,
-      enabled: piSettings.enabled,
-      checkedAt,
-      models: fallbackModels,
-      probe: {
-        installed: true,
-        version,
-        status: "error",
-        auth: { status: "unknown" },
-        message: "Pi CLI is installed but failed to run.",
-      },
+    return piFallbackSnapshot(piSettings, checkedAt, {
+      installed: true,
+      version,
+      status: "error",
+      auth: { status: "unknown" },
+      message: "Pi CLI is installed but failed to run.",
     });
   }
 
   if (version === null) {
-    return buildServerProvider({
-      presentation: PI_PRESENTATION,
-      enabled: piSettings.enabled,
-      checkedAt,
-      models: fallbackModels,
-      probe: {
-        installed: true,
-        version: null,
-        status: "error",
-        auth: { status: "unknown" },
-        message: "T3 Code could not determine the Pi version. Update Pi, then refresh its status.",
-      },
+    return piFallbackSnapshot(piSettings, checkedAt, {
+      installed: true,
+      version: null,
+      status: "error",
+      auth: { status: "unknown" },
+      message: "T3 Code could not determine the Pi version. Update Pi, then refresh its status.",
     });
   }
 
@@ -587,35 +548,23 @@ export const checkPiProviderStatus = Effect.fn("checkPiProviderStatus")(function
     advisory: yield* compatibility(ProviderDriverKind.make("pi"), version),
   });
   if (broken !== undefined) {
-    return buildServerProvider({
-      presentation: PI_PRESENTATION,
-      enabled: piSettings.enabled,
-      checkedAt,
-      models: fallbackModels,
-      probe: {
-        installed: true,
-        version,
-        status: "error",
-        auth: { status: "unknown" },
-        message: broken,
-      },
+    return piFallbackSnapshot(piSettings, checkedAt, {
+      installed: true,
+      version,
+      status: "error",
+      auth: { status: "unknown" },
+      message: broken,
     });
   }
 
   const resolvedLaunchArgs = resolvePiLaunchArgs(piSettings.launchArgs);
   if (!resolvedLaunchArgs.ok) {
-    return buildServerProvider({
-      presentation: PI_PRESENTATION,
-      enabled: piSettings.enabled,
-      checkedAt,
-      models: fallbackModels,
-      probe: {
-        installed: true,
-        version,
-        status: "error",
-        auth: { status: "unknown" },
-        message: resolvedLaunchArgs.message,
-      },
+    return piFallbackSnapshot(piSettings, checkedAt, {
+      installed: true,
+      version,
+      status: "error",
+      auth: { status: "unknown" },
+      message: resolvedLaunchArgs.message,
     });
   }
 
@@ -638,35 +587,16 @@ export const checkPiProviderStatus = Effect.fn("checkPiProviderStatus")(function
         ? { operation: failure.value.operation }
         : {}),
     });
-    return buildServerProvider({
-      presentation: PI_PRESENTATION,
-      enabled: piSettings.enabled,
-      checkedAt,
-      models: fallbackModels,
-      probe: {
-        installed: true,
-        version,
-        status: "ready",
-        auth: { status: "unknown" },
-        message:
-          "Pi is available, but T3 Code could not refresh its models and commands. The live session will retry startup.",
-      },
-    });
   }
-  if (Option.isNone(discoveryExit.value)) {
-    return buildServerProvider({
-      presentation: PI_PRESENTATION,
-      enabled: piSettings.enabled,
-      checkedAt,
-      models: fallbackModels,
-      probe: {
-        installed: true,
-        version,
-        status: "ready",
-        auth: { status: "unknown" },
-        message:
-          "Pi is available, but model and command discovery needs interactive input. The live session will handle it.",
-      },
+  if (Exit.isFailure(discoveryExit) || Option.isNone(discoveryExit.value)) {
+    return piFallbackSnapshot(piSettings, checkedAt, {
+      installed: true,
+      version,
+      status: "ready",
+      auth: { status: "unknown" },
+      message: Exit.isFailure(discoveryExit)
+        ? "Pi is available, but T3 Code could not refresh its models and commands. The live session will retry startup."
+        : "Pi is available, but model and command discovery needs interactive input. The live session will handle it.",
     });
   }
 

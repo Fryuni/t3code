@@ -9,4 +9,6 @@ A Pi instance can opt in to one trusted extension file on the server. Pi honors 
 
 For this opt-in probe, `--list-models` loads provider registrations without starting a second RPC session or running session hooks. Pi prints a table, not JSON. Match its provider and model columns against the normal RPC inventory; an unreadable listing must not make unrelated thread extensions eligible.
 
+The path selects executable code, so a managed runtime ceiling must lock it like launch arguments. Until discovery confirms the restricted inventory, an opted-in instance can serve threads but not background tasks. Generation must fail on an interactive dialog, even before the first RPC reply: Pi can wait for input before reading stdin, and background tasks cannot grant approval.
+
 When syncing upstream, preserve the shared restricted launch and explicit opt-in. Prefer upstream's implementation if it supports the same isolation, or replace this with a provider-only loading mode if Pi offers one.

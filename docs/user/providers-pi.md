@@ -25,7 +25,7 @@ If Pi appears in threads but not in **Text generation**, your models may all com
 
 In **Settings → Providers → Pi**, set **Text generation extension** to the file that registers your models, for example `~/.pi/agent/extensions/provider.ts`. Use an absolute path or `~/` on the server running Pi. Refresh Pi, then choose a model in **Text generation**. The file must also load in your normal Pi sessions.
 
-Only choose an extension you trust: its code runs without approval during discovery and generation, even though Pi tools are disabled. Clear the field to stop loading it for background tasks.
+Only choose an extension you trust: its code runs without approval during discovery and generation, even though Pi tools are disabled. If it asks for input, generation stops without answering. Clear the field to stop loading it for background tasks. An administrator’s runtime mode limit disables this setting.
 
 ## OhMyPi model presets
 
