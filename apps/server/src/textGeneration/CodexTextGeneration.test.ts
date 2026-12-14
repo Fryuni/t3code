@@ -542,6 +542,7 @@ const PREFLIGHT_PRIMARY_STATES = [
   "pending",
   "exhausted",
   "exhausted, preferred fallback",
+  "exhausted, removed preset",
   "not installed",
   "not installed, fallback disabled for project",
   "not installed, fallback model cannot generate text",
@@ -560,7 +561,9 @@ it.effect.each(PREFLIGHT_PRIMARY_STATES)("text generation preflight: %s", (prima
   Effect.gen(function* () {
     const piOnly = primaryState.endsWith("Pi only");
     const primary = ProviderInstanceId.make(piOnly ? "pi" : "codex");
-    const fallback = ProviderInstanceId.make("claude_work");
+    const removedPreset = primaryState === "exhausted, removed preset";
+    const fallback = ProviderInstanceId.make(removedPreset ? "pi" : "claude_work");
+    const fallbackDriver = ProviderDriverKind.make(removedPreset ? "pi" : "claudeAgent");
     const projectId = ProjectId.make("project-a");
     const selection = {
       instanceId: primary,
@@ -573,17 +576,17 @@ it.effect.each(PREFLIGHT_PRIMARY_STATES)("text generation preflight: %s", (prima
       options: [{ id: "thinking", value: false }],
     };
     const preferred =
-      primaryState === "exhausted, preferred fallback"
+      primaryState === "exhausted, preferred fallback" || removedPreset
         ? {
             instanceId: fallback,
-            model: "small",
+            model: removedPreset ? "preset:removed" : "small",
             options: [{ id: "effort", value: "low" }],
           }
         : null;
     const calls: ModelSelection[] = [];
     const instanceIds = piOnly ? [primary] : [primary, fallback];
     const instances: ProviderInstance[] = instanceIds.map((instanceId) => {
-      const driver = ProviderDriverKind.make(instanceId === primary ? primary : "claudeAgent");
+      const driver = instanceId === primary ? ProviderDriverKind.make(primary) : fallbackDriver;
       const snapshot: ServerProvider = {
         instanceId,
         driver,
@@ -593,7 +596,17 @@ it.effect.each(PREFLIGHT_PRIMARY_STATES)("text generation preflight: %s", (prima
         auth: { status: "authenticated" },
         version: null,
         checkedAt: "1970-01-01T00:00:00Z",
-        models: [],
+        models:
+          removedPreset && instanceId === fallback
+            ? [
+                {
+                  slug: threadDefault.model,
+                  name: "Available",
+                  isCustom: false,
+                  capabilities: null,
+                },
+              ]
+            : [],
         slashCommands: [],
         skills: [],
         ...(primaryState === "pending" && instanceId === primary
@@ -684,7 +697,8 @@ it.effect.each(PREFLIGHT_PRIMARY_STATES)("text generation preflight: %s", (prima
           ServerSettings.layerTest({
             providerInstances: {
               [fallback]: {
-                driver: ProviderDriverKind.make("claudeAgent"),
+                driver: fallbackDriver,
+                enabled: true,
                 config: { customModels: [threadDefault.model] },
               },
             },
@@ -738,7 +752,9 @@ it.effect.each(PREFLIGHT_PRIMARY_STATES)("text generation preflight: %s", (prima
               model:
                 DEFAULT_TEXT_GENERATION_MODEL_BY_PROVIDER[ProviderDriverKind.make("claudeAgent")],
             }
-          : (preferred ?? threadDefault),
+          : removedPreset
+            ? threadDefault
+            : (preferred ?? threadDefault),
     ]);
   }),
 );

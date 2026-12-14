@@ -694,7 +694,6 @@ export function useSettingsRestore(onRestored?: () => void) {
       : []),
     ...(settings.confirmQuit !== DEFAULT_UNIFIED_SETTINGS.confirmQuit ? [gt`Quit shortcut`] : []),
     ...(isTextGenerationModelDirty ? [gt`Text generation model`] : []),
-    ...(settings.textGenerationFallbackModelSelection ? [gt`Text generation fallback model`] : []),
     ...(settings.threadTitleInstructions !== DEFAULT_UNIFIED_SETTINGS.threadTitleInstructions
       ? [gt`Thread title instructions`]
       : []),
@@ -812,7 +811,6 @@ export function useSettingsRestore(onRestored?: () => void) {
       confirmThreadUnpin: DEFAULT_UNIFIED_SETTINGS.confirmThreadUnpin,
       confirmQuit: DEFAULT_UNIFIED_SETTINGS.confirmQuit,
       textGenerationModelSelection: DEFAULT_UNIFIED_SETTINGS.textGenerationModelSelection,
-      textGenerationFallbackModelSelection: null,
       threadTitleInstructions: DEFAULT_UNIFIED_SETTINGS.threadTitleInstructions,
       sidebarRowLayout: DEFAULT_UNIFIED_SETTINGS.sidebarRowLayout,
       ...RESET_THREAD_DETAILS_ITEMS,
@@ -2105,7 +2103,9 @@ export function ThreadsSettingsPanel() {
     const isFallback = key === "textGenerationFallbackModelSelection";
     const mixed = isFallback ? mixedFallback : mixedTextGenerationModel;
     const selection = isFallback ? (mixed ? null : fallback) : primary;
-    const { instanceId, model, options } = selection ?? primary;
+    const instanceId = selection?.instanceId ?? primary.instanceId;
+    const model = selection?.model ?? "";
+    const options = selection?.options;
     const entry = entries.find((candidate) => candidate.instanceId === instanceId);
     const save = (next: ModelSelection) =>
       updateSettings({

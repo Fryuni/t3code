@@ -14,6 +14,7 @@ import {
   textGeneratorForSelection,
 } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
+import { readCustomModelEntries, resolveSelectableModel } from "@t3tools/shared/model";
 import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
 import { exhaustedUsageWindow } from "@t3tools/shared/usageLimits";
 import { fallbackTextGenerationModelSelection } from "@t3tools/shared/serverSettings";
@@ -23,6 +24,7 @@ import { TextGenerationError } from "@t3tools/contracts";
 
 import * as ProviderInstallationGate from "../provider/ProviderInstallationGate.ts";
 import * as ProviderInstanceRegistry from "../provider/ProviderInstanceRegistry.ts";
+import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
 import type { ProviderInstance } from "@t3tools/provider-core/server/driver";
 import * as SourceControlProviderRegistry from "../sourceControl/SourceControlProviderRegistry.ts";
 import * as ThreadTitleLinks from "./ThreadTitleLinks.ts";
@@ -135,10 +137,33 @@ export const make = Effect.gen(function* () {
         ),
       );
       const rejected = selection;
+      const primary = resolveProjectSettings(settings, projectId ?? null).settings
+        .textGenerationModelSelection;
+      const preferred =
+        exhausted && primary.instanceId === rejected.instanceId && primary.model === rejected.model
+          ? settings.textGenerationFallbackModelSelection
+          : null;
       const canUse = (instanceId: ProviderInstanceId, model: string) => {
         const provider = snapshots.find((candidate) => candidate.instanceId === instanceId);
+        if (!provider) return false;
+        if (preferred?.instanceId === instanceId && preferred.model === model) {
+          const slug = resolveSelectableModel(provider.driver, model, provider.models);
+          if (
+            slug === null &&
+            provider.models.length > 0 &&
+            !provider.modelsIncomplete &&
+            !provider.modelsRetained &&
+            !ProviderRegistry.shouldRetainMissingProviderModels(provider)
+          ) {
+            const config = settings.providerInstances[instanceId]?.config as
+              | { customModels?: unknown }
+              | undefined;
+            if (!readCustomModelEntries(config?.customModels).some((entry) => entry.slug === model))
+              return false;
+          }
+          model = slug ?? model;
+        }
         return (
-          provider !== undefined &&
           resolveProjectProviderInstanceEnabled(settings, projectId ?? null, instanceId) &&
           provider.installed &&
           provider.auth.status !== "unauthenticated" &&
@@ -149,12 +174,6 @@ export const make = Effect.gen(function* () {
           !exhaustedUsageWindow(provider, now, model)
         );
       };
-      const primary = resolveProjectSettings(settings, projectId ?? null).settings
-        .textGenerationModelSelection;
-      const preferred =
-        exhausted && primary.instanceId === rejected.instanceId && primary.model === rejected.model
-          ? settings.textGenerationFallbackModelSelection
-          : null;
       const generator = preferred && textGeneratorForSelection(settings, preferred.instanceId);
       if (preferred && generator?.enabled && operation !== "generateReviewGuide") {
         const runner = yield* textGenerators.runner(preferred.instanceId);
