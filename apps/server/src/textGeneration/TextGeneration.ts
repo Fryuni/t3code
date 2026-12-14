@@ -14,7 +14,7 @@ import {
   textGeneratorForSelection,
 } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
-import { readCustomModelEntries, resolveSelectableModel } from "@t3tools/shared/model";
+import { resolveTextGenerationModel } from "@t3tools/shared/model";
 import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
 import { exhaustedUsageWindow } from "@t3tools/shared/usageLimits";
 import { fallbackTextGenerationModelSelection } from "@t3tools/shared/serverSettings";
@@ -143,28 +143,29 @@ export const make = Effect.gen(function* () {
         exhausted && primary.instanceId === rejected.instanceId && primary.model === rejected.model
           ? settings.textGenerationFallbackModelSelection
           : null;
-      const canUse = (instanceId: ProviderInstanceId, model: string) => {
+      const usableModel = (instanceId: ProviderInstanceId, model: string) => {
         const provider = snapshots.find((candidate) => candidate.instanceId === instanceId);
-        if (!provider) return false;
+        if (!provider) return null;
         if (preferred?.instanceId === instanceId && preferred.model === model) {
-          const slug = resolveSelectableModel(provider.driver, model, provider.models);
+          const config = settings.providerInstances[instanceId]?.config as
+            | { customModels?: unknown }
+            | undefined;
+          const slug = resolveTextGenerationModel(
+            provider.driver,
+            model,
+            provider.models,
+            config?.customModels,
+          );
           if (
             slug === null &&
             provider.models.length > 0 &&
-            !provider.modelsIncomplete &&
             !provider.modelsRetained &&
             !ProviderRegistry.shouldRetainMissingProviderModels(provider)
-          ) {
-            const config = settings.providerInstances[instanceId]?.config as
-              | { customModels?: unknown }
-              | undefined;
-            if (!readCustomModelEntries(config?.customModels).some((entry) => entry.slug === model))
-              return false;
-          }
+          )
+            return null;
           model = slug ?? model;
         }
-        return (
-          resolveProjectProviderInstanceEnabled(settings, projectId ?? null, instanceId) &&
+        return resolveProjectProviderInstanceEnabled(settings, projectId ?? null, instanceId) &&
           provider.installed &&
           provider.auth.status !== "unauthenticated" &&
           provider.status !== "error" &&
@@ -172,7 +173,8 @@ export const make = Effect.gen(function* () {
           supportsGeneration(provider, model) &&
           (operation !== "generateReviewGuide" || investigates(instanceId)) &&
           !exhaustedUsageWindow(provider, now, model)
-        );
+          ? model
+          : null;
       };
       const generator = preferred && textGeneratorForSelection(settings, preferred.instanceId);
       if (preferred && generator?.enabled && operation !== "generateReviewGuide") {
@@ -189,13 +191,15 @@ export const make = Effect.gen(function* () {
           settings.providerInstances,
           (instanceId, _driver, model) =>
             (sameInstance ? model !== rejected.model : instanceId !== rejected.instanceId) &&
-            canUse(instanceId, model),
+            usableModel(instanceId, model) !== null,
           { defaultModelSelection: settings.defaultModelSelection },
         );
+      const preferredModel =
+        preferred && !generator ? usableModel(preferred.instanceId, preferred.model) : null;
       // Another instance first; the rejected instance's other models only when none qualifies.
       const fallback =
-        preferred && !generator && canUse(preferred.instanceId, preferred.model)
-          ? preferred
+        preferred && preferredModel !== null
+          ? { ...preferred, model: preferredModel }
           : (fallbackWhere(false) ?? fallbackWhere(true));
       if (cannotInvestigate && (fallback === null || fallback.instanceId === rejected.instanceId)) {
         return yield* new TextGenerationError({

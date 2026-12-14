@@ -311,6 +311,12 @@ it.layer(layerCodexTextGenerationTest)("CodexTextGeneration", (it) => {
       defaultModel: "gpt-6-astra",
       expected: "gpt-6-astra",
     },
+    {
+      selectedModel: "5.4",
+      models: ["gpt-6-astra", "gpt-5.4"],
+      defaultModel: "gpt-6-astra",
+      expected: "gpt-5.4",
+    },
     { selectedModel: "gpt-6-luna", models: [], expected: "gpt-6-luna" },
   ])(
     "dispatches $expected for $selectedModel from $models",
@@ -560,10 +566,15 @@ const PREFLIGHT_PRIMARY_STATES = [
 it.effect.each(PREFLIGHT_PRIMARY_STATES)("text generation preflight: %s", (primaryState) =>
   Effect.gen(function* () {
     const piOnly = primaryState.endsWith("Pi only");
-    const primary = ProviderInstanceId.make(piOnly ? "pi" : "codex");
     const removedPreset = primaryState === "exhausted, removed preset";
-    const fallback = ProviderInstanceId.make(removedPreset ? "pi" : "claude_work");
-    const fallbackDriver = ProviderDriverKind.make(removedPreset ? "pi" : "claudeAgent");
+    const codexFamily = primaryState === "exhausted, preferred fallback";
+    const primary = ProviderInstanceId.make(piOnly ? "pi" : codexFamily ? "claudeAgent" : "codex");
+    const fallbackDriver = ProviderDriverKind.make(
+      removedPreset ? "pi" : codexFamily ? "codex" : "claudeAgent",
+    );
+    const fallback = ProviderInstanceId.make(
+      removedPreset || codexFamily ? fallbackDriver : "claude_work",
+    );
     const projectId = ProjectId.make("project-a");
     const selection = {
       instanceId: primary,
@@ -576,10 +587,10 @@ it.effect.each(PREFLIGHT_PRIMARY_STATES)("text generation preflight: %s", (prima
       options: [{ id: "thinking", value: false }],
     };
     const preferred =
-      primaryState === "exhausted, preferred fallback" || removedPreset
+      codexFamily || removedPreset
         ? {
             instanceId: fallback,
-            model: removedPreset ? "preset:removed" : "small",
+            model: removedPreset ? "preset:removed" : "openai.gpt-5.4",
             options: [{ id: "effort", value: "low" }],
           }
         : null;
@@ -597,10 +608,10 @@ it.effect.each(PREFLIGHT_PRIMARY_STATES)("text generation preflight: %s", (prima
         version: null,
         checkedAt: "1970-01-01T00:00:00Z",
         models:
-          removedPreset && instanceId === fallback
+          preferred && instanceId === fallback
             ? [
                 {
-                  slug: threadDefault.model,
+                  slug: codexFamily ? "gpt-5.4" : threadDefault.model,
                   name: "Available",
                   isCustom: false,
                   capabilities: null,
@@ -752,9 +763,9 @@ it.effect.each(PREFLIGHT_PRIMARY_STATES)("text generation preflight: %s", (prima
               model:
                 DEFAULT_TEXT_GENERATION_MODEL_BY_PROVIDER[ProviderDriverKind.make("claudeAgent")],
             }
-          : removedPreset
-            ? threadDefault
-            : (preferred ?? threadDefault),
+          : codexFamily
+            ? { ...preferred, model: "gpt-5.4" }
+            : threadDefault,
     ]);
   }),
 );
