@@ -12,6 +12,8 @@ import * as DesktopObservability from "../app/DesktopObservability.ts";
 import * as DesktopBackendConfiguration from "../backend/DesktopBackendConfiguration.ts";
 import * as DesktopBackendPool from "../backend/DesktopBackendPool.ts";
 import * as DesktopServerExposure from "../backend/DesktopServerExposure.ts";
+import * as ElectronWindow from "../electron/ElectronWindow.ts";
+import * as IpcChannels from "../ipc/channels.ts";
 import * as DesktopAppSettings from "../settings/DesktopAppSettings.ts";
 import * as DesktopWslEnvironment from "./DesktopWslEnvironment.ts";
 
@@ -65,10 +67,21 @@ export const layer = Layer.effect(
     const wslEnvironment = yield* DesktopWslEnvironment.DesktopWslEnvironment;
     const appSettings = yield* DesktopAppSettings.DesktopAppSettings;
     const net = yield* NetService.NetService;
+    const windows = yield* ElectronWindow.ElectronWindow;
     // Serialize bootstrap and IPC reconciles so concurrent reads cannot register competing WSL instances.
     const reconcileMutex = yield* Semaphore.make(1);
 
     const preflightErrorRef = yield* Ref.make(Option.none<string>());
+    const setPreflightError = (reason: Option.Option<string>) =>
+      Ref.getAndSet(preflightErrorRef, reason).pipe(
+        Effect.flatMap((previous) =>
+          Option.getOrNull(previous) === Option.getOrNull(reason)
+            ? Effect.void
+            : windows
+                .sendAll(IpcChannels.WSL_STATE_CHANGED_CHANNEL)
+                .pipe(Effect.ignoreCause({ log: true })),
+        ),
+      );
     const refusedInstanceRef = yield* Ref.make(Option.none<DesktopBackendPool.BackendInstanceId>());
 
     const findExistingWslInstance = pool.list.pipe(
@@ -115,7 +128,7 @@ export const layer = Layer.effect(
 
       const recordRefusal = (reason: string) =>
         Ref.set(refusedInstanceRef, Option.some(targetId)).pipe(
-          Effect.andThen(Ref.set(preflightErrorRef, Option.some(reason))),
+          Effect.andThen(setPreflightError(Option.some(reason))),
         );
       const instance = yield* pool
         .register({
@@ -123,7 +136,7 @@ export const layer = Layer.effect(
           label: Effect.succeed(buildLabel(input.distro)),
           configResolve: configuration.resolveWsl({ port: allocatedPort, distro: input.distro }),
           onPreflightFailed: (failure) =>
-            Ref.set(preflightErrorRef, Option.some(failure.reason)).pipe(Effect.as(false)),
+            setPreflightError(Option.some(failure.reason)).pipe(Effect.as(false)),
           onStartupFailure: (failure) =>
             failure.kind === "incompatible-database" ? recordRefusal(failure.reason) : Effect.void,
           onStateDirOwned: () =>
@@ -132,7 +145,7 @@ export const layer = Layer.effect(
             ),
           onReady: () =>
             Ref.set(refusedInstanceRef, Option.none()).pipe(
-              Effect.andThen(Ref.set(preflightErrorRef, Option.none())),
+              Effect.andThen(setPreflightError(Option.none())),
             ),
         })
         .pipe(
@@ -180,13 +193,13 @@ export const layer = Layer.effect(
           const refused = yield* Ref.get(refusedInstanceRef);
           if (Option.isSome(refused) && refused.value === existingInstance.id) return;
           yield* logWslBackendInfo("retrying idle WSL backend", { id: existingInstance.id });
-          yield* Ref.set(preflightErrorRef, Option.none());
+          yield* setPreflightError(Option.none());
           yield* existingInstance.start;
         }
         return;
       }
 
-      yield* Ref.set(preflightErrorRef, Option.none());
+      yield* setPreflightError(Option.none());
       yield* Ref.set(refusedInstanceRef, Option.none());
 
       if (Option.isSome(existingId)) {

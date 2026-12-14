@@ -344,7 +344,7 @@ describe("preview guest input", () => {
       const rest = [undefined, undefined, undefined, routeKeys] as const;
       const send = (method: string, params: Record<string, unknown>) =>
         sendPageCommand(contents, debuggee, method, params, ...rest);
-      return { send, commands, webContents, sessionInput, handles };
+      return { send, commands, webContents, sessionInput, handles, docs };
     };
 
     // regression: #18556 direct insertText with a cross-site frame focused crashes the app
@@ -360,6 +360,39 @@ describe("preview guest input", () => {
       else await sent;
       expect(guest.webContents.insertText).toHaveBeenCalledTimes(outcome === "direct" ? 1 : 0);
       expect(guest.sessionInput).toEqual(outcome.startsWith("doc") ? [outcome] : []);
+      expect(guest.handles.size).toBe(0);
+    });
+
+    it("routes past shadow hosts inside a same-site frame without inserting directly", async () => {
+      const guest = makeFocusChain(["same-site", "cross-site"]);
+      const doc = guest.docs[1]!;
+      doc.activeElement = {
+        shadowRoot: { activeElement: { shadowRoot: { activeElement: doc.activeElement } } },
+      };
+      await guest.send("Input.insertText", { text: "x" });
+      expect(guest.webContents.insertText).not.toHaveBeenCalled();
+      expect(guest.sessionInput).toEqual(["doc2"]);
+      expect(guest.handles.size).toBe(0);
+    });
+
+    it("refuses direct insertion when a closed shadow root hides focus", async () => {
+      const guest = makeFocusChain([], {
+        answer: (method) =>
+          method === "DOM.describeNode"
+            ? {
+                node: {
+                  nodeType: 1,
+                  localName: "div",
+                  shadowRoots: [{ shadowRootType: "closed" }],
+                },
+              }
+            : undefined,
+      });
+      guest.docs[0]!.activeElement = { tagName: "DIV", shadowRoot: null };
+      await expect(guest.send("Input.insertText", { text: "x" })).rejects.toThrow(
+        "cross-site frame",
+      );
+      expect(guest.webContents.insertText).not.toHaveBeenCalled();
       expect(guest.handles.size).toBe(0);
     });
 

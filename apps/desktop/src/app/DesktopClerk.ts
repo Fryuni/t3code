@@ -130,10 +130,12 @@ export const make = Effect.gen(function* () {
   const userDataPath = yield* DesktopUserData.resolveUserDataPath(environment);
   yield* electronApp.setPath("userData", userDataPath);
 
-  const env = yield* HostProcess.Environment;
-  const execPath =
-    (environment.platform === "linux" ? env.APPIMAGE?.trim() : undefined) ||
-    (yield* HostProcess.ExecutablePath);
+  const linuxLauncher =
+    environment.platform === "linux"
+      ? (Option.getOrUndefined(environment.desktopLauncherPath) ??
+        Option.getOrUndefined(environment.appImagePath))
+      : undefined;
+  const execPath = linuxLauncher ?? (yield* HostProcess.ExecutablePath);
   const { baseName, stageLabel } = environment.branding;
   // Clerk skips the profile lock on macOS. Interrupt before runtime construction because quit is asynchronous.
   if (!(yield* electronApp.requestSingleInstanceLock({ stageLabel, execPath }))) {

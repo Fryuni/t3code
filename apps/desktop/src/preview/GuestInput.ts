@@ -9,24 +9,18 @@ const FOCUS_ROUTED_INPUT = new Set([
   "Input.imeSetComposition",
 ]);
 
-/** The document holding focus, from `this` document; null past a frame whose document script cannot read. */
-const FOCUSED_DOCUMENT = `function () {
+// A text control cannot host an author shadow root. For other elements DevTools checks
+// for a closed root, which page script cannot distinguish from no shadow root.
+const FOCUS = `function (wantDocument) {
   let doc = this;
   for (;;) {
-    const active = doc.activeElement;
-    if (active?.tagName !== "IFRAME" && active?.tagName !== "FRAME") return doc;
-    if (!active.contentDocument) return null;
-    doc = active.contentDocument;
-  }
-}`;
-
-/** The frame element holding focus whose document script cannot read, from `this` document; null if none. */
-const FOCUSED_UNREADABLE_FRAME = `function () {
-  let doc = this;
-  for (;;) {
-    const active = doc.activeElement;
-    if (active?.tagName !== "IFRAME" && active?.tagName !== "FRAME") return null;
-    if (!active.contentDocument) return active;
+    let active = doc.activeElement;
+    while (active?.shadowRoot?.activeElement) active = active.shadowRoot.activeElement;
+    if (active?.tagName !== "IFRAME" && active?.tagName !== "FRAME") {
+      if (wantDocument) return doc;
+      return active?.tagName === "INPUT" || active?.tagName === "TEXTAREA" ? null : active ?? null;
+    }
+    if (!active.contentDocument) return wantDocument ? null : active;
     doc = active.contentDocument;
   }
 }`;
@@ -269,29 +263,46 @@ type FocusEnd =
 
 /**
  * Script cannot read a cross-origin frame's document, but while the frame shares its parent's
- * process, as a same-site one does, DevTools still reaches it and so does direct input. Any
- * answer but the walk's own null leaves focus unproven, and ends at no frame.
+ * process, as a same-site one does, DevTools still reaches it and so does direct input.
  */
 const walkFocus = async (debuggee: Electron.Debugger, sessionId?: string): Promise<FocusEnd> => {
   let document: string | undefined;
+  const localFocus = () => {
+    const end = { document };
+    document = undefined; // The caller releases it.
+    return end;
+  };
   try {
     for (let depth = 0; depth < MAX_FRAME_DEPTH; depth++) {
-      const result = await callOnDocument(debuggee, FOCUSED_UNREADABLE_FRAME, document, sessionId);
+      const result = await callOnDocument(debuggee, FOCUS, document, sessionId);
       const objectId = result?.objectId;
       if (objectId === undefined) {
         if (result?.type !== "object" || result.subtype !== "null") break;
-        const end = { document };
-        document = undefined; // The caller releases it.
-        return end;
+        return localFocus();
       }
       const { node } = (await debuggee
-        .sendCommand("DOM.describeNode", { objectId }, sessionId)
+        .sendCommand("DOM.describeNode", { objectId, depth: 0 }, sessionId)
         .finally(() => releaseObject(debuggee, objectId, sessionId))) as {
         readonly node: {
           readonly frameId?: string;
+          readonly nodeType?: number;
+          readonly localName?: string;
+          readonly shadowRoots?: ReadonlyArray<{ readonly shadowRootType: string }>;
           readonly contentDocument?: { readonly backendNodeId: number };
         };
       };
+      // A closed root can hide a focused cross-site frame from page script.
+      if (node.shadowRoots?.some((root) => root.shadowRootType === "closed")) break;
+      if (
+        node.frameId === undefined &&
+        node.contentDocument === undefined &&
+        node.nodeType === 1 &&
+        node.localName &&
+        node.localName !== "iframe" &&
+        node.localName !== "frame"
+      ) {
+        return localFocus();
+      }
       // DevTools describes only a document this process renders.
       if (node.contentDocument === undefined) return { frameId: node.frameId };
       const { object } = (await debuggee.sendCommand(
@@ -480,7 +491,7 @@ const sendKeyCommand = async (
         document = focus.document;
         await callOnDocument(
           debuggee,
-          `function () { const view = (${FOCUSED_DOCUMENT}).call(this)?.defaultView; if (!view) return 0;
+          `function () { const view = (${FOCUS}).call(this, true)?.defaultView; if (!view) return 0;
             const watch = { view, event: null, listener: (event) => { watch.event ??= event; } };
             ${KEY_DOWN} = watch; view.addEventListener("keydown", watch.listener, true); return 0; }`,
           document,
@@ -504,7 +515,7 @@ const sendKeyCommand = async (
         debuggee,
         commands.length === 0
           ? "function () { return 0; }"
-          : `function () { if (${release}?.event?.defaultPrevented) return 0; const doc = (${FOCUSED_DOCUMENT}).call(this);
+          : `function () { if (${release}?.event?.defaultPrevented) return 0; const doc = (${FOCUS}).call(this, true);
               for (const name of ${JSON.stringify(commands)}) doc?.execCommand(name); return 0; }`,
         document,
       );
