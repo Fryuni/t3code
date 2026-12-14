@@ -1,4 +1,5 @@
 import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
 import * as Queue from "effect/Queue";
 import * as Schema from "effect/Schema";
@@ -15,7 +16,7 @@ import { parseGenericCliVersion } from "@t3tools/provider-core/server/snapshotPr
 import type { PiSettings } from "../settings.ts";
 
 import { makePiRpcConnection, piRecordField, piRecordString, resolvePiModelSlug } from "./rpc.ts";
-import { buildPiRpcLaunch, resolvePiLaunchArgs } from "./mcpInjection.ts";
+import { buildPiTextGenerationLaunch, resolvePiLaunchArgs } from "./mcpInjection.ts";
 import {
   parseOmpModelSelector,
   piModelInventorySlugs,
@@ -45,6 +46,7 @@ export const makePiTextGeneration = Effect.fn("makePiTextGeneration")(function* 
   compatibility: ProviderCompatibilityLookup = noCompatibilityPolicy,
 ) {
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+  const fileSystem = yield* FileSystem.FileSystem;
 
   const resolvePresetMainModel = Effect.fnUntraced(function* (
     operation: TextGenerationError["operation"],
@@ -116,17 +118,18 @@ export const makePiTextGeneration = Effect.fn("makePiTextGeneration")(function* 
           detail: resolvedLaunchArgs.message,
         });
       }
-      const launch = buildPiRpcLaunch({
-        launchArgs: resolvedLaunchArgs.args,
+      const launch = yield* buildPiTextGenerationLaunch(
+        resolvedLaunchArgs.args,
         environment,
-        mcpSession: undefined,
-        extensionPath: undefined,
-        ephemeral: true,
-        shortLived: true,
-        disableExtensions: true,
-        // Background naming/content helpers must never mutate the workspace.
-        disableTools: true,
-      });
+        piSettings.textGenerationExtensionPath,
+      ).pipe(Effect.provideService(FileSystem.FileSystem, fileSystem));
+      if (launch === null) {
+        return yield* new TextGenerationError({
+          operation,
+          detail:
+            "Pi's text generation extension must point to an existing file on this environment.",
+        });
+      }
       const connection = yield* makePiRpcConnection({
         command: piSettings.binaryPath || "pi",
         args: launch.args,
@@ -164,16 +167,13 @@ export const makePiTextGeneration = Effect.fn("makePiTextGeneration")(function* 
         yield* connection
           .request({ type: "set_model", provider: parsed.provider, modelId: parsed.modelId })
           .pipe(
-            // Model discovery loads extensions that this background helper disables.
             Effect.mapError((error) =>
               error._tag === "PiRpcError" && error.operation === "set_model"
                 ? new TextGenerationError({
                     operation,
                     detail:
                       `Pi rejected model '${model}': ${error.detail ?? "unknown error"}. ` +
-                      "If the model comes from a Pi extension or package, text generation cannot use it " +
-                      "because it runs Pi with --no-extensions. Pick a built-in Pi model or one defined " +
-                      "in Pi's models.json.",
+                      "If a trusted Pi extension provides this model, check the Text generation extension path in Pi settings. Otherwise, pick a built-in model or one defined in Pi's models.json.",
                     cause: error,
                   })
                 : error,

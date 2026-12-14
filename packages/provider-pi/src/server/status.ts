@@ -19,6 +19,7 @@ import * as Effect from "effect/Effect";
 import * as Stream from "effect/Stream";
 import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
+import type * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
@@ -26,7 +27,11 @@ import * as HttpClient from "effect/http/HttpClient";
 import * as ChildProcess from "effect/process/ChildProcess";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
-import { buildPiRpcLaunch, resolvePiLaunchArgs } from "./mcpInjection.ts";
+import {
+  buildPiRpcLaunch,
+  buildPiTextGenerationLaunch,
+  resolvePiLaunchArgs,
+} from "./mcpInjection.ts";
 import {
   makePiRpcConnection,
   PiRpcError,
@@ -85,7 +90,7 @@ interface PiDiscovery extends PiDiscoveredCommands {
   readonly authenticated: boolean;
   /** Pi's active model when Pi lists no model of its provider, so it cannot start a turn. */
   readonly unavailableActiveModel: { readonly provider: string; readonly id: string } | undefined;
-  /** Pi without extensions can load no model, so text generation fails for every entry. */
+  /** The restricted Pi launch can load no model, so text generation fails for every entry. */
   readonly textGenerationUnavailable: boolean;
 }
 
@@ -203,8 +208,7 @@ const readPiInventory = Effect.fn("PiProviderStatus.readPiInventory")(function* 
   return { stateData, modelsData, commandsData };
 }, Effect.scoped);
 
-// Text generation runs Pi with --no-extensions, so it cannot load models that an
-// extension or package registers. Listing models with that launch tells them apart.
+// Only models Pi can load with the same restrictions as the background task belong in its picker.
 const discoverPiTextGenerationModelSlugs = Effect.fn(
   "PiProviderStatus.discoverPiTextGenerationModelSlugs",
 )(function* (
@@ -213,6 +217,37 @@ const discoverPiTextGenerationModelSlugs = Effect.fn(
   launchArgs: ReadonlyArray<string>,
   cwd?: string,
 ) {
+  if (piSettings.textGenerationExtensionPath !== undefined) {
+    const launch = yield* buildPiTextGenerationLaunch(
+      launchArgs,
+      environment,
+      piSettings.textGenerationExtensionPath,
+    );
+    if (launch === null) return new Set<string>();
+    // --list-models loads provider registrations but exits before session_start and resource hooks.
+    const binary = piSettings.binaryPath || "pi";
+    const command = yield* resolveSpawnCommand(binary, [...launch.args, "--list-models"], {
+      env: launch.env,
+    });
+    const result = yield* spawnAndCollect(
+      binary,
+      ChildProcess.make(command.command, command.args, {
+        env: launch.env,
+        shell: command.shell,
+        ...(cwd === undefined ? {} : { cwd }),
+      }),
+    );
+    const slugs = new Set<string>();
+    if (result.code !== 0) return slugs;
+    const rows = result.stdout.split(/\r?\n/);
+    const header = rows.findIndex((row) => /^provider\s+model\s+/.test(row));
+    if (header === -1) return slugs;
+    for (const row of rows.slice(header + 1)) {
+      const [provider, model] = row.trim().split(/\s+/, 2);
+      if (provider && model) slugs.add(`${provider}/${model}`);
+    }
+    return slugs;
+  }
   const connection = yield* makePiDiscoveryConnection(
     piSettings,
     environment,
@@ -234,6 +269,8 @@ const discoverPiViaRpc = Effect.fn("PiProviderStatus.discoverPiViaRpc")(function
   const timeoutMs = resolveProviderProbeTimeoutMs("pi", PI_RPC_DISCOVERY_TIMEOUT_MS, environment);
   // This optional probe must finish before the normal discovery deadline so
   // it cannot discard an otherwise usable catalog and authentication state.
+  const probeFallback =
+    piSettings.textGenerationExtensionPath === undefined ? undefined : new Set<string>();
   const textGenerationModelSlugsFiber = yield* discoverPiTextGenerationModelSlugs(
     piSettings,
     environment,
@@ -246,10 +283,10 @@ const discoverPiViaRpc = Effect.fn("PiProviderStatus.discoverPiViaRpc")(function
         error._tag === "PiRpcError" && (error.operation === "read" || error.operation === "exit"),
       () => Effect.succeed(new Set<string>()),
     ),
-    Effect.orElseSucceed(() => undefined),
+    Effect.orElseSucceed(() => probeFallback),
     Effect.timeoutOrElse({
       duration: PI_TEXT_GENERATION_DISCOVERY_TIMEOUT_MS,
-      orElse: () => Effect.void,
+      orElse: () => Effect.succeed(probeFallback),
     }),
     Effect.forkScoped,
   );
@@ -440,7 +477,11 @@ export const checkPiProviderStatus = Effect.fn("checkPiProviderStatus")(function
   environment: NodeJS.ProcessEnv = process.env,
   cwd?: string,
   compatibility: ProviderCompatibilityLookup = noCompatibilityPolicy,
-): Effect.fn.Return<ServerProviderDraft, never, ChildProcessSpawner.ChildProcessSpawner> {
+): Effect.fn.Return<
+  ServerProviderDraft,
+  never,
+  ChildProcessSpawner.ChildProcessSpawner | FileSystem.FileSystem
+> {
   const checkedAt = DateTime.formatIso(yield* DateTime.now);
   const fallbackModels = piModelsFromSettings(piSettings.customModels);
 

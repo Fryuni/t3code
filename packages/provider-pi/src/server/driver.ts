@@ -1,6 +1,8 @@
 // User-wide ~/.pi/agent state makes continuation identity use default instance grouping.
 import { ProviderDriverKind, type ServerProvider } from "@t3tools/contracts";
 import { PiSettings } from "../settings.ts";
+import * as HostProcess from "@t3tools/shared/HostProcess";
+import { expandHomePath } from "@t3tools/provider-core/server/pathExpansion";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
@@ -105,6 +107,21 @@ export const PiDriver: ProviderDriver<PiSettings, PiDriverEnv, PiUsageReaderEnv>
       continuationGroupKey: continuationIdentity.continuationKey,
     });
     const effectiveConfig = { ...config, enabled } satisfies PiSettings;
+    if (config.textGenerationExtensionPath !== undefined) {
+      const extension = expandHomePath(
+        config.textGenerationExtensionPath,
+        yield* HostProcess.HomeDirectory,
+      );
+      // A path for another host OS must never resolve relative to the project being summarized.
+      if (!pathService.isAbsolute(extension)) {
+        return yield* new ProviderDriverError({
+          driver: DRIVER_KIND,
+          instanceId,
+          detail: "Pi's text generation extension must be an absolute path on this environment.",
+        });
+      }
+      effectiveConfig.textGenerationExtensionPath = pathService.resolve(probeCwd, extension);
+    }
     const resolveMaintenance = yield* makeCachedProviderMaintenanceResolution(
       resolveProviderMaintenanceCapabilitiesEffect(PiMaintenanceResolver, {
         binaryPath: effectiveConfig.binaryPath,
@@ -149,6 +166,7 @@ export const PiDriver: ProviderDriver<PiSettings, PiDriverEnv, PiUsageReaderEnv>
           checkPiProviderStatus(effectiveConfig, processEnv, probeCwd, host.compatibility),
         ),
         Effect.map(stampIdentity),
+        Effect.provideService(FileSystem.FileSystem, fileSystem),
         Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
       );
 
