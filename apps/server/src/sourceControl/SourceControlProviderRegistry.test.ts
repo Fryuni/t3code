@@ -225,7 +225,10 @@ it.effect("leaves an unknown remote at its server's address without running a mi
   Effect.gen(function* () {
     const registry = yield* makeRegistry({
       remotes: [{ name: "origin", url: "git@code.example.test:team/project.git" }],
-      run: () => Effect.die("A missing CLI must not be launched"),
+      run: ({ command, args }) =>
+        command === "git" && args[0] === "config"
+          ? Effect.succeed(TestSourceControlHost.processOutput(""))
+          : Effect.die("A missing CLI must not be launched"),
     });
     const handle = yield* registry.resolveHandle({ cwd: "/repo" });
     assert.strictEqual(handle.provider.kind, kind("unknown"));
