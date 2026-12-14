@@ -7,6 +7,7 @@ import {
   ProviderInstanceId,
   type ProviderOptionDescriptor,
   type ProviderOptionSelection,
+  type ServerProviderModel,
 } from "@t3tools/contracts";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
@@ -574,6 +575,24 @@ export function resolveSelectableModel(
 
   const resolved = options.find((option) => option.slug === normalized);
   return resolved ? resolved.slug : null;
+}
+
+export function resolveTextGenerationModel(
+  driver: ProviderDriverKind,
+  requested: string,
+  models: ReadonlyArray<ServerProviderModel>,
+  customModels: unknown,
+): string | null {
+  if (models.some((model) => model.slug === requested)) return requested;
+  // Managed snapshots may omit custom slugs, which must win over aliases.
+  if (readCustomModelEntries(customModels).some((entry) => entry.slug === requested))
+    return requested;
+  const slug = resolveSelectableModel(driver, requested, models);
+  if (slug !== null || driver !== "codex") return slug;
+  const family = codexModelFamily(normalizeModelSlug(requested, driver) ?? requested);
+  return (
+    models.find((model) => !model.isCustom && codexModelFamily(model.slug) === family)?.slug ?? null
+  );
 }
 
 function trimOrNull<T extends string>(value: T | null | undefined): T | null {

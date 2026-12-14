@@ -4,6 +4,14 @@ T3 Code uses an LLM for lightweight background text tasks: thread titles, branch
 
 By default, a coding agent handles these tasks by starting a session per request. Adding a dedicated **text generator** API is usually much faster and cheaper.
 
+## Switch subscriptions when quota runs out
+
+In **Settings → Threads → Text generation**, set **Text generation fallback model** to a model on your other subscription. You can choose a smaller model here even if you use a larger one as the fallback for new threads.
+
+T3 Code checks the primary agent's reported quota before each request. When it's exhausted, tasks using that model switch to the fallback until the quota resets. If the fallback is disabled, also out of quota, or set to **Automatic**, T3 Code looks for an available model.
+
+Dedicated text generator APIs can serve as fallbacks. As primary models, they don't report quota to T3 Code. A request that fails after model selection isn't retried with another provider.
+
 ## Add a text generator
 
 Open **Settings → Providers → Text generators → Add generator** (stored per environment; API keys support [Secrets](./secrets.md)):

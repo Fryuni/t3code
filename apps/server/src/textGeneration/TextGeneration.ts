@@ -11,8 +11,11 @@ import {
   isProviderAvailable,
   isProviderTextGenerationCapable,
   resolveProjectProviderInstanceEnabled,
+  textGeneratorForSelection,
 } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
+import { resolveTextGenerationModel } from "@t3tools/shared/model";
+import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
 import { exhaustedUsageWindow } from "@t3tools/shared/usageLimits";
 import { fallbackTextGenerationModelSelection } from "@t3tools/shared/serverSettings";
 import * as ServerSettings from "../serverSettings.ts";
@@ -21,6 +24,7 @@ import { TextGenerationError } from "@t3tools/contracts";
 
 import * as ProviderInstallationGate from "../provider/ProviderInstallationGate.ts";
 import * as ProviderInstanceRegistry from "../provider/ProviderInstanceRegistry.ts";
+import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
 import type { ProviderInstance } from "@t3tools/provider-core/server/driver";
 import * as SourceControlProviderRegistry from "../sourceControl/SourceControlProviderRegistry.ts";
 import * as ThreadTitleLinks from "./ThreadTitleLinks.ts";
@@ -120,7 +124,8 @@ export const make = Effect.gen(function* () {
       unsupported ||
       (selected?.status === "error" &&
         (!selected.installed || selected.auth.status === "unauthenticated"));
-    if (unusable || exhaustedUsageWindow(selected, now, selection.model)) {
+    const exhausted = exhaustedUsageWindow(selected, now, selection.model);
+    if (unusable || exhausted) {
       const settings = yield* serverSettings.getSettings.pipe(
         Effect.mapError(
           (cause) =>
@@ -132,28 +137,70 @@ export const make = Effect.gen(function* () {
         ),
       );
       const rejected = selection;
+      const primary = resolveProjectSettings(settings, projectId ?? null).settings
+        .textGenerationModelSelection;
+      const preferred =
+        exhausted && primary.instanceId === rejected.instanceId && primary.model === rejected.model
+          ? settings.textGenerationFallbackModelSelection
+          : null;
+      const usableModel = (instanceId: ProviderInstanceId, model: string) => {
+        const provider = snapshots.find((candidate) => candidate.instanceId === instanceId);
+        if (!provider) return null;
+        if (preferred?.instanceId === instanceId && preferred.model === model) {
+          const config = settings.providerInstances[instanceId]?.config as
+            | { customModels?: unknown }
+            | undefined;
+          const slug = resolveTextGenerationModel(
+            provider.driver,
+            model,
+            provider.models,
+            config?.customModels,
+          );
+          if (
+            slug === null &&
+            provider.models.length > 0 &&
+            !provider.modelsRetained &&
+            !ProviderRegistry.shouldRetainMissingProviderModel(provider, model)
+          )
+            return null;
+          model = slug ?? model;
+        }
+        return resolveProjectProviderInstanceEnabled(settings, projectId ?? null, instanceId) &&
+          provider.installed &&
+          provider.auth.status !== "unauthenticated" &&
+          provider.status !== "error" &&
+          isProviderAvailable(provider) &&
+          supportsGeneration(provider, model) &&
+          (operation !== "generateReviewGuide" || investigates(instanceId)) &&
+          !exhaustedUsageWindow(provider, now, model)
+          ? model
+          : null;
+      };
+      const generator = preferred && textGeneratorForSelection(settings, preferred.instanceId);
+      if (preferred && generator?.enabled && operation !== "generateReviewGuide") {
+        const runner = yield* textGenerators.runner(preferred.instanceId);
+        if (runner) {
+          return yield* invoke(
+            TextGenerationOperations.fromRunner("TextGenerator", runner),
+            preferred,
+          );
+        }
+      }
       const fallbackWhere = (sameInstance: boolean) =>
         fallbackTextGenerationModelSelection(
           settings.providerInstances,
-          (instanceId, _driver, model) => {
-            const provider = snapshots.find((candidate) => candidate.instanceId === instanceId);
-            return (
-              (sameInstance ? model !== rejected.model : instanceId !== rejected.instanceId) &&
-              provider !== undefined &&
-              resolveProjectProviderInstanceEnabled(settings, projectId ?? null, instanceId) &&
-              provider.installed &&
-              provider.auth.status !== "unauthenticated" &&
-              provider.status !== "error" &&
-              isProviderAvailable(provider) &&
-              supportsGeneration(provider, model) &&
-              (operation !== "generateReviewGuide" || investigates(instanceId)) &&
-              !exhaustedUsageWindow(provider, now, model)
-            );
-          },
+          (instanceId, _driver, model) =>
+            (sameInstance ? model !== rejected.model : instanceId !== rejected.instanceId) &&
+            usableModel(instanceId, model) !== null,
           { defaultModelSelection: settings.defaultModelSelection },
         );
+      const preferredModel =
+        preferred && !generator ? usableModel(preferred.instanceId, preferred.model) : null;
       // Another instance first; the rejected instance's other models only when none qualifies.
-      const fallback = fallbackWhere(false) ?? fallbackWhere(true);
+      const fallback =
+        preferred && preferredModel !== null
+          ? { ...preferred, model: preferredModel }
+          : (fallbackWhere(false) ?? fallbackWhere(true));
       if (cannotInvestigate && (fallback === null || fallback.instanceId === rejected.instanceId)) {
         return yield* new TextGenerationError({
           operation,

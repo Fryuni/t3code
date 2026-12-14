@@ -613,11 +613,11 @@ export const checkPiProviderStatus = Effect.fn("checkPiProviderStatus")(function
         Effect.tapError((error) =>
           Effect.logWarning("OhMyPi model preset discovery failed.", { errorTag: error._tag }),
         ),
-        Effect.orElseSucceed(() => []),
+        Effect.orElseSucceed(() => undefined),
       )
     : [];
   const models = piModelsFromSettings(piSettings.customModels, [
-    ...ompPresetModels(presets, discovery.modelInventory),
+    ...ompPresetModels(presets ?? [], discovery.modelInventory),
     ...discovery.models,
   ]);
   const message = !discovery.authenticated
@@ -647,6 +647,7 @@ export const checkPiProviderStatus = Effect.fn("checkPiProviderStatus")(function
         ...(message === undefined ? {} : { message }),
       },
     }),
+    ...(presets === undefined ? { modelsIncomplete: true } : {}),
     ...(discovery.textGenerationUnavailable ? { supportsTextGeneration: false } : {}),
   };
 });

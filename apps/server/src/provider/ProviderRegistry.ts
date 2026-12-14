@@ -250,7 +250,7 @@ export function upsertProviderWorkspaceSnapshot(
   };
 }
 
-const shouldRetainMissingProviderModels = (provider: ServerProvider): boolean => {
+const shouldRetainMissingCatalog = (provider: ServerProvider): boolean => {
   if (provider.driver === ProviderDriverKind.make("pi")) {
     // Pi auth becomes known only after inventory discovery: empty means unauthenticated; failed/interactive discovery preserves unknown auth and cached models.
     return !(
@@ -260,6 +260,7 @@ const shouldRetainMissingProviderModels = (provider: ServerProvider): boolean =>
     );
   }
 
+  if (provider.modelsIncomplete) return true;
   if (provider.driver === ProviderDriverKind.make("acpRegistry")) {
     // Only completed ACP discovery provides nativeSessions and inventory; placeholder probes cannot establish auth for agents without sign-in.
     return !(
@@ -279,7 +280,7 @@ const shouldRetainMissingProviderModels = (provider: ServerProvider): boolean =>
     // Claude Code keeps one gateway model cache per Claude home, for one base URL at a time, so a
     // ready probe can omit this instance's gateway models after another instance or a terminal
     // `claude` on a different gateway rewrote that cache.
-    return provider.status !== "ready" || provider.modelsIncomplete === true;
+    return provider.status !== "ready";
   }
 
   const isAntigravity = provider.driver === ProviderDriverKind.make("antigravity");
@@ -310,36 +311,39 @@ const shouldRetainMissingProviderModels = (provider: ServerProvider): boolean =>
   return isPendingAntigravityAuthentication || isPendingInitialProbe || isIncompleteInstalledProbe;
 };
 
+// OhMyPi reads presets separately after RPC has already listed the account's models.
+export const shouldRetainMissingProviderModel = (provider: ServerProvider, slug: string): boolean =>
+  shouldRetainMissingCatalog(provider) ||
+  (provider.driver === "pi" && provider.modelsIncomplete === true && slug.startsWith("preset:"));
+
 const shouldRetainMissingOpenCodeMetadata = (provider: ServerProvider): boolean =>
-  provider.driver === ProviderDriverKind.make("opencode") &&
-  shouldRetainMissingProviderModels(provider);
+  provider.driver === ProviderDriverKind.make("opencode") && shouldRetainMissingCatalog(provider);
 
 const mergeProviderModels = (
   provider: ServerProvider,
   previousModels: ReadonlyArray<ServerProvider["models"][number]>,
   nextModels: ReadonlyArray<ServerProvider["models"][number]>,
 ): ReadonlyArray<ServerProvider["models"][number]> => {
-  const shouldRetainMissingModels = shouldRetainMissingProviderModels(provider);
+  const nextSlugs = new Set(nextModels.map((model) => model.slug));
   const updateRequiredSlugs = new Set(provider.updateRequiredModels?.map((model) => model.slug));
   const unavailableSubProviders = new Set(
     provider.subProviders?.flatMap((subProvider) =>
       subProvider.unavailableReason === undefined ? [] : [subProvider.name],
     ),
   );
-  const retainablePreviousModels = previousModels.filter(
+  const retained = previousModels.filter(
     (model) =>
+      !nextSlugs.has(model.slug) &&
       !model.isCustom &&
       !updateRequiredSlugs.has(model.slug) &&
-      !unavailableSubProviders.has(model.subProvider ?? ""),
+      !unavailableSubProviders.has(model.subProvider ?? "") &&
+      shouldRetainMissingProviderModel(provider, model.slug),
   );
 
-  if (shouldRetainMissingModels && nextModels.length === 0 && retainablePreviousModels.length > 0) {
-    return retainablePreviousModels;
-  }
+  if (nextModels.length === 0) return retained;
 
   const previousBySlug = new Map(previousModels.map((model) => [model.slug, model] as const));
-  const preserveDefault =
-    nextModels.length > 0 && !nextModels.some((model) => model.isDefault === true);
+  const preserveDefault = !nextModels.some((model) => model.isDefault === true);
   const mergedModels = nextModels.map((model) => {
     const previousModel = previousBySlug.get(model.slug);
     if (!previousModel) {
@@ -367,10 +371,7 @@ const mergeProviderModels = (
         : {}),
     };
   });
-  const nextSlugs = new Set(nextModels.map((model) => model.slug));
-  return shouldRetainMissingModels
-    ? [...mergedModels, ...retainablePreviousModels.filter((model) => !nextSlugs.has(model.slug))]
-    : mergedModels;
+  return retained.length > 0 ? [...mergedModels, ...retained] : mergedModels;
 };
 
 /** Antigravity health checks only initialize; preserve previously verified Google auth across restarts. */

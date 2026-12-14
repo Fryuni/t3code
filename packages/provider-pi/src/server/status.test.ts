@@ -345,6 +345,7 @@ describe("PiProvider", () => {
         binaryPath: "omp",
         launchArgs: "--profile work",
       }).pipe(Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner));
+      assert.equal(snapshot.modelsIncomplete, undefined);
       assert.deepEqual(configCalls, ["--profile work config get modelPresets --json"]);
       assert.deepEqual(
         snapshot.models.map((model) => [model.slug, model.subProvider]),
@@ -432,6 +433,7 @@ describe("PiProvider", () => {
       yield* Deferred.await(stall);
       yield* TestClock.adjust("10 seconds");
       const snapshot = yield* Fiber.join(fiber);
+      assert.equal(snapshot.modelsIncomplete, true);
       assert.equal(snapshot.auth.status, "authenticated");
       assert.deepEqual(
         snapshot.models.map((model) => model.slug),

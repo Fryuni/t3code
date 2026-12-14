@@ -1412,6 +1412,15 @@ it.layer(
         message: "Pi is available, but T3 Code could not refresh its models and commands.",
       } satisfies ServerProvider;
 
+      it("keeps only missing presets when Pi lists models but preset discovery fails", () => {
+        const preset = { ...currentModel, slug: "preset:Work", name: "Work" };
+        const refreshed = ProviderRegistry.mergeProviderSnapshot(
+          { ...cachedProvider, models: [...cachedProvider.models, preset] },
+          { ...cachedProvider, models: [defaultModel, currentModel], modelsIncomplete: true },
+        );
+        assert.deepStrictEqual(refreshed.models, [defaultModel, currentModel, preset]);
+      });
+
       it("retains Pi inventories during incomplete probes without restoring removed custom models", () => {
         const incompleteProviders = [
           pendingProvider,

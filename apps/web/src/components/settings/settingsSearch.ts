@@ -1084,6 +1084,14 @@ const SETTINGS_SEARCH_ITEMS = [
     searchTerms: [msg("generated thread titles source control content default provider")],
   },
   {
+    id: "text-generation-fallback-model",
+    title: msg("Text generation fallback model"),
+    to: "/settings/threads",
+    scope: "environment-defaults",
+    searchTerms: [msg("quota usage limit backup provider thread titles")],
+    environmentOnly: true,
+  },
+  {
     id: "prompt-suggestions",
     title: msg("Suggest next prompt"),
     to: "/settings/threads",
