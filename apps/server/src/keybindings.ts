@@ -104,14 +104,13 @@ function defaultKeybinding(command: KeybindingRule["command"], key: string): Key
   return rule;
 }
 
-// `alongside` adds a late default next to the untouched earlier default; `replaces` swaps
-// it in place. Either applies once per config, recorded by id.
-const LATE_DEFAULT_KEYBINDINGS: ReadonlyArray<
-  {
-    readonly id: string;
-    readonly rule: KeybindingRule;
-  } & ({ readonly alongside: KeybindingRule } | { readonly replaces: KeybindingRule })
-> = [
+const LATE_DEFAULT_KEYBINDINGS: ReadonlyArray<{
+  readonly id: string;
+  readonly alongside: KeybindingRule;
+  readonly rule: KeybindingRule;
+  readonly replaceOnly?: true;
+  readonly replaceAlongsideWith?: KeybindingRule;
+}> = [
   {
     id: "composer.sendBackground:mod+enter",
     alongside: defaultKeybinding("composer.sendBackground", "mod+alt+enter"),
@@ -125,13 +124,29 @@ const LATE_DEFAULT_KEYBINDINGS: ReadonlyArray<
   // Ctrl+D is EOF in a terminal outside macOS, so splitting moved off it.
   {
     id: "terminal.split:mod+s",
-    replaces: { key: "mod+d", command: "terminal.split", when: "terminalFocus" },
+    replaceOnly: true,
+    alongside: { key: "mod+d", command: "terminal.split", when: "terminalFocus" },
     rule: defaultKeybinding("terminal.split", "mod+s"),
   },
   {
     id: "terminal.splitVertical:mod+shift+s",
-    replaces: { key: "mod+shift+d", command: "terminal.splitVertical", when: "terminalFocus" },
+    replaceOnly: true,
+    alongside: { key: "mod+shift+d", command: "terminal.splitVertical", when: "terminalFocus" },
     rule: defaultKeybinding("terminal.splitVertical", "mod+shift+s"),
+  },
+  // Saved configs keep the old Cmd+Shift+3/4 defaults, which macOS takes for screenshots; they
+  // would also outrank the new Mac rule as the shortcut the Usage page shows.
+  {
+    id: "usage.period.month:mod+alt+3",
+    alongside: { key: "mod+shift+3", command: "usage.period.month", when: "usagePageOpen" },
+    rule: defaultKeybinding("usage.period.month", "mod+alt+3"),
+    replaceAlongsideWith: defaultKeybinding("usage.period.month", "mod+shift+3"),
+  },
+  {
+    id: "usage.period.quarter:mod+alt+4",
+    alongside: { key: "mod+shift+4", command: "usage.period.quarter", when: "usagePageOpen" },
+    rule: defaultKeybinding("usage.period.quarter", "mod+alt+4"),
+    replaceAlongsideWith: defaultKeybinding("usage.period.quarter", "mod+shift+4"),
   },
 ];
 
@@ -552,7 +567,7 @@ const make = Effect.gen(function* () {
       }
       let persistedConfig = customConfig;
       for (const late of pendingLateDefaults) {
-        const earlier = "replaces" in late ? late.replaces : late.alongside;
+        const earlier = late.alongside;
         if (
           !persistedConfig.some((entry) => isSameKeybindingRule(entry, earlier)) ||
           persistedConfig.some(
@@ -563,7 +578,7 @@ const make = Effect.gen(function* () {
         ) {
           continue;
         }
-        if ("replaces" in late) {
+        if (late.replaceOnly) {
           persistedConfig = persistedConfig.map((entry) =>
             isSameKeybindingRule(entry, earlier) ? late.rule : entry,
           );
@@ -607,7 +622,15 @@ const make = Effect.gen(function* () {
         });
       }
       if (defaultsToAppend.length > 0 || persistedConfig !== customConfig) {
-        yield* writeConfigAtomically([...defaultsToAppend, ...persistedConfig]);
+        const appendedReplacements = pendingLateDefaults.filter(
+          (late) => late.replaceAlongsideWith && defaultsToAppend.includes(late.rule),
+        );
+        const updatedConfig = persistedConfig.map(
+          (entry) =>
+            appendedReplacements.find((late) => isSameKeybindingRule(entry, late.alongside))
+              ?.replaceAlongsideWith ?? entry,
+        );
+        yield* writeConfigAtomically([...defaultsToAppend, ...updatedConfig]);
       }
       const settledLateDefaults = pendingLateDefaults.filter(
         (late) => !skippedDefaults.includes(late.rule),
