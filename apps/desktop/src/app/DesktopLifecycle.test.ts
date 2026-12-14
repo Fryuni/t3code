@@ -42,7 +42,7 @@ function layerElectronApp(
     systemLocale: Effect.succeed("en-US"),
     preferredSystemLanguages: Effect.succeed(["en-US"]),
     whenReady: Effect.void,
-    requestSingleInstanceLock: Effect.succeed(true),
+    requestSingleInstanceLock: () => Effect.succeed(true),
     quit,
     exit,
     relaunch,
@@ -232,9 +232,16 @@ describe("DesktopLifecycle", () => {
     }),
   );
 
-  it.effect("relaunches without the app link that launched it", () =>
+  it.effect.each([false, true])("relaunches safely (switch=%s)", (switching) =>
     Effect.gen(function* () {
       const relaunched = yield* Deferred.make<Electron.RelaunchOptions>();
+      const source = {
+        APPIMAGE: "/opt/t3.AppImage",
+        APPDIR: "/mnt/t3",
+        T3CODE_DESKTOP_LAUNCHER_PATH: "/opt/t3",
+        HOME: "/home/test",
+      };
+      const env = { ...source };
       const layerEnvironment = Layer.succeed(DesktopEnvironment.DesktopEnvironment, {
         platform: "linux",
         isDevelopment: false,
@@ -259,10 +266,14 @@ describe("DesktopLifecycle", () => {
       const options = yield* Effect.gen(function* () {
         const lifecycle = yield* DesktopLifecycle.DesktopLifecycle;
         yield* (yield* DesktopShutdown.DesktopShutdown).markComplete;
-        yield* lifecycle.relaunch("network access changed");
+        yield* lifecycle.relaunch(
+          "restart",
+          switching ? { execPath: "/opt/nightly", reportFailure: Effect.void } : undefined,
+        );
         return yield* Deferred.await(relaunched);
       }).pipe(
         Effect.provide(layer),
+        Effect.provideService(HostProcess.Environment, env),
         Effect.provideService(HostProcess.ExecutablePath, "/opt/T3 Code/t3code"),
         Effect.provideService(HostProcess.Arguments, [
           "/opt/T3 Code/t3code",
@@ -272,7 +283,13 @@ describe("DesktopLifecycle", () => {
         ]),
       );
 
-      assert.deepEqual(options, { execPath: "/opt/T3 Code/t3code", args: ["--no-sandbox"] });
+      assert.deepEqual(
+        options,
+        switching
+          ? { execPath: "/opt/nightly", args: [] }
+          : { execPath: "/opt/T3 Code/t3code", args: ["--no-sandbox"] },
+      );
+      assert.deepEqual(env, switching ? { HOME: source.HOME } : source);
     }),
   );
 

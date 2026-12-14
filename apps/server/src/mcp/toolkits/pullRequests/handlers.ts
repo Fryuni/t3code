@@ -20,6 +20,7 @@ import {
   type ThreadPullRequestLink,
   TrimmedNonEmptyString,
 } from "@t3tools/contracts";
+import { normalizeSourceControlRepository } from "@t3tools/shared/sourceControl";
 import { PullRequestProviderError } from "@t3tools/source-control-core/server/PullRequestProvider";
 import * as Cause from "effect/Cause";
 import * as SecureRandom from "effect/crypto/SecureRandom";
@@ -741,9 +742,10 @@ const make = Effect.gen(function* () {
     }
     // Status sync sets branchPullRequest later, so a PR this thread just opened counts too,
     // unless it is another branch's.
+    const links = threadPullRequestsOf(thread);
     const opened =
       thread.branchPullRequest === null || thread.branchPullRequest === undefined
-        ? threadPullRequestsOf(thread).findLast(
+        ? links.findLast(
             (link) =>
               link.source === "created" &&
               (link.snapshot === null || link.snapshot.headBranch === thread.branch),
@@ -754,12 +756,39 @@ const make = Effect.gen(function* () {
       project.repositoryIdentity == null
         ? undefined
         : (sourceControlDefinitions.repositorySelector(project.repositoryIdentity) ?? undefined);
+    const targetRepository = input.repository ?? branchRepository;
+    const projectHost =
+      project.repositoryIdentity == null
+        ? null
+        : sourceControlDefinitions
+            .changeRequestHost(project.repositoryIdentity, project.repositoryIdentity.provider)
+            ?.toLowerCase();
+    const provider = project.repositoryIdentity?.provider;
+    // A number names a PR on the project's own host when it has one; links only fill a missing host.
+    const matchedLinks =
+      input.number === undefined
+        ? []
+        : visibleThreadPullRequests(links).filter(
+            (link) =>
+              link.number === input.number &&
+              (projectHost == null || link.host.toLowerCase() === projectHost) &&
+              (targetRepository === undefined ||
+                normalizeSourceControlRepository(link.repository, provider) ===
+                  normalizeSourceControlRepository(targetRepository, provider)),
+          );
+    // A known PR's own URL names its host, which a project without a recognised remote cannot.
+    const known =
+      input.number === undefined
+        ? branchPullRequest
+        : matchedLinks.length === 1
+          ? matchedLinks[0]
+          : undefined;
     const named =
-      input.number !== undefined
-        ? { number: input.number, repository: input.repository ?? branchRepository }
-        : branchPullRequest === null
-          ? null
-          : { number: branchPullRequest.number, repository: branchPullRequest.repository };
+      known != null
+        ? { url: known.url, repository: known.repository, number: known.number }
+        : input.number !== undefined
+          ? { number: input.number, repository: targetRepository }
+          : null;
     if (named === null) return yield* new PullRequestBranchHasNoneError();
     const target = yield* resolveTarget(named, project);
     const ref: PullRequestRef = {
@@ -878,6 +907,7 @@ const make = Effect.gen(function* () {
                           author: comment.author?.login ?? null,
                           body: comment.body,
                           createdAt: comment.createdAt,
+                          ...(comment.editedAt ? { editedAt: comment.editedAt } : {}),
                         }),
                       ),
                       moreComments: threadRests[index]!.moreComments,
@@ -892,6 +922,7 @@ const make = Effect.gen(function* () {
                       author: comment.author?.login ?? null,
                       body: comment.body,
                       createdAt: comment.createdAt,
+                      ...(comment.editedAt ? { editedAt: comment.editedAt } : {}),
                       path: comment.path,
                       reviewState: comment.reviewState,
                     })),

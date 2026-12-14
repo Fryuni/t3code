@@ -2,7 +2,7 @@
 
 - Status: accepted
 - Date: 2026-11-19
-- Compared with upstream: `pingdotgg/t3code` at `e9eb84cf3` (2026-12-12)
+- Compared with upstream: `pingdotgg/t3code` at `4c852816e` (2026-12-14)
 
 Upstream translated the whole web, desktop, and mobile interface into every supported
 language ([pingdotgg/t3code#37893](https://github.com/pingdotgg/t3code/pull/37893)).

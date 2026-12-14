@@ -2,7 +2,7 @@
 
 - Status: accepted
 - Date: 2026-11-10
-- Compared with upstream: `pingdotgg/t3code` at `e9eb84cf3` (2026-12-12)
+- Compared with upstream: `pingdotgg/t3code` at `4c852816e` (2026-12-14)
 
 Upstream's **Keep worktrees with local changes** setting (`worktreeKeepWhen`) always
 protects at least edited tracked files, so a settled worktree with stray edits is never
@@ -50,21 +50,16 @@ removed as "not a linked worktree"
 ([pingdotgg/t3code#34894](https://github.com/pingdotgg/t3code/pull/34894)), as the fork did;
 the fork keeps upstream's check and test.
 
-Upstream now removes a worktree through the repository that owns it
-([pingdotgg/t3code#33586](https://github.com/pingdotgg/t3code/pull/33586)), and runs the
-**Uncommitted changes** `git clean -ffdx` only after the submodule checks pass and only for an
-unforced removal, so a worktree those checks keep also keeps its files
-([pingdotgg/t3code#34196](https://github.com/pingdotgg/t3code/pull/34196)). Never forces the
-removal, so it skips the clean too.
+Use upstream's removal through the owning repository for both single worktrees and
+task folders. Ordinary cleanup passes `allowUntracked` for **Tracked changes** so a
+blocked removal leaves files intact
+([pingdotgg/t3code#54304](https://github.com/pingdotgg/t3code/pull/54304)). Keep upstream's
+force rules for nested checkouts and submodules. Never forces removal in both layouts.
 
-Upstream's task folders ([pingdotgg/t3code#35925](https://github.com/pingdotgg/t3code/pull/35925))
-check each checkout in the folder as cleanup checks a single worktree. Never forces each of those
-removals and skips their `git clean` the same way. Upstream now also forces a task folder
-checkout whose only difference is a gitlink to a nested checkout it inspects on its own
-([pingdotgg/t3code#50153](https://github.com/pingdotgg/t3code/pull/50153)); Never joins that
-`force`, so the clean is still skipped. Upstream's teardown phase for nested layouts
-([pingdotgg/t3code#50792](https://github.com/pingdotgg/t3code/pull/50792)) runs the clean only
-in the removal phase; Never still skips it there.
+Upstream now checks files inside uninitialized gitlinks
+([pingdotgg/t3code#54312](https://github.com/pingdotgg/t3code/pull/54312)) from the list
+collected during local-change checks. Never skips that collection but still checks
+submodule history.
 
 Drop the boolean and capability if upstream adds an equivalent choice; keep the
 vanished-worktree handling unless upstream does the same.

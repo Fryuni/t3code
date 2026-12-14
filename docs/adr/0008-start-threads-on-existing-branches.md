@@ -3,7 +3,7 @@
 - Status: accepted
 - Date: 2026-10-04
 - Tracking: [Fryuni/t3code#8](https://github.com/Fryuni/t3code/pull/8), [Fryuni/t3code#14](https://github.com/Fryuni/t3code/pull/14), [Fryuni/t3code#85](https://github.com/Fryuni/t3code/pull/85)
-- Compared with upstream: `pingdotgg/t3code` at `e9eb84cf3` (2026-12-12)
+- Compared with upstream: `pingdotgg/t3code` at `4c852816e` (2026-12-14)
 
 Upstream's **New worktree** mode always creates a branch: the selected ref is
 only a base, and the thread works on a fresh temporary branch that is renamed
@@ -185,6 +185,14 @@ the destination's default branch when the base is missing there
 is no base: web's `worktreeBase` and mobile's `newWorktreeBase` skip it, so a moved draft clears
 it as before, rather than checking out the destination's default branch (web) or creating a new
 branch from it (mobile).
+
+Upstream lets the web client send a draft before it knows whether the folder is a Git
+repository ([pingdotgg/t3code#54929](https://github.com/pingdotgg/t3code/pull/54929)).
+Its MCP tool can also choose a default base
+([pingdotgg/t3code#53649](https://github.com/pingdotgg/t3code/pull/53649)). Keep both
+defaults for new branches. For `createBranch: false`, clients and agents must still
+name the branch. A default could check out a branch the user never picked. The tool
+now declares its own workspace schema, so it needs the flag there too.
 
 ## Continue on the current branch from the command palette
 

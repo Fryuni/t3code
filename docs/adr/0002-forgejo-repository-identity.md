@@ -3,7 +3,7 @@
 - Status: accepted
 - Date: 2026-09-19
 - Tracking: [Fryuni/t3code#27](https://github.com/Fryuni/t3code/issues/27)
-- Compared with upstream: `pingdotgg/t3code` at `e9eb84cf3` (2026-12-12)
+- Compared with upstream: `pingdotgg/t3code` at `4c852816e` (2026-12-14)
 
 Upstream already records Forgejo web URLs and pull-request authorities, but its
 repository comparisons lower-case the entire path and its canonical identity
@@ -156,6 +156,10 @@ Upstream's client patches PR readers from the host's reply to an action
 by a lower-cased repository. Those references carry no provider, so the fork keeps that
 match: only one project reading PRs from both `Forge/o/r` and `forge/o/r` on one host could
 patch the wrong reader, until its next read.
+
+When a tool looks up a linked PR by number, compare repository paths with the same
+provider-aware normalization before reusing a link. A URL on a different mount can
+direct reads and writes to a different instance on the same host.
 
 Drop this when upstream's Forgejo identity keeps the web port and the mount's
 case.

@@ -15,6 +15,7 @@ import * as SourceControlProvider from "@t3tools/source-control-core/server/Sour
 import {
   combinedAuthOutput,
   firstSafeAuthLine,
+  isExecutableOnPath,
   isMissingExecutable,
   providerAuth,
   probeSourceControlProvider,
@@ -253,6 +254,7 @@ export const makeDiscovery = Effect.gen(function* () {
         if (!remote) return null;
         let failure: ForgejoCli.ForgejoCliError | undefined;
         for (const command of ["fj", "gt"] as const) {
+          if (!(yield* isExecutableOnPath(command))) continue;
           const logins = yield* listLogins({ cwd: input.cwd, command, remoteUrl }).pipe(
             Effect.catchIf(
               // An absent CLI holds no login, and neither does another program named gt. Any

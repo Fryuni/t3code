@@ -9,7 +9,7 @@ import { msg } from "gt-react";
 
 import { m } from "../i18n/messages";
 
-type DesktopWslStateBridge = Pick<DesktopBridge, "getWslState">;
+type DesktopWslStateBridge = Pick<DesktopBridge, "getWslState" | "onWslStateChanged">;
 const WSL_SEARCH_STALE_TIME_MS = 30_000;
 
 class DesktopWslStateUnavailableError extends Schema.TaggedError<DesktopWslStateUnavailableError>()(
@@ -58,7 +58,14 @@ export const desktopWslStateAtom = desktopWslStateCache.pipe(
   revalidateOnMount(WSL_SEARCH_STALE_TIME_MS),
 );
 
-export const desktopWslAccessStateAtom = desktopWslStateCache.pipe(revalidateOnMount(0));
+const accessState = desktopWslStateCache.pipe(revalidateOnMount(0));
+export const desktopWslAccessStateAtom = Atom.make((get) => {
+  const unsubscribe = getDesktopWslStateBridge()?.onWslStateChanged?.(() =>
+    get.refresh(desktopWslStateCache),
+  );
+  if (unsubscribe) get.addFinalizer(unsubscribe);
+  return get(accessState);
+});
 
 export function refreshDesktopWslState(): void {
   appAtomRegistry.refresh(desktopWslStateCache);

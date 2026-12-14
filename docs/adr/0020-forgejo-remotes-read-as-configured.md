@@ -2,7 +2,7 @@
 
 - Status: accepted
 - Date: 2026-10-17
-- Compared with upstream: `pingdotgg/t3code` at `e9eb84cf3` (2026-12-12)
+- Compared with upstream: `pingdotgg/t3code` at `4c852816e` (2026-12-14)
 
 A checkout can set its remote to the Forgejo web URL and let git push over SSH
 through `url.<base>.insteadOf`, for example `https://forge.example/` rewritten to
@@ -59,6 +59,12 @@ call as an API request answer that read with no configured URL. Upstream's Forge
 ([pingdotgg/t3code#19261](https://github.com/pingdotgg/t3code/pull/19261)) calls the same CLI
 boundary, so it reads the configured URL too. The clone-host mapping now asks
 the source control registry to recognize the remote and name the project's repository.
+
+Upstream skips unavailable forge CLIs during discovery
+([pingdotgg/t3code#54660](https://github.com/pingdotgg/t3code/pull/54660)). Keep that
+check before each login lookup and use the configured HTTP remote for the CLIs it finds.
+Tests for rewritten remotes and advertised SSH URLs supply their own `fj` lookup so
+they exercise login matching even on runners without Forgejo CLI.
 
 When updating from upstream, keep the configured-URL read ahead of login
 matching, the configured server in the registry's cache key, and the clone-host

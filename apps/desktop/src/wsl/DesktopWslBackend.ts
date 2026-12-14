@@ -12,6 +12,8 @@ import * as DesktopObservability from "../app/DesktopObservability.ts";
 import * as DesktopBackendConfiguration from "../backend/DesktopBackendConfiguration.ts";
 import * as DesktopBackendPool from "../backend/DesktopBackendPool.ts";
 import * as DesktopServerExposure from "../backend/DesktopServerExposure.ts";
+import * as ElectronWindow from "../electron/ElectronWindow.ts";
+import * as IpcChannels from "../ipc/channels.ts";
 import * as DesktopAppSettings from "../settings/DesktopAppSettings.ts";
 import * as DesktopWslEnvironment from "./DesktopWslEnvironment.ts";
 
@@ -65,13 +67,22 @@ export const layer = Layer.effect(
     const wslEnvironment = yield* DesktopWslEnvironment.DesktopWslEnvironment;
     const appSettings = yield* DesktopAppSettings.DesktopAppSettings;
     const net = yield* NetService.NetService;
+    const windows = yield* ElectronWindow.ElectronWindow;
     // Serialize bootstrap and IPC reconciles so concurrent reads cannot register competing WSL instances.
     const reconcileMutex = yield* Semaphore.make(1);
 
     const preflightErrorRef = yield* Ref.make(Option.none<string>());
-    const ownershipRefusedRef = yield* Ref.make(
-      Option.none<DesktopBackendPool.BackendInstanceId>(),
-    );
+    const setPreflightError = (reason: Option.Option<string>) =>
+      Ref.getAndSet(preflightErrorRef, reason).pipe(
+        Effect.flatMap((previous) =>
+          Option.getOrNull(previous) === Option.getOrNull(reason)
+            ? Effect.void
+            : windows
+                .sendAll(IpcChannels.WSL_STATE_CHANGED_CHANNEL)
+                .pipe(Effect.ignoreCause({ log: true })),
+        ),
+      );
+    const refusedInstanceRef = yield* Ref.make(Option.none<DesktopBackendPool.BackendInstanceId>());
 
     const findExistingWslInstance = pool.list.pipe(
       Effect.map((instances) => instances.find((instance) => isWslInstanceId(instance.id))),
@@ -115,27 +126,26 @@ export const layer = Layer.effect(
         distro: input.distro ?? null,
       });
 
+      const recordRefusal = (reason: string) =>
+        Ref.set(refusedInstanceRef, Option.some(targetId)).pipe(
+          Effect.andThen(setPreflightError(Option.some(reason))),
+        );
       const instance = yield* pool
         .register({
           id: targetId,
           label: Effect.succeed(buildLabel(input.distro)),
           configResolve: configuration.resolveWsl({ port: allocatedPort, distro: input.distro }),
           onPreflightFailed: (failure) =>
-            Ref.set(preflightErrorRef, Option.some(failure.reason)).pipe(Effect.as(false)),
+            setPreflightError(Option.some(failure.reason)).pipe(Effect.as(false)),
+          onStartupFailure: (failure) =>
+            failure.kind === "incompatible-database" ? recordRefusal(failure.reason) : Effect.void,
           onStateDirOwned: () =>
-            Ref.set(ownershipRefusedRef, Option.some(targetId)).pipe(
-              Effect.andThen(
-                Ref.set(
-                  preflightErrorRef,
-                  Option.some(
-                    "Another T3 Code server is using this distro's T3 home, or an older background service is set up for it. Stop that server or pair with it, or try `t3 update` in the distro. If the older launcher cannot update, run `t3 service uninstall` and optionally reinstall with `t3 service install` from a current CLI in the distro. Use `npx t3@latest` if `t3` is missing or outdated, and pass `--base-dir` with the service's T3 home to each command.",
-                  ),
-                ),
-              ),
+            recordRefusal(
+              "Another T3 Code server is using this distro's T3 home, or an older background service is set up for it. Stop that server or pair with it, or try `t3 update` in the distro. If the older launcher cannot update, run `t3 service uninstall` and optionally reinstall with `t3 service install` from a current CLI in the distro. Use `npx t3@latest` if `t3` is missing or outdated, and pass `--base-dir` with the service's T3 home to each command.",
             ),
           onReady: () =>
-            Ref.set(ownershipRefusedRef, Option.none()).pipe(
-              Effect.andThen(Ref.set(preflightErrorRef, Option.none())),
+            Ref.set(refusedInstanceRef, Option.none()).pipe(
+              Effect.andThen(setPreflightError(Option.none())),
             ),
         })
         .pipe(
@@ -180,17 +190,17 @@ export const layer = Layer.effect(
         const isIdle =
           !snapshot.ready && Option.isNone(snapshot.activePid) && !snapshot.restartScheduled;
         if (isIdle) {
-          const refused = yield* Ref.get(ownershipRefusedRef);
+          const refused = yield* Ref.get(refusedInstanceRef);
           if (Option.isSome(refused) && refused.value === existingInstance.id) return;
           yield* logWslBackendInfo("retrying idle WSL backend", { id: existingInstance.id });
-          yield* Ref.set(preflightErrorRef, Option.none());
+          yield* setPreflightError(Option.none());
           yield* existingInstance.start;
         }
         return;
       }
 
-      yield* Ref.set(preflightErrorRef, Option.none());
-      yield* Ref.set(ownershipRefusedRef, Option.none());
+      yield* setPreflightError(Option.none());
+      yield* Ref.set(refusedInstanceRef, Option.none());
 
       if (Option.isSome(existingId)) {
         yield* logWslBackendInfo("tearing down WSL backend", { id: existingId.value });

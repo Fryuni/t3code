@@ -916,6 +916,14 @@ it.effect("a Check out in worktree launch skips the new-worktree start-from-remo
         McpToolAccess.HandlersLayer.layer(ProjectHandlers.layer).pipe(Layer.provide(dependencies)),
       ),
     );
+    const missing = yield* toolkit
+      .handle("t3_thread_launch", {
+        title: "Fix",
+        projectId,
+        workspaceStrategy: { type: "worktree", createBranch: false },
+      })
+      .pipe(Stream.unwrap, Stream.runCollect, Effect.provide(dependencies));
+    expect(missing.at(-1)?.result).toMatchObject({ code: "invalid_request" });
     const workspaceStrategy = { type: "worktree", baseRef: "main", createBranch: false } as const;
     yield* toolkit
       .handle("t3_thread_launch", { title: "Fix", projectId, workspaceStrategy })

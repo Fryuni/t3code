@@ -13,6 +13,8 @@ import type {
   DesktopBackendStartConfig,
 } from "../backend/DesktopBackendManager.ts";
 import * as DesktopServerExposure from "../backend/DesktopServerExposure.ts";
+import * as ElectronWindow from "../electron/ElectronWindow.ts";
+import * as IpcChannels from "../ipc/channels.ts";
 import * as DesktopAppSettings from "../settings/DesktopAppSettings.ts";
 import * as DesktopWslEnvironment from "./DesktopWslEnvironment.ts";
 import * as DesktopWslBackend from "./DesktopWslBackend.ts";
@@ -89,6 +91,7 @@ describe("DesktopWslBackend", () => {
     let registeredSpec: DesktopBackendPool.BackendInstanceSpec | undefined;
     let registeredWsl: DesktopBackendPool.DesktopBackendInstance | undefined;
     let startCount = 0;
+    const notifications: string[] = [];
     const primary = makeStubInstance({
       id: DesktopBackendPool.PRIMARY_INSTANCE_ID,
       label: "Windows",
@@ -164,8 +167,17 @@ describe("DesktopWslBackend", () => {
       assert.equal(startCount, 2);
       assert.deepEqual(yield* backend.lastPreflightError, Option.none());
       const nextSpec = registeredSpec;
-      if (nextSpec?.onStateDirOwned === undefined) throw new Error("Expected ownership callback");
-      yield* nextSpec.onStateDirOwned();
+      if (!nextSpec?.onStartupFailure) throw new Error("Expected startup failure callback");
+      notifications.length = 0;
+      yield* nextSpec.onStartupFailure({
+        kind: "incompatible-database",
+        reason: "Incompatible database",
+        output: "",
+      });
+      assert.deepEqual(notifications, [IpcChannels.WSL_STATE_CHANGED_CHANNEL]);
+      yield* backend.reconcile;
+      assert.equal(startCount, 2);
+      assert.deepEqual(yield* backend.lastPreflightError, Option.some("Incompatible database"));
       yield* settings.setWslBackendEnabled(false);
       yield* backend.reconcile;
       yield* settings.setWslBackendEnabled(true);
@@ -175,6 +187,18 @@ describe("DesktopWslBackend", () => {
     }).pipe(
       Effect.provide(
         DesktopWslBackend.layer.pipe(
+          Layer.provide(
+            Layer.effect(
+              ElectronWindow.ElectronWindow,
+              Effect.map(ElectronWindow.make, (windows) => ({
+                ...windows,
+                sendAll: (channel: string) =>
+                  Effect.sync(() => {
+                    notifications.push(channel);
+                  }),
+              })),
+            ),
+          ),
           Layer.provideMerge(layerPool),
           Layer.provideMerge(layerBackendConfiguration),
           Layer.provideMerge(layerServerExposure),

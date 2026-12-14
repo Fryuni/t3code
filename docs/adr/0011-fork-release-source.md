@@ -3,7 +3,7 @@
 - Status: accepted
 - Date: 2026-10-04
 - Tracking: [Fryuni/t3code#47](https://github.com/Fryuni/t3code/pull/47)
-- Compared with upstream: `pingdotgg/t3code` at `e9eb84cf3` (2026-12-12)
+- Compared with upstream: `pingdotgg/t3code` at `4c852816e` (2026-12-14)
 
 **Operational rule.** This feature and any reset or sync onto upstream must land on
 `main` in the same push, and
@@ -97,6 +97,9 @@ otherwise stays upstream's; upstream moved those rules there out of `AGENTS.md`
 now also builds the CLI single executable
 ([pingdotgg/t3code#41326](https://github.com/pingdotgg/t3code/pull/41326)); the fork has no build
 job, and its release workflow already builds that executable.
+The fork runs upstream's startup chunk budget check
+([pingdotgg/t3code#54937](https://github.com/pingdotgg/t3code/pull/54937)) against the
+build that Test Web already boots. It needs no separate Build job.
 The `ci-changes.cjs` script stays, because upstream's `vp run check:changed`
 ([pingdotgg/t3code#22767](https://github.com/pingdotgg/t3code/pull/22767)) reads the same
 mapping locally. Knip found some kept scripts only through the deleted workflows, so
@@ -210,7 +213,7 @@ own downgrade check and `--allow-downgrade`.
 ## Known caveats
 
 - **Version scheme.** The core comes from `apps/server/package.json`, `0.1.16` at
-  upstream `e9eb84cf3`, so builds are `0.1.16-fork.*`. A `-fork.` suffix is a semver
+  upstream `4c852816e`, so builds are `0.1.16-fork.*`. A `-fork.` suffix is a semver
   prerelease. These builds sort above earlier fork releases with a lower core but below
   upstream's stable `0.1.16`, while upstream labels newer code `0.1.17-nightly.*`. `cliReleaseChannelOf`
   classifies them as stable. The server-side re-target makes the order harmless for

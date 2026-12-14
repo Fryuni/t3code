@@ -1179,6 +1179,47 @@ it.effect("sends a repository named without its server where Settings says it go
   );
 });
 
+it.effect("ignores stale fj logins and uses a matching gt login only when gt is installed", () =>
+  Effect.gen(function* () {
+    const spec = yield* ForgejoSourceControlProvider.makeDiscovery;
+    assert.strictEqual(spec.type, "managed-cli");
+    if (spec.type !== "managed-cli") return;
+    const refine = spec.refineUnknownRemote({
+      cwd: "/repo",
+      context: {
+        provider: {
+          kind: SourceControlProviderKind.make("unknown"),
+          name: "forgejo.test",
+          baseUrl: "https://forgejo.test",
+        },
+        remoteName: "origin",
+        remoteUrl: "https://forgejo.test/git/maria/project.git",
+      },
+    });
+    assert.isNull(
+      yield* refine.pipe(Effect.provideService(SpawnExecutableResolution, () => undefined)),
+    );
+    const provider = yield* refine.pipe(
+      Effect.provideService(SpawnExecutableResolution, (command) =>
+        command === "gt" ? onPath(command) : undefined,
+      ),
+    );
+    assert.strictEqual(provider?.baseUrl, "https://forgejo.test/git");
+  }).pipe(
+    Effect.provide(
+      Layer.mergeAll(
+        TestSourceControlHost.layer({ process: { run: () => Effect.succeed(processOutput("")) } }),
+        Layer.mock(ForgejoCli.ForgejoCli)({
+          listLogins: ({ command }) => {
+            const url = command === "fj" ? "https://forgejo.test" : "https://forgejo.test/git";
+            return Effect.succeed([{ name: "maria", url, user: "maria", default: "true" }]);
+          },
+        }),
+      ),
+    ),
+  ),
+);
+
 it.effect(
   "treats a gt that is not the Gitea CLI as not installed, and a broken one as unknown",
   () => {
@@ -1745,6 +1786,9 @@ it.effect("resolves a remote rewritten by insteadOf through its configured web U
     // The configured URL names the login, so no server is asked which SSH host it advertises.
     assert.deepStrictEqual(requests, []);
   }).pipe(
+    Effect.provideService(SpawnExecutableResolution, (command) =>
+      command === "fj" ? onPath(command) : undefined,
+    ),
     Effect.provideService(
       FileSystem.FileSystem,
       FileSystem.makeNoop({
@@ -1864,6 +1908,9 @@ it.effect.each(["matching", "wrong-path", "wrong-port", "ambiguous", "unavailabl
       // Discovery and subsequent PR operations share the clone URL probe.
       assert.strictEqual(repositoryLookups, 2);
     }).pipe(
+      Effect.provideService(SpawnExecutableResolution, (command) =>
+        command === "fj" ? onPath(command) : undefined,
+      ),
       Effect.provideService(
         FileSystem.FileSystem,
         FileSystem.makeNoop({

@@ -193,6 +193,7 @@ jobs:
       - name: Boot the built web client
         run: |
           vp run --filter @t3tools/web build
+          node apps/web/scripts/verify-eager-chunks.ts
           node apps/web/scripts/verify-built-boot.ts
 
   # apps/server sets `fileParallelism: false`, so its test files run strictly
