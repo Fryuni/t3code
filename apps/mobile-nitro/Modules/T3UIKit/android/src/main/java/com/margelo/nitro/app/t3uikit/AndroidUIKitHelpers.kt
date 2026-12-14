@@ -447,14 +447,16 @@ internal object CacheFilePreviewer {
     if (paths.isEmpty()) return
     val base = File(activity.cacheDir, "t3code")
     val files = paths.map { rel -> File(base, rel.trimStart('/')) }
-    var currentIndex = startIndex.coerceIn(0, files.lastIndex)
-    val initialFile = files[currentIndex]
-    val initialExt = initialFile.extension.lowercase(Locale.ROOT)
+    val selected = startIndex.coerceIn(0, files.lastIndex)
     val playable = setOf("mp4", "mov", "webm", "mkv", "wav")
-    val isMedia = initialExt in playable || initialExt in setOf("jpg", "jpeg", "png", "webp", "gif", "bmp")
-
-    if (!isMedia) {
-      openExternally(activity, initialFile)
+    val images = setOf("jpg", "jpeg", "png", "webp", "gif", "bmp")
+    val pages = files.indices.filter { index ->
+      val ext = files[index].extension.lowercase(Locale.ROOT)
+      ext in playable || ext in images
+    }
+    var currentIndex = pages.indexOf(selected)
+    if (currentIndex < 0) {
+      openExternally(activity, files[selected])
       return
     }
 
@@ -495,7 +497,7 @@ internal object CacheFilePreviewer {
       orientation = LinearLayout.HORIZONTAL
       gravity = Gravity.CENTER
       setPadding(dp(12), dp(8), dp(12), dp(24))
-      visibility = if (files.size > 1) View.VISIBLE else View.GONE
+      visibility = if (pages.size > 1) View.VISIBLE else View.GONE
     }
     val prevBtn = MaterialButton(activity).apply { text = "Previous" }
     val counterView = TextView(activity).apply {
@@ -510,12 +512,13 @@ internal object CacheFilePreviewer {
 
     fun renderCurrent() {
       stage.removeAllViews()
-      val file = files[currentIndex]
-      val label = names.getOrNull(currentIndex)?.ifEmpty { file.name } ?: file.name
+      val fileIndex = pages[currentIndex]
+      val file = files[fileIndex]
+      val label = names.getOrNull(fileIndex)?.ifEmpty { file.name } ?: file.name
       titleView.text = label
-      counterView.text = "${currentIndex + 1} / ${files.size}"
+      counterView.text = "${currentIndex + 1} / ${pages.size}"
       prevBtn.isEnabled = currentIndex > 0
-      nextBtn.isEnabled = currentIndex < files.lastIndex
+      nextBtn.isEnabled = currentIndex < pages.lastIndex
       shareBtn.setOnClickListener { shareExistingFile(activity, file) }
 
       val ext = file.extension.lowercase(Locale.ROOT)
@@ -562,7 +565,7 @@ internal object CacheFilePreviewer {
       }
     }
     nextBtn.setOnClickListener {
-      if (currentIndex < files.lastIndex) {
+      if (currentIndex < pages.lastIndex) {
         currentIndex++
         renderCurrent()
       }
