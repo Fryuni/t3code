@@ -1786,6 +1786,9 @@ it.effect("resolves a remote rewritten by insteadOf through its configured web U
     // The configured URL names the login, so no server is asked which SSH host it advertises.
     assert.deepStrictEqual(requests, []);
   }).pipe(
+    Effect.provideService(SpawnExecutableResolution, (command) =>
+      command === "fj" ? onPath(command) : undefined,
+    ),
     Effect.provideService(
       FileSystem.FileSystem,
       FileSystem.makeNoop({
@@ -1905,6 +1908,9 @@ it.effect.each(["matching", "wrong-path", "wrong-port", "ambiguous", "unavailabl
       // Discovery and subsequent PR operations share the clone URL probe.
       assert.strictEqual(repositoryLookups, 2);
     }).pipe(
+      Effect.provideService(SpawnExecutableResolution, (command) =>
+        command === "fj" ? onPath(command) : undefined,
+      ),
       Effect.provideService(
         FileSystem.FileSystem,
         FileSystem.makeNoop({

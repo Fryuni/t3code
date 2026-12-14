@@ -63,6 +63,8 @@ the source control registry to recognize the remote and name the project's repos
 Upstream skips unavailable forge CLIs during discovery
 ([pingdotgg/t3code#54660](https://github.com/pingdotgg/t3code/pull/54660)). Keep that
 check before each login lookup and use the configured HTTP remote for the CLIs it finds.
+Tests for rewritten remotes and advertised SSH URLs supply their own `fj` lookup so
+they exercise login matching even on runners without Forgejo CLI.
 
 When updating from upstream, keep the configured-URL read ahead of login
 matching, the configured server in the registry's cache key, and the clone-host
