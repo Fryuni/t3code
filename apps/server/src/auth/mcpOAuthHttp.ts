@@ -20,6 +20,7 @@ import { DEFAULT_HOSTED_APP_URL } from "@t3tools/shared/connectAuth";
 
 import * as CloudLink from "../cloud/CloudLink.ts";
 import { agentApprovalAppUrlConfig } from "../cloud/publicConfig.ts";
+import * as ServerConfig from "../config.ts";
 import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
 import * as EnvironmentAuth from "./EnvironmentAuth.ts";
 import * as McpOAuth from "./McpOAuth.ts";
@@ -44,33 +45,11 @@ const noStore = HttpEffect.appendPreResponseHandler((_request, response) =>
   ),
 );
 
-const requestUrls = Effect.map(HttpServerRequest.HttpServerRequest, McpOAuth.requestUrls);
 const decodeAuthorizationRequest = Schema.decodeEffect(AuthMcpAuthorizationRequest);
 // Decoded by the handler so malformed metadata gets the RFC 7591 error, not HttpApi's empty 400.
 const decodeClientRegistration = Schema.decodeUnknownEffect(
   Schema.fromJsonString(AuthMcpClientRegistration),
 );
-
-/**
- * An unverified client or redirect is reported, never redirected; any other problem goes back to
- * the agent through its (verified) redirect URI.
- */
-const forwardedAuthorization =
-  /* Request instrumentation already owns the span; keep this helper in that context. */
-  Effect.fnUntraced(function* (
-    oauth: McpOAuth.McpOAuth["Service"],
-    request: AuthMcpAuthorizationRequest,
-  ) {
-    const urls = yield* requestUrls;
-    return yield* oauth.validateAuthorization({ urls, request }).pipe(
-      Effect.catchTags({
-        McpOAuthPageError: (error) =>
-          Effect.fail(new AuthMcpApprovalError({ message: error.description })),
-        McpOAuthRedirectError: (error) =>
-          Effect.succeed({ redirectTo: McpOAuth.redirectForError(error, urls.issuer) }),
-      }),
-    );
-  });
 
 export const layer = HttpApiBuilder.group(
   EnvironmentHttpApi,
@@ -79,7 +58,29 @@ export const layer = HttpApiBuilder.group(
     const oauth = yield* McpOAuth.McpOAuth;
     const environmentAuth = yield* EnvironmentAuth.EnvironmentAuth;
     const cloudLink = yield* CloudLink.CloudLink;
+    const serverConfig = yield* ServerConfig.ServerConfig;
     const serverEnvironment = yield* ServerEnvironment.ServerEnvironmentIdentity;
+    const requestUrls = (presentedResource?: string) =>
+      Effect.map(HttpServerRequest.HttpServerRequest, (request) =>
+        McpOAuth.requestUrls(request, serverConfig.publicUrl, presentedResource),
+      );
+    /**
+     * An unverified client or redirect is reported, never redirected; any other problem goes back
+     * to the agent through its (verified) redirect URI.
+     */
+    const forwardedAuthorization =
+      /* Request instrumentation already owns the span; keep this helper in that context. */
+      Effect.fnUntraced(function* (request: AuthMcpAuthorizationRequest) {
+        const urls = yield* requestUrls(request.resource);
+        return yield* oauth.validateAuthorization({ urls, request }).pipe(
+          Effect.catchTags({
+            McpOAuthPageError: (error) =>
+              Effect.fail(new AuthMcpApprovalError({ message: error.description })),
+            McpOAuthRedirectError: (error) =>
+              Effect.succeed({ redirectTo: McpOAuth.redirectForError(error, urls.issuer) }),
+          }),
+        );
+      });
     const hostedAppUrl = yield* agentApprovalAppUrlConfig.pipe(
       Effect.orElseSucceed(() => DEFAULT_HOSTED_APP_URL),
     );
@@ -101,13 +102,13 @@ export const layer = HttpApiBuilder.group(
         Effect.orElseSucceed(Option.none),
       );
     const protectedResource = () =>
-      requestUrls.pipe(Effect.map(McpOAuth.protectedResourceMetadata));
+      requestUrls().pipe(Effect.map(McpOAuth.protectedResourceMetadata));
 
     return handlers
       .handle("protectedResource", protectedResource)
       .handle("mcpProtectedResource", protectedResource)
       .handle("authorizationServer", () =>
-        requestUrls.pipe(Effect.map(McpOAuth.authorizationServerMetadata)),
+        requestUrls().pipe(Effect.map(McpOAuth.authorizationServerMetadata)),
       )
       .handleRaw("register", ({ request }) =>
         request.text.pipe(
@@ -134,11 +135,12 @@ export const layer = HttpApiBuilder.group(
       )
       .handleRaw("authorize", ({ request }) =>
         Effect.gen(function* () {
-          const urls = yield* requestUrls;
-          const url = new URL(request.url, urls.issuer);
+          const baseUrls = yield* requestUrls();
+          const url = new URL(request.url, baseUrls.issuer);
           const authorizationRequest = yield* decodeAuthorizationRequest(
             Object.fromEntries(url.searchParams),
           ).pipe(Effect.orDie);
+          const urls = yield* requestUrls(authorizationRequest.resource);
           const authorization = yield* oauth
             .validateAuthorization({ urls, request: authorizationRequest })
             .pipe(Effect.result);
@@ -167,15 +169,14 @@ export const layer = HttpApiBuilder.group(
       )
       .handle("approval", ({ payload, request }) =>
         Effect.gen(function* () {
-          const resolved = yield* forwardedAuthorization(oauth, payload);
+          const resolved = yield* forwardedAuthorization(payload);
           if ("redirectTo" in resolved) return resolved;
-          const urls = yield* requestUrls;
           const session = yield* oauth.approvingSession(request, resolved);
           yield* noStore;
           return {
             clientName: resolved.client.name,
             redirectHost: new URL(resolved.redirectUri).host,
-            environmentHost: new URL(urls.issuer).host,
+            environmentHost: new URL(resolved.issuer).host,
             ...(oauth.runtimeModeCeiling === undefined
               ? {}
               : { runtimeModeCeiling: oauth.runtimeModeCeiling }),
@@ -192,7 +193,7 @@ export const layer = HttpApiBuilder.group(
       )
       .handle("decision", ({ payload, request }) =>
         Effect.gen(function* () {
-          const resolved = yield* forwardedAuthorization(oauth, payload.authorization);
+          const resolved = yield* forwardedAuthorization(payload.authorization);
           if ("redirectTo" in resolved) return resolved;
           yield* noStore;
           const { decision } = payload;
@@ -206,7 +207,11 @@ export const layer = HttpApiBuilder.group(
       .handle("token", ({ payload, request }) =>
         Effect.gen(function* () {
           yield* noStore;
-          return yield* oauth.exchangeCode({ request, urls: yield* requestUrls, token: payload });
+          return yield* oauth.exchangeCode({
+            request,
+            urls: yield* requestUrls(payload.resource),
+            token: payload,
+          });
         }),
       )
       .handle("revoke", ({ payload }) =>

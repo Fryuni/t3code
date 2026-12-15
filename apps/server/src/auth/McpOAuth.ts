@@ -47,7 +47,7 @@ import {
   deriveAuthClientMetadata,
   timingSafeEqualBase64Url,
 } from "./utils.ts";
-import { requestUrl } from "../requestUrl.ts";
+import { requestOrigin, requestUrl } from "../requestUrl.ts";
 
 // Request-derived origins support loopback, Tailscale and tunnels.
 // Signed client metadata keeps unauthenticated registration stateless.
@@ -73,11 +73,21 @@ export interface McpOAuthUrls {
   readonly resource: string;
 }
 
-export const requestUrls = (request: HttpServerRequest.HttpServerRequest): McpOAuthUrls => {
-  const origin = Option.match(requestUrl(request), {
-    onNone: () => "http://localhost",
-    onSome: (url) => url.origin,
-  });
+export const requestUrls = (
+  request: HttpServerRequest.HttpServerRequest,
+  publicUrl?: URL | undefined,
+  presentedResource?: string | undefined,
+): McpOAuthUrls => {
+  if (presentedResource !== undefined) {
+    const direct = Option.getOrUndefined(requestUrl(request));
+    if (direct !== undefined) {
+      const directUrls = { issuer: direct.origin, resource: `${direct.origin}/mcp` };
+      if (sameResource(directUrls, presentedResource)) {
+        return directUrls;
+      }
+    }
+  }
+  const origin = Option.getOrElse(requestOrigin(request, publicUrl), () => "http://localhost");
   return { issuer: origin, resource: `${origin}/mcp` };
 };
 
@@ -560,13 +570,22 @@ const make = Effect.gen(function* () {
         return [found, next] as const;
       });
       const now = yield* Clock.currentTimeMillis;
+      // When the token request omits `resource`, honor a direct-origin match alongside the proxy origin.
+      const direct = Option.getOrUndefined(requestUrl(request));
+      const matchedUrls =
+        token.resource === undefined &&
+        pending !== undefined &&
+        direct !== undefined &&
+        pending.resource === `${direct.origin}/mcp`
+          ? { issuer: direct.origin, resource: `${direct.origin}/mcp` }
+          : urls;
       if (
         pending === undefined ||
         pending.expiresAtMs <= now ||
         pending.clientId !== clientId ||
         pending.redirectUri !== redirectUri ||
-        pending.resource !== urls.resource ||
-        !sameResource(urls, token.resource) ||
+        pending.resource !== matchedUrls.resource ||
+        !sameResource(matchedUrls, token.resource) ||
         !(yield* pkceVerifies(verifier, pending.codeChallenge)) ||
         (pending.peerLink && linksDisabled !== undefined)
       ) {

@@ -125,12 +125,15 @@ import { MessageToolkit } from "./toolkits/message/tools.ts";
 import * as MessageHandlers from "./toolkits/message/handlers.ts";
 import { HtmlPreviewTool, HtmlPreviewToolkit, HtmlRenderToolkit } from "./toolkits/html/tools.ts";
 import { MCP_HTTP_PATH } from "../httpCors.ts";
-import { requestUrl } from "../requestUrl.ts";
+import { requestOrigin, requestUrl } from "../requestUrl.ts";
 import { routineSpan } from "@t3tools/shared/observability";
 
-const mcpResourceMetadataUrl = (request: HttpServerRequest.HttpServerRequest) =>
-  requestUrl(request).pipe(
-    Option.map((url) => `${url.origin}/.well-known/oauth-protected-resource/mcp`),
+const mcpResourceMetadataUrl = (
+  request: HttpServerRequest.HttpServerRequest,
+  publicUrl?: URL | undefined,
+) =>
+  requestOrigin(request, publicUrl).pipe(
+    Option.map((origin) => `${origin}/.well-known/oauth-protected-resource/mcp`),
   );
 
 /** Launched agents cannot open OAuth browsers; OAuth would mint credentials outliving their session. */
@@ -138,9 +141,10 @@ const unauthorized = (input: {
   readonly request: HttpServerRequest.HttpServerRequest;
   readonly presentedToken: boolean;
   readonly offerOAuth: boolean;
+  readonly publicUrl?: URL | undefined;
 }) => {
   const metadataUrl = input.offerOAuth
-    ? Option.getOrUndefined(mcpResourceMetadataUrl(input.request))
+    ? Option.getOrUndefined(mcpResourceMetadataUrl(input.request, input.publicUrl))
     : undefined;
   const challenge = [
     "Bearer",
@@ -322,6 +326,8 @@ const FORGE_LOOKUP_WAIT = Duration.seconds(1);
 const makeMcpAuthMiddleware = Effect.gen(function* () {
   const registry = yield* McpSessionRegistry.McpSessionRegistry;
   const clients = yield* Effect.serviceOption(McpClientAuthenticator);
+  const serverConfig = yield* Effect.serviceOption(ServerConfig.ServerConfig);
+  const publicUrl = Option.getOrUndefined(serverConfig)?.publicUrl;
   const serverSettings = yield* ServerSettings.ServerSettingsService;
   const runtimeModeCeiling = serverSettings.managedPolicy?.limits?.maxRuntimeMode;
   const linksDisabled = managedCapabilityDenial(serverSettings.managedPolicy, "linkedEnvironments");
@@ -410,6 +416,7 @@ const makeMcpAuthMiddleware = Effect.gen(function* () {
         request,
         presentedToken: token.length > 0,
         offerOAuth: Option.isSome(clients) && !looksLikeProviderToken(token),
+        publicUrl,
       });
     }
     const asked = withModeLimit(
@@ -422,7 +429,12 @@ const makeMcpAuthMiddleware = Effect.gen(function* () {
     if (limited.client?.linked === true && linksDisabled !== undefined) {
       return linkedEnvironmentsOff;
     }
-    const origin = Option.getOrUndefined(Option.map(requestUrl(request), (url) => url.origin));
+    // Local thread agents reach the loopback listener directly; outside and linked clients arrive through any proxy.
+    const origin = Option.getOrUndefined(
+      limited.client === undefined
+        ? Option.map(requestUrl(request), (url) => url.origin)
+        : requestOrigin(request, publicUrl),
+    );
     // A hung forge CLI must not hold the request past the client's connect timeout, and an
     // abandoned wait must not interrupt the lookup, or every retry starts it over.
     const forge =
