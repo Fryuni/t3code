@@ -570,13 +570,22 @@ const make = Effect.gen(function* () {
         return [found, next] as const;
       });
       const now = yield* Clock.currentTimeMillis;
+      // When the token request omits `resource`, honor a direct-origin match alongside the proxy origin.
+      const direct = Option.getOrUndefined(requestUrl(request));
+      const matchedUrls =
+        token.resource === undefined &&
+        pending !== undefined &&
+        direct !== undefined &&
+        pending.resource === `${direct.origin}/mcp`
+          ? { issuer: direct.origin, resource: `${direct.origin}/mcp` }
+          : urls;
       if (
         pending === undefined ||
         pending.expiresAtMs <= now ||
         pending.clientId !== clientId ||
         pending.redirectUri !== redirectUri ||
-        pending.resource !== urls.resource ||
-        !sameResource(urls, token.resource) ||
+        pending.resource !== matchedUrls.resource ||
+        !sameResource(matchedUrls, token.resource) ||
         !(yield* pkceVerifies(verifier, pending.codeChallenge)) ||
         (pending.peerLink && linksDisabled !== undefined)
       ) {

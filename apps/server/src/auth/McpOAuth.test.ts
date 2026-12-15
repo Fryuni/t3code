@@ -1052,6 +1052,41 @@ it.live(
           );
           expect(loopbackToken.status).toBe(200);
 
+          // Same loopback authorization still exchanges when `/token` omits `resource` on that origin.
+          const loopbackNoResourcePairing = yield* auth.issuePairingCredential({
+            access: "auto",
+            purpose: "peer-link",
+          });
+          const loopbackNoResourceDecided = yield* handler(
+            proxied("/oauth/mcp/decision", "127.0.0.1:45678", {
+              method: "POST",
+              headers: { "content-type": "application/json" },
+              body: encodeJson({
+                authorization: loopbackAuthorization,
+                decision: {
+                  _tag: "pairing-code",
+                  access: "auto",
+                  code: loopbackNoResourcePairing.credential,
+                },
+              }),
+            }),
+          ).pipe(Effect.flatMap(json<{ redirectTo?: string }>));
+          const loopbackNoResourceCode = new URL(
+            loopbackNoResourceDecided.redirectTo!,
+          ).searchParams.get("code")!;
+          const loopbackNoResourceToken = yield* handler(
+            proxied("/oauth/mcp/token", "127.0.0.1:45678", {
+              ...form({
+                grant_type: "authorization_code",
+                code: loopbackNoResourceCode,
+                redirect_uri: loopbackAuthorization.redirect_uri,
+                client_id: registered.client_id,
+                code_verifier: verifier,
+              }),
+            }),
+          );
+          expect(loopbackNoResourceToken.status).toBe(200);
+
           // Distinct external origins (e.g. T3 Connect or Tailscale Serve) keep their own origin.
           const tunnelMetadata = yield* json<Record<string, unknown>>(
             yield* handler(at("/.well-known/oauth-protected-resource/mcp")),
