@@ -37,21 +37,26 @@ not change the bind address. When it is set:
   [`requestOrigin`](../../apps/server/src/requestUrl.ts) resolves to `publicUrl`
   when a request arrives with a loopback `Host` (because the proxy rewrote
   `Host` to the loopback listener) or with the public URL's hostname and either
-  its port or no explicit port (because the proxy omitted `X-Forwarded-Proto:
-  https` or stripped the non-default port as nginx `Host $host` does), while
-  keeping distinct origins such as T3 Connect tunnels or Tailscale Serve intact.
+  its port or no explicit port when `Host` was forwarded over HTTP or with a
+  non-default HTTPS port stripped (as nginx `Host $host` does), while keeping
+  distinct origins such as T3 Connect tunnels or an HTTPS Tailscale Serve origin
+  on the same hostname intact.
   [`McpOAuth`](../../apps/server/src/auth/McpOAuth.ts) and
   [`mcpOAuthHttp`](../../apps/server/src/auth/mcpOAuthHttp.ts) use it for
   discovery metadata, authorization `resource` validation, and token exchange so
-  peer linking does not fail with `"This server only issues tokens for http://localhost:.../mcp."`.
+  peer linking does not fail with `"This server only issues tokens for http://localhost:.../mcp."`,
+  while still honoring an explicit `resource` matching the request's direct
+  origin (such as an SSH-forwarded loopback peer link) across authorization and
+  token exchange.
   [`McpHttpServer`](../../apps/server/src/mcp/McpHttpServer.ts) uses it for
   `WWW-Authenticate` `resource_metadata` and outside/linked client upload URLs
   (local in-thread agents keep the loopback origin). On clients,
   [`linkableMachines`](../../packages/client-runtime/src/linkRequest.ts) lists a
-  non-loopback `serverConfig.publicUrl` ahead of `directEndpoints` and saved
-  routes (deduplicated by origin), so link pickers, batch linking, link-back
-  offers, and the Environments map have a reachable address even when the client
-  connects over loopback or SSH.
+  peer-linkable (non-loopback HTTPS or Tailscale HTTP) `serverConfig.publicUrl`
+  ahead of `directEndpoints` and saved routes (deduplicated by origin), so link
+  pickers, batch linking, link-back offers, and the Environments map have a
+  reachable address even when the client connects over loopback or SSH, without
+  offering plain LAN HTTP public URLs that `PeerLinks` refuses.
 
 It accepts only an HTTP(S) origin with no credentials, path, query, or fragment.
 The web app, `/ws`, `/api`, `/oauth`, and `/.well-known` are all mounted at the

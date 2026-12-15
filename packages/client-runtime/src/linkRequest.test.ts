@@ -189,7 +189,7 @@ describe("linkableMachines", () => {
     ]);
   });
 
-  it("includes a non-loopback publicUrl ahead of direct and saved addresses, once per origin", () => {
+  it("includes a peer-linkable publicUrl ahead of direct and saved addresses, once per origin", () => {
     const here = presentation("environment-here", "Here", { saved: ["http://localhost:3773"] });
     const proxied = presentation("environment-proxied", "Proxied", {
       saved: ["http://127.0.0.1:3773", "https://proxied.example.com"],
@@ -200,12 +200,27 @@ describe("linkableMachines", () => {
       saved: ["http://127.0.0.1:3773"],
       publicUrl: "https://behind-proxy.example.com/",
     });
+    const tailnetHttpPublic = presentation("environment-tailnet-http", "TailnetHttp", {
+      saved: ["http://127.0.0.1:3773"],
+      publicUrl: "http://box.tailnet.ts.net:3773/",
+    });
+    const lanHttpPublic = presentation("environment-lan-http", "LanHttp", {
+      saved: ["http://127.0.0.1:3773"],
+      publicUrl: "http://proxy.lan/",
+    });
     const loopbackPublic = presentation("environment-local-proxy", "LocalProxy", {
       saved: ["http://127.0.0.1:3773"],
       publicUrl: "http://localhost:8080/",
     });
     const listed = linkableMachines({
-      environments: [here, proxied, loopbackSavedOnly, loopbackPublic],
+      environments: [
+        here,
+        proxied,
+        loopbackSavedOnly,
+        tailnetHttpPublic,
+        lanHttpPublic,
+        loopbackPublic,
+      ],
       threadEnvironmentId: here.environmentId,
       links: [],
       connect: new Map(),
@@ -216,6 +231,12 @@ describe("linkableMachines", () => {
     expect(
       listed.find((machine) => machine.environmentId === loopbackSavedOnly.environmentId)?.urls,
     ).toEqual(["https://behind-proxy.example.com/"]);
+    expect(
+      listed.find((machine) => machine.environmentId === tailnetHttpPublic.environmentId)?.urls,
+    ).toEqual(["http://box.tailnet.ts.net:3773/"]);
+    expect(
+      listed.find((machine) => machine.environmentId === lanHttpPublic.environmentId)?.urls,
+    ).toEqual([]);
     expect(
       listed.find((machine) => machine.environmentId === loopbackPublic.environmentId)?.urls,
     ).toEqual([]);

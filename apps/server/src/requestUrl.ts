@@ -31,6 +31,8 @@ export const requestOrigin = (
         publicUrl !== undefined &&
         (isLocalLoopbackHost(url.hostname) ||
           (url.hostname === publicUrl.hostname &&
+            (url.protocol === "http:" ||
+              (publicUrl.protocol === "https:" && publicUrl.port !== "")) &&
             (url.port === "" || url.port === effectivePort(publicUrl))))
       ) {
         return Option.some(publicUrl.origin);

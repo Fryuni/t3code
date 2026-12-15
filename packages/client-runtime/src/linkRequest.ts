@@ -10,7 +10,7 @@ import {
   resolveEnvironmentMachineKind,
   type ServerConfig,
 } from "@t3tools/contracts";
-import { isLocalLoopbackHost } from "@t3tools/shared/hostClassification";
+import { isLocalLoopbackHost, isTailnetHost } from "@t3tools/shared/hostClassification";
 import * as Option from "effect/Option";
 
 import {
@@ -111,6 +111,15 @@ const isLoopbackUrl = (url: string) => {
   return hostname !== undefined && isLocalLoopbackHost(hostname);
 };
 
+/** Peer linking only accepts HTTPS or encrypted Tailscale HTTP beyond loopback. */
+const isPeerLinkablePublicUrl = (url: string) => {
+  const parsed = parsedUrl(url);
+  if (parsed === undefined || isLocalLoopbackHost(parsed.hostname)) return false;
+  return (
+    parsed.protocol === "https:" || (parsed.protocol === "http:" && isTailnetHost(parsed.hostname))
+  );
+};
+
 /**
  * The catalog's machines other than the thread's own, in catalog order, then those only T3
  * Connect knows. `links` are the thread environment's; an expired one no longer counts as
@@ -134,7 +143,7 @@ export function linkableMachines(input: {
     .map((environment) => {
       const publicUrl = environment.serverConfig?.publicUrl;
       const reported = [
-        ...(publicUrl === undefined ? [] : [publicUrl]),
+        ...(publicUrl !== undefined && isPeerLinkablePublicUrl(publicUrl) ? [publicUrl] : []),
         ...(environment.serverConfig?.directEndpoints ?? []).map(
           (endpoint) => endpoint.httpBaseUrl,
         ),

@@ -60,9 +60,10 @@ export const layer = HttpApiBuilder.group(
     const cloudLink = yield* CloudLink.CloudLink;
     const serverConfig = yield* ServerConfig.ServerConfig;
     const serverEnvironment = yield* ServerEnvironment.ServerEnvironmentIdentity;
-    const requestUrls = Effect.map(HttpServerRequest.HttpServerRequest, (request) =>
-      McpOAuth.requestUrls(request, serverConfig.publicUrl),
-    );
+    const requestUrls = (presentedResource?: string) =>
+      Effect.map(HttpServerRequest.HttpServerRequest, (request) =>
+        McpOAuth.requestUrls(request, serverConfig.publicUrl, presentedResource),
+      );
     /**
      * An unverified client or redirect is reported, never redirected; any other problem goes back
      * to the agent through its (verified) redirect URI.
@@ -70,7 +71,7 @@ export const layer = HttpApiBuilder.group(
     const forwardedAuthorization =
       /* Request instrumentation already owns the span; keep this helper in that context. */
       Effect.fnUntraced(function* (request: AuthMcpAuthorizationRequest) {
-        const urls = yield* requestUrls;
+        const urls = yield* requestUrls(request.resource);
         return yield* oauth.validateAuthorization({ urls, request }).pipe(
           Effect.catchTags({
             McpOAuthPageError: (error) =>
@@ -101,13 +102,13 @@ export const layer = HttpApiBuilder.group(
         Effect.orElseSucceed(Option.none),
       );
     const protectedResource = () =>
-      requestUrls.pipe(Effect.map(McpOAuth.protectedResourceMetadata));
+      requestUrls().pipe(Effect.map(McpOAuth.protectedResourceMetadata));
 
     return handlers
       .handle("protectedResource", protectedResource)
       .handle("mcpProtectedResource", protectedResource)
       .handle("authorizationServer", () =>
-        requestUrls.pipe(Effect.map(McpOAuth.authorizationServerMetadata)),
+        requestUrls().pipe(Effect.map(McpOAuth.authorizationServerMetadata)),
       )
       .handleRaw("register", ({ request }) =>
         request.text.pipe(
@@ -134,11 +135,12 @@ export const layer = HttpApiBuilder.group(
       )
       .handleRaw("authorize", ({ request }) =>
         Effect.gen(function* () {
-          const urls = yield* requestUrls;
-          const url = new URL(request.url, urls.issuer);
+          const baseUrls = yield* requestUrls();
+          const url = new URL(request.url, baseUrls.issuer);
           const authorizationRequest = yield* decodeAuthorizationRequest(
             Object.fromEntries(url.searchParams),
           ).pipe(Effect.orDie);
+          const urls = yield* requestUrls(authorizationRequest.resource);
           const authorization = yield* oauth
             .validateAuthorization({ urls, request: authorizationRequest })
             .pipe(Effect.result);
@@ -205,7 +207,11 @@ export const layer = HttpApiBuilder.group(
       .handle("token", ({ payload, request }) =>
         Effect.gen(function* () {
           yield* noStore;
-          return yield* oauth.exchangeCode({ request, urls: yield* requestUrls, token: payload });
+          return yield* oauth.exchangeCode({
+            request,
+            urls: yield* requestUrls(payload.resource),
+            token: payload,
+          });
         }),
       )
       .handle("revoke", ({ payload }) =>

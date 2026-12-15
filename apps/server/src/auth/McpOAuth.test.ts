@@ -1010,11 +1010,74 @@ it.live(
           );
           expect(tokenResponse.status).toBe(200);
 
+          // Explicit loopback peer link (e.g. SSH forward) still succeeds on its own loopback resource.
+          const loopbackOrigin = "http://127.0.0.1:45678";
+          const loopbackPairing = yield* auth.issuePairingCredential({
+            access: "auto",
+            purpose: "peer-link",
+          });
+          const loopbackAuthorization = {
+            ...authorizeParams(registered.client_id, "http://127.0.0.1/t3code-peer-link"),
+            resource: `${loopbackOrigin}/mcp`,
+          };
+          const loopbackDecided = yield* handler(
+            proxied("/oauth/mcp/decision", "127.0.0.1:45678", {
+              method: "POST",
+              headers: { "content-type": "application/json" },
+              body: encodeJson({
+                authorization: loopbackAuthorization,
+                decision: {
+                  _tag: "pairing-code",
+                  access: "auto",
+                  code: loopbackPairing.credential,
+                },
+              }),
+            }),
+          ).pipe(Effect.flatMap(json<{ redirectTo?: string }>));
+          const loopbackCallback = new URL(loopbackDecided.redirectTo!);
+          expect(loopbackCallback.searchParams.get("error")).toBeNull();
+          expect(loopbackCallback.searchParams.get("iss")).toBe(loopbackOrigin);
+          const loopbackCode = loopbackCallback.searchParams.get("code")!;
+          const loopbackToken = yield* handler(
+            proxied("/oauth/mcp/token", "127.0.0.1:45678", {
+              ...form({
+                grant_type: "authorization_code",
+                code: loopbackCode,
+                redirect_uri: loopbackAuthorization.redirect_uri,
+                client_id: registered.client_id,
+                code_verifier: verifier,
+                resource: `${loopbackOrigin}/mcp`,
+              }),
+            }),
+          );
+          expect(loopbackToken.status).toBe(200);
+
           // Distinct external origins (e.g. T3 Connect or Tailscale Serve) keep their own origin.
           const tunnelMetadata = yield* json<Record<string, unknown>>(
             yield* handler(at("/.well-known/oauth-protected-resource/mcp")),
           );
           expect(tunnelMetadata).toMatchObject({
+            resource: `${ORIGIN}/mcp`,
+            authorization_servers: [ORIGIN],
+          });
+        }),
+      notLinked,
+      publicUrl,
+    );
+  },
+);
+
+it.live(
+  "preserves an explicitly forwarded HTTPS origin on the same hostname as an HTTP --public-url",
+  () => {
+    const publicUrl = new URL("http://box.example.ts.net:3773");
+    return withRoutes(
+      (handler) =>
+        Effect.gen(function* () {
+          const serveMetadata = yield* json<Record<string, unknown>>(
+            yield* handler(at("/.well-known/oauth-protected-resource/mcp")),
+          );
+          expect(serveMetadata).toMatchObject({
             resource: `${ORIGIN}/mcp`,
             authorization_servers: [ORIGIN],
           });

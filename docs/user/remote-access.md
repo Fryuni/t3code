@@ -63,7 +63,7 @@ t3 serve --host 127.0.0.1 --public-url https://t3.example.com
 ```
 
 - Use an HTTP(S) origin, optionally with a port, and no path, query, fragment, or credentials; T3 Code must be served at its root. Forward both HTTP and WebSocket requests. T3 Code does not check that the address works.
-- Startup pairing links, QR codes, `t3 pair`, links from **Settings → Connections**, environment linking, and MCP OAuth use it (`t3 pair --tailscale` still uses Tailscale). `app.t3.codes` needs an `https://` address.
+- Startup pairing links, QR codes, `t3 pair`, links from **Settings → Connections**, environment linking, and MCP OAuth use it (`t3 pair --tailscale` still uses Tailscale). `app.t3.codes` needs an `https://` address, and environment linking needs `https://` or a Tailscale address.
 - `T3CODE_PUBLIC_URL` in the server's environment works too (the flag wins), and is how the desktop app picks it up; a desktop app opened from the dock, Start menu, or a launcher does not read shell profiles. For the [background service](./background-service.md), put `T3CODE_PUBLIC_URL` and `T3CODE_HOST=127.0.0.1` in `service.env`.
 - Browsers paired before may need to pair again once. Restart the server to change or remove the address.
 
