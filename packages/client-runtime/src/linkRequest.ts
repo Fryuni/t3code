@@ -132,14 +132,30 @@ export function linkableMachines(input: {
   const saved = input.environments
     .filter((environment) => environment.environmentId !== input.threadEnvironmentId)
     .map((environment) => {
-      const reported = (environment.serverConfig?.directEndpoints ?? []).map(
-        (endpoint) => endpoint.httpBaseUrl,
-      );
+      const publicUrl = environment.serverConfig?.publicUrl;
+      const reported = [
+        ...(publicUrl === undefined ? [] : [publicUrl]),
+        ...(environment.serverConfig?.directEndpoints ?? []).map(
+          (endpoint) => endpoint.httpBaseUrl,
+        ),
+      ];
       const routes = connectionRoutes(environment.entry).flatMap((route) => {
         const url = route.target._tag === "RelayConnectionTarget" ? null : routeHttpBaseUrl(route);
         return url === null ? [] : [url];
       });
       const connect = input.connect.get(environment.environmentId)?.environment.endpoint;
+      const seenOrigins = new Set<string>();
+      const urls = [
+        ...reported,
+        ...routes,
+        ...(connect === undefined ? [] : [connect.httpBaseUrl]),
+      ].filter((url) => {
+        if (isLoopbackUrl(url)) return false;
+        const key = originOf(url) ?? url;
+        if (seenOrigins.has(key)) return false;
+        seenOrigins.add(key);
+        return true;
+      });
       return {
         environmentId: environment.environmentId,
         label: environment.entry.target.label,
@@ -148,13 +164,7 @@ export function linkableMachines(input: {
         connectOnly: false,
         linked: linkedIds.has(environment.environmentId),
         saved: { enabled: environment.entry.enabled, connection: environment.connection },
-        urls: [
-          ...new Set([
-            ...reported,
-            ...routes,
-            ...(connect === undefined ? [] : [connect.httpBaseUrl]),
-          ]),
-        ].filter((url) => !isLoopbackUrl(url)),
+        urls,
       };
     });
   const savedIds = new Set<string>(saved.map((machine) => machine.environmentId));

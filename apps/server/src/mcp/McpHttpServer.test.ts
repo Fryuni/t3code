@@ -1211,6 +1211,56 @@ it.effect("accepts case-insensitive MCP bearer schemes and diagnoses rejected cr
   );
 });
 
+const prepareAttachmentUpload = (
+  httpClient: HttpClient.HttpClient,
+  token: string,
+  proxyHeaders: Record<string, string> = {},
+) =>
+  Effect.gen(function* () {
+    const headers = {
+      accept: "application/json, text/event-stream",
+      authorization: `Bearer ${token}`,
+      ...proxyHeaders,
+    };
+    const initialize = yield* httpClient.post("/mcp", {
+      headers,
+      body: HttpBody.text(
+        `{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"probe","version":"1.0.0"}}}`,
+        "application/json",
+      ),
+    });
+    const response = yield* httpClient.post("/mcp", {
+      headers: {
+        ...headers,
+        "mcp-session-id": initialize.headers["mcp-session-id"]!,
+        "mcp-protocol-version": "2025-06-18",
+      },
+      body: HttpBody.text(
+        JSON.stringify({
+          jsonrpc: "2.0",
+          id: 2,
+          method: "tools/call",
+          params: {
+            name: "t3_attachment_prepare_upload",
+            arguments: {
+              upload: {
+                type: "image",
+                name: "shot.png",
+                mimeType: "image/png",
+                sizeBytes: 6,
+              },
+            },
+          },
+        }),
+        "application/json",
+      ),
+    });
+    const body = (yield* response.json) as {
+      result: { structuredContent: { uploadUrl: string } };
+    };
+    return body.result.structuredContent;
+  });
+
 it.effect("gives outside clients an upload URL on the origin their request reached", () =>
   Effect.scoped(
     Effect.gen(function* () {
@@ -1255,61 +1305,111 @@ it.effect("gives outside clients an upload URL on the origin their request reach
         Layer.build,
       );
       const httpClient = yield* HttpClient.HttpClient;
-      const prepareUpload = (proxyHeaders: Record<string, string>) =>
-        Effect.gen(function* () {
-          const headers = {
-            accept: "application/json, text/event-stream",
-            authorization: `Bearer ${token}`,
-            ...proxyHeaders,
-          };
-          const initialize = yield* httpClient.post("/mcp", {
-            headers,
-            body: HttpBody.text(
-              `{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"probe","version":"1.0.0"}}}`,
-              "application/json",
-            ),
-          });
-          const response = yield* httpClient.post("/mcp", {
-            headers: {
-              ...headers,
-              "mcp-session-id": initialize.headers["mcp-session-id"]!,
-              "mcp-protocol-version": "2025-06-18",
-            },
-            body: HttpBody.text(
-              JSON.stringify({
-                jsonrpc: "2.0",
-                id: 2,
-                method: "tools/call",
-                params: {
-                  name: "t3_attachment_prepare_upload",
-                  arguments: {
-                    upload: {
-                      type: "image",
-                      name: "shot.png",
-                      mimeType: "image/png",
-                      sizeBytes: 6,
-                    },
-                  },
-                },
-              }),
-              "application/json",
-            ),
-          });
-          const body = (yield* response.json) as {
-            result: { structuredContent: { uploadUrl: string } };
-          };
-          return body.result.structuredContent;
-        });
 
-      const direct = yield* prepareUpload({});
+      const direct = yield* prepareAttachmentUpload(httpClient, token);
       const { address } = yield* HttpServer.HttpServer;
       if (!NetAddress.isInetAddress(address)) throw new Error("Expected a TCP test server");
       expect(new URL(direct.uploadUrl).origin).toBe(`http://127.0.0.1:${address.port}`);
 
-      const proxied = yield* prepareUpload({ "x-forwarded-proto": "https" });
+      const proxied = yield* prepareAttachmentUpload(httpClient, token, {
+        "x-forwarded-proto": "https",
+      });
       expect(new URL(proxied.uploadUrl).protocol).toBe("https:");
     }),
   ).pipe(Effect.provide(NodeHttpServer.layerTest)),
+);
+
+it.effect(
+  "uses --public-url for outside MCP metadata and upload URLs, not local thread agents",
+  () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const publicUrl = new URL("https://t3.internal.example");
+        const outsideToken = "outsidePublicUrlToken";
+        const localToken = "localThreadAgentToken";
+        const outsideScope: McpInvocationContext.McpInvocationScope = {
+          environmentId,
+          requestNamespace: `client:${outsideToken}`,
+          thread: undefined,
+          client: {
+            sessionId: outsideToken,
+            label: "T3 Code · Peer",
+            access: "full-access",
+            linked: true,
+          },
+          capabilities: new Set(["orchestration"]),
+          issuedAt: 1,
+        };
+        const localScope: McpInvocationContext.McpThreadInvocationScope = {
+          environmentId,
+          requestNamespace: localToken,
+          thread: {
+            threadId: ThreadId.make("thread-local-upload"),
+            providerSessionId: localToken,
+            providerInstanceId: ProviderInstanceId.make("codex"),
+          },
+          client: undefined,
+          capabilities: new Set(["orchestration"]),
+          issuedAt: 1,
+        };
+        const configLayer = Layer.effect(
+          ServerConfig.ServerConfig,
+          Effect.map(ServerConfig.ServerConfig, (config) => ({ ...config, publicUrl })),
+        ).pipe(
+          Layer.provide(ServerConfig.layerTest(process.cwd(), { prefix: "t3-mcp-public-url-" })),
+        );
+        const serverLayer = McpHttpServer.layerMcpTransport(
+          McpHttpServer.layerAttachmentToolkit,
+        ).pipe(
+          Layer.provide(ServerSettings.layerTest()),
+          Layer.provide(McpToolAccessTestkit.liveThreadsLayer),
+          Layer.provide(
+            Layer.mock(McpSessionRegistry.McpSessionRegistry)({
+              resolve: (token) => Effect.succeed(token === localToken ? localScope : undefined),
+            }),
+          ),
+          Layer.provide(
+            Layer.succeed(McpHttpServer.McpClientAuthenticator)({
+              authenticate: (request) =>
+                Effect.succeed(
+                  request.headers.authorization === `Bearer ${outsideToken}`
+                    ? outsideScope
+                    : undefined,
+                ),
+            }),
+          ),
+          Layer.provide(
+            AssetSigner.layer.pipe(
+              Layer.provideMerge(ServerSecretStore.layer),
+              Layer.provideMerge(configLayer),
+              Layer.provideMerge(DocumentText.layer),
+              Layer.provideMerge(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
+            ),
+          ),
+        );
+        yield* HttpRouter.serve(serverLayer, { disableListenLog: true, disableLogger: true }).pipe(
+          Layer.build,
+        );
+        const httpClient = yield* HttpClient.HttpClient;
+        const { address } = yield* HttpServer.HttpServer;
+        if (!NetAddress.isInetAddress(address)) throw new Error("Expected a TCP test server");
+
+        const unauthenticated = yield* httpClient.post("/mcp", {
+          headers: { accept: "application/json, text/event-stream" },
+          body: HttpBody.text("{}", "application/json"),
+        });
+        expect(unauthenticated.status).toBe(401);
+        expect(unauthenticated.headers["www-authenticate"]).toContain(
+          `resource_metadata="${publicUrl.origin}/.well-known/oauth-protected-resource/mcp"`,
+        );
+
+        const fromPeer = yield* prepareAttachmentUpload(httpClient, outsideToken);
+        expect(new URL(fromPeer.uploadUrl).origin).toBe(publicUrl.origin);
+
+        const fromLocalAgent = yield* prepareAttachmentUpload(httpClient, localToken);
+        expect(new URL(fromLocalAgent.uploadUrl).origin).toBe(`http://127.0.0.1:${address.port}`);
+      }),
+    ).pipe(Effect.provide(NodeHttpServer.layerTest)),
 );
 
 it.effect("offers agent feedback tools only while the setting is on, to every client", () =>

@@ -60,6 +60,7 @@ const presentation = (
   options: {
     readonly saved?: ReadonlyArray<string>;
     readonly reported?: ReadonlyArray<string>;
+    readonly publicUrl?: string;
     readonly connected?: boolean;
   } = {},
 ): EnvironmentPresentation & { readonly environmentId: EnvironmentId } => {
@@ -95,11 +96,12 @@ const presentation = (
       traceId: null,
     },
     serverConfig:
-      options.reported === undefined
+      options.reported === undefined && options.publicUrl === undefined
         ? null
         : ({
             environment: { platform: { machine: "laptop" } },
-            directEndpoints: options.reported.map((httpBaseUrl) => ({
+            ...(options.publicUrl === undefined ? {} : { publicUrl: options.publicUrl }),
+            directEndpoints: (options.reported ?? []).map((httpBaseUrl) => ({
               kind: "tailnet",
               httpBaseUrl,
             })),
@@ -185,6 +187,38 @@ describe("linkableMachines", () => {
         urls: [],
       },
     ]);
+  });
+
+  it("includes a non-loopback publicUrl ahead of direct and saved addresses, once per origin", () => {
+    const here = presentation("environment-here", "Here", { saved: ["http://localhost:3773"] });
+    const proxied = presentation("environment-proxied", "Proxied", {
+      saved: ["http://127.0.0.1:3773", "https://proxied.example.com"],
+      reported: ["https://proxied.ts.net/"],
+      publicUrl: "https://proxied.example.com/",
+    });
+    const loopbackSavedOnly = presentation("environment-loopback-saved", "LoopbackSaved", {
+      saved: ["http://127.0.0.1:3773"],
+      publicUrl: "https://behind-proxy.example.com/",
+    });
+    const loopbackPublic = presentation("environment-local-proxy", "LocalProxy", {
+      saved: ["http://127.0.0.1:3773"],
+      publicUrl: "http://localhost:8080/",
+    });
+    const listed = linkableMachines({
+      environments: [here, proxied, loopbackSavedOnly, loopbackPublic],
+      threadEnvironmentId: here.environmentId,
+      links: [],
+      connect: new Map(),
+    });
+    expect(listed.find((machine) => machine.environmentId === proxied.environmentId)?.urls).toEqual(
+      ["https://proxied.example.com/", "https://proxied.ts.net/"],
+    );
+    expect(
+      listed.find((machine) => machine.environmentId === loopbackSavedOnly.environmentId)?.urls,
+    ).toEqual(["https://behind-proxy.example.com/"]);
+    expect(
+      listed.find((machine) => machine.environmentId === loopbackPublic.environmentId)?.urls,
+    ).toEqual([]);
   });
 
   it("reaches a machine saved only over T3 Connect at its Connect address", () => {

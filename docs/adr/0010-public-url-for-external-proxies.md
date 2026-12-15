@@ -33,6 +33,25 @@ not change the bind address. When it is set:
 - Session cookie names use the environment identity (`t3_session_<hash>`) instead
   of the port, for web servers and for desktop servers whose public URL is
   non-loopback.
+- Environment linking and MCP OAuth honor it behind a proxy.
+  [`requestOrigin`](../../apps/server/src/requestUrl.ts) resolves to `publicUrl`
+  when a request arrives with a loopback `Host` (because the proxy rewrote
+  `Host` to the loopback listener) or with the public URL's hostname and either
+  its port or no explicit port (because the proxy omitted `X-Forwarded-Proto:
+  https` or stripped the non-default port as nginx `Host $host` does), while
+  keeping distinct origins such as T3 Connect tunnels or Tailscale Serve intact.
+  [`McpOAuth`](../../apps/server/src/auth/McpOAuth.ts) and
+  [`mcpOAuthHttp`](../../apps/server/src/auth/mcpOAuthHttp.ts) use it for
+  discovery metadata, authorization `resource` validation, and token exchange so
+  peer linking does not fail with `"This server only issues tokens for http://localhost:.../mcp."`.
+  [`McpHttpServer`](../../apps/server/src/mcp/McpHttpServer.ts) uses it for
+  `WWW-Authenticate` `resource_metadata` and outside/linked client upload URLs
+  (local in-thread agents keep the loopback origin). On clients,
+  [`linkableMachines`](../../packages/client-runtime/src/linkRequest.ts) lists a
+  non-loopback `serverConfig.publicUrl` ahead of `directEndpoints` and saved
+  routes (deduplicated by origin), so link pickers, batch linking, link-back
+  offers, and the Environments map have a reachable address even when the client
+  connects over loopback or SSH.
 
 It accepts only an HTTP(S) origin with no credentials, path, query, or fragment.
 The web app, `/ws`, `/api`, `/oauth`, and `/.well-known` are all mounted at the
@@ -124,7 +143,7 @@ on the server's machine.
 There is no settings UI or desktop IPC for it. The public URL is a fact about the
 deployment, owned by whoever runs the proxy, so it is configured where the server
 starts, in line with the "Change network exposure where the server starts" copy.
-Mobile only consumes pairing URLs and needs no change. The T3 Connect relay is
+Mobile only consumes pairing URLs and shared client-runtime helpers (`linkableMachines`), so it needs no mobile-specific change. The T3 Connect relay is
 unaffected: `publicUrl` is part of server config, which clients read over the
 WebSocket, not of the environment descriptor the relay serves.
 [`scripts/dev-runner.ts`](../../scripts/dev-runner.ts) removes `T3CODE_PUBLIC_URL`

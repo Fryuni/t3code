@@ -39,14 +39,22 @@ class AuthTestApi extends HttpApi.make("environment")
   .add(EnvironmentHttpApi.groups.auth)
   .add(EnvironmentHttpApi.groups.mcpOAuth) {}
 
-const layerConfig = ServerConfig.layerTest(process.cwd(), { prefix: "t3-mcp-oauth-test-" });
-const layerEnvironmentAuth = EnvironmentAuth.layer.pipe(
-  Layer.provide(ManagedPolicy.layerTest()),
-  Layer.provide(Sqlite.layerMemory),
-  Layer.provideMerge(ServerSecretStore.layer),
-  Layer.provideMerge(ServerEnvironment.layerIdentity),
-  Layer.provide(layerConfig),
-);
+const makeLayerConfig = (publicUrl?: URL) => {
+  const base = ServerConfig.layerTest(process.cwd(), { prefix: "t3-mcp-oauth-test-" });
+  if (publicUrl === undefined) return base;
+  return Layer.effect(
+    ServerConfig.ServerConfig,
+    Effect.map(ServerConfig.ServerConfig, (config) => ({ ...config, publicUrl })),
+  ).pipe(Layer.provide(base));
+};
+const makeLayerEnvironmentAuth = (layerConfig: ReturnType<typeof makeLayerConfig>) =>
+  EnvironmentAuth.layer.pipe(
+    Layer.provide(ManagedPolicy.layerTest()),
+    Layer.provide(Sqlite.layerMemory),
+    Layer.provideMerge(ServerSecretStore.layer),
+    Layer.provideMerge(ServerEnvironment.layerIdentity),
+    Layer.provide(layerConfig),
+  );
 const notLinked: EnvironmentCloudLinkStateResult = {
   linked: false,
   cloudUserId: null,
@@ -57,8 +65,11 @@ const notLinked: EnvironmentCloudLinkStateResult = {
 const makeLayerRoutes = (
   capture: (auth: EnvironmentAuth.EnvironmentAuth["Service"]) => void,
   linkState: EnvironmentCloudLinkStateResult,
-) =>
-  Layer.mergeAll(
+  publicUrl?: URL,
+) => {
+  const layerConfig = makeLayerConfig(publicUrl);
+  const layerEnvironmentAuth = makeLayerEnvironmentAuth(layerConfig);
+  return Layer.mergeAll(
     Layer.effectDiscard(
       EnvironmentAuth.EnvironmentAuth.pipe(Effect.tap((auth) => Effect.sync(() => capture(auth)))),
     ),
@@ -87,6 +98,7 @@ const makeLayerRoutes = (
     ),
     Layer.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
   );
+};
 
 const encodeJson = Schema.encodeSync(Schema.fromJsonString(Schema.Unknown));
 const ORIGIN = "https://box.example.ts.net";
@@ -110,14 +122,19 @@ type Handler = (request: Request) => Effect.Effect<Response>;
 const withRoutes = <A, E>(
   use: (handler: Handler, auth: EnvironmentAuth.EnvironmentAuth["Service"]) => Effect.Effect<A, E>,
   linkState = notLinked,
+  publicUrl?: URL,
 ) =>
   Effect.gen(function* () {
     const random = yield* SecureRandom.SecureRandom;
     const context = Context.make(SecureRandom.SecureRandom, random);
     let routerAuth: EnvironmentAuth.EnvironmentAuth["Service"] | undefined;
-    const layerRoutes = makeLayerRoutes((auth) => {
-      routerAuth = auth;
-    }, linkState);
+    const layerRoutes = makeLayerRoutes(
+      (auth) => {
+        routerAuth = auth;
+      },
+      linkState,
+      publicUrl,
+    );
     return yield* Effect.acquireUseRelease(
       Effect.sync(() => HttpRouter.toWebHandler(layerRoutes, { disableLogger: true })),
       (web) =>
@@ -901,6 +918,111 @@ it.live("one-click approves only access the browser session holds the scopes for
       expect(elsewhere.status).toBe(400);
     }),
   ),
+);
+
+it.live(
+  "uses --public-url as the OAuth issuer and resource for proxied loopback requests, while keeping distinct origins intact",
+  () => {
+    const publicUrl = new URL("https://t3.internal.example:8443");
+    return withRoutes(
+      (handler, auth) =>
+        Effect.gen(function* () {
+          const proxied = (path: string, host: string, init?: RequestInit) =>
+            new Request(`http://127.0.0.1${path}`, {
+              ...init,
+              headers: { host, ...init?.headers },
+            });
+
+          // Proxy rewrites Host to loopback without X-Forwarded-Proto.
+          const loopbackMetadata = yield* json<Record<string, unknown>>(
+            yield* handler(proxied("/.well-known/oauth-protected-resource/mcp", "localhost:3773")),
+          );
+          expect(loopbackMetadata).toMatchObject({
+            resource: `${publicUrl.origin}/mcp`,
+            authorization_servers: [publicUrl.origin],
+          });
+          const loopbackServer = yield* json<Record<string, unknown>>(
+            yield* handler(proxied("/.well-known/oauth-authorization-server", "127.0.0.1:3773")),
+          );
+          expect(loopbackServer).toMatchObject({
+            issuer: publicUrl.origin,
+            token_endpoint: `${publicUrl.origin}/oauth/mcp/token`,
+          });
+
+          // Proxy preserves public hostname without port or X-Forwarded-Proto (e.g. nginx `Host $host`).
+          const plainPublicMetadata = yield* json<Record<string, unknown>>(
+            yield* handler(
+              proxied("/.well-known/oauth-protected-resource/mcp", "t3.internal.example"),
+            ),
+          );
+          expect(plainPublicMetadata).toMatchObject({
+            resource: `${publicUrl.origin}/mcp`,
+            authorization_servers: [publicUrl.origin],
+          });
+
+          // Peer-link sign-in through a proxy forwarding to localhost succeeds for the public origin.
+          const registered = yield* handler(
+            proxied("/oauth/mcp/register", "localhost:3773", {
+              method: "POST",
+              headers: { "content-type": "application/json" },
+              body: encodeJson({
+                client_name: "T3 Code · Other",
+                redirect_uris: ["http://127.0.0.1/t3code-peer-link"],
+                software_id: MCP_PEER_LINK_SOFTWARE_ID,
+              }),
+            }),
+          ).pipe(Effect.flatMap(json<{ client_id: string }>));
+          const pairing = yield* auth.issuePairingCredential({
+            access: "auto",
+            purpose: "peer-link",
+          });
+          const authorization = {
+            ...authorizeParams(registered.client_id, "http://127.0.0.1/t3code-peer-link"),
+            resource: `${publicUrl.origin}/mcp`,
+          };
+          const decided = yield* handler(
+            proxied("/oauth/mcp/decision", "localhost:3773", {
+              method: "POST",
+              headers: { "content-type": "application/json" },
+              body: encodeJson({
+                authorization,
+                decision: { _tag: "pairing-code", access: "auto", code: pairing.credential },
+              }),
+            }),
+          ).pipe(Effect.flatMap(json<{ redirectTo?: string }>));
+          const callback = new URL(decided.redirectTo!);
+          expect(callback.searchParams.get("error")).toBeNull();
+          expect(callback.searchParams.get("iss")).toBe(publicUrl.origin);
+          const code = callback.searchParams.get("code")!;
+          expect(code).toEqual(expect.any(String));
+
+          const tokenResponse = yield* handler(
+            proxied("/oauth/mcp/token", "localhost:3773", {
+              ...form({
+                grant_type: "authorization_code",
+                code,
+                redirect_uri: authorization.redirect_uri,
+                client_id: registered.client_id,
+                code_verifier: verifier,
+                resource: `${publicUrl.origin}/mcp`,
+              }),
+            }),
+          );
+          expect(tokenResponse.status).toBe(200);
+
+          // Distinct external origins (e.g. T3 Connect or Tailscale Serve) keep their own origin.
+          const tunnelMetadata = yield* json<Record<string, unknown>>(
+            yield* handler(at("/.well-known/oauth-protected-resource/mcp")),
+          );
+          expect(tunnelMetadata).toMatchObject({
+            resource: `${ORIGIN}/mcp`,
+            authorization_servers: [ORIGIN],
+          });
+        }),
+      notLinked,
+      publicUrl,
+    );
+  },
 );
 
 it("matches loopback redirects on everything but the port, and https redirects exactly", () => {
