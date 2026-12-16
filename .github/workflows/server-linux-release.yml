@@ -107,7 +107,13 @@ jobs:
       # releases, and its updates would leave this fork. Never publish one.
       # The CLI is a raw asset inside the executable; dist-exe/bin.mjs is only its bootstrap.
       - name: Check the executable follows this repository
-        run: grep -qaF "\"$GITHUB_REPOSITORY\"" apps/server/dist-exe/t3
+        run: |
+          # The minifier can emit any JavaScript string delimiter.
+          grep -qaF \
+            -e "\"$GITHUB_REPOSITORY\"" \
+            -e "'$GITHUB_REPOSITORY'" \
+            -e "\`$GITHUB_REPOSITORY\`" \
+            apps/server/dist-exe/t3
 
       - name: Build resource monitor
         run: |

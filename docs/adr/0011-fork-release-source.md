@@ -260,7 +260,10 @@ pre-V2 `state.sqlite` and hides every thread from the V2 era.
 Losing the define is silent. A tree without it still builds, passes the archive smoke
 test, and publishes. The reset produced such a tree: it dropped every file of #47
 except the workflow. After building the executable, the workflow therefore requires
-the binary `apps/server/dist-exe/t3` to contain `"$GITHUB_REPOSITORY"` and fails otherwise.
+the binary `apps/server/dist-exe/t3` to contain the exact repository name as a JavaScript
+string. Keep the check tolerant of single quotes, double quotes, and backticks. Upstream's
+[server minification](https://github.com/pingdotgg/t3code/pull/50119) switched the
+delimiter to backticks and blocked releases while the check required double quotes.
 Upstream split the executable into a small bootstrap, `dist-exe/bin.mjs`, and the CLI
 bundle the binary embeds as a raw asset
 ([pingdotgg/t3code#29284](https://github.com/pingdotgg/t3code/pull/29284)), so only the
