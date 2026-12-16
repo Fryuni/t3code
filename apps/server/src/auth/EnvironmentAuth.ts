@@ -947,6 +947,7 @@ export const make = Effect.gen(function* () {
           }
           return verifyRequestDpopProof({
             request,
+            publicUrl: config.publicUrl,
             expectedThumbprint: session.proofKeyThumbprint,
             expectedAccessToken: dpopToken,
           }).pipe(
@@ -1653,6 +1654,7 @@ export const make = Effect.gen(function* () {
             }
             yield* verifyRequestDpopProof({
               request,
+              publicUrl: config.publicUrl,
               proof,
               expectedThumbprint: session.proofKeyThumbprint,
               expectedAccessToken: websocketTicket,

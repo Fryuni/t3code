@@ -17,7 +17,7 @@ import {
   type ServerAuthInternalError,
 } from "./EnvironmentAuth.ts";
 import * as ServerSecretStore from "./ServerSecretStore.ts";
-import { requestUrl } from "../requestUrl.ts";
+import { requestOrigin, requestUrl } from "../requestUrl.ts";
 
 export const DPOP_REPLAY_MARKER_PREFIX = "dpop-proof-";
 
@@ -56,6 +56,7 @@ const mapDpopReplayStoreError = (
 /** Checks a proof without recording it; `consume` records its jti so it cannot be replayed. */
 export const checkRequestDpopProof = Effect.fn("dpop.checkRequestDpopProof")(function* (input: {
   readonly request: HttpServerRequest.HttpServerRequest;
+  readonly publicUrl: URL | undefined;
   /** Overrides the `DPoP` header for requests that cannot carry one, such as a WebSocket upgrade. */
   readonly proof?: string;
   readonly expectedThumbprint?: string;
@@ -69,14 +70,20 @@ export const checkRequestDpopProof = Effect.fn("dpop.checkRequestDpopProof")(fun
     });
   }
   const now = yield* DateTime.now;
-  const result = verifyDpopProof({
+  const verification = {
     proof,
     method: input.request.method,
-    url: url.value.href,
     nowEpochSeconds: Math.floor(now.epochMilliseconds / 1_000),
     ...(input.expectedThumbprint ? { expectedThumbprint: input.expectedThumbprint } : {}),
     ...(input.expectedAccessToken ? { expectedAccessToken: input.expectedAccessToken } : {}),
-  });
+  };
+  let result = verifyDpopProof({ ...verification, url: url.value.href });
+  if (!result.ok && result.code === "url_mismatch" && input.publicUrl) {
+    const origin = requestOrigin(input.request, input.publicUrl);
+    if (Option.isSome(origin) && origin.value !== url.value.origin) {
+      result = verifyDpopProof({ ...verification, url: origin.value + url.value.pathname });
+    }
+  }
   if (!result.ok) {
     yield* Effect.annotateCurrentSpan({
       "environment.dpop.failure_code": result.code,
