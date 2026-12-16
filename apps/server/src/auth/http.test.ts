@@ -43,6 +43,7 @@ const layerConfig = Layer.effect(
     return {
       ...config,
       mode: "web",
+      publicUrl: new URL("https://t3.example.com"),
       devUrl: new URL("http://127.0.0.1:5173"),
       devAuthToken: Redacted.make(DEV_TOKEN),
     } satisfies ServerConfig.ServerConfig["Service"];
@@ -234,6 +235,18 @@ it.live("checks token-endpoint DPoP proofs without writing replay state", () =>
           );
           expect(accepted.status).toBe(200);
           expect(await accepted.json()).toMatchObject({ token_type: "DPoP" });
+
+          const proxied = tokenRequest(
+            DEV_TOKEN,
+            key.sign({ method: "POST", url: "https://t3.example.com/oauth/token", token: "", iat }),
+          );
+          proxied.headers.set("x-forwarded-proto", "https");
+          const unrelated = proxied.clone();
+          unrelated.headers.set("host", "other.example.com");
+          expect((await environment.handler(unrelated, requestContext)).status).toBe(401);
+          const paired = await environment.handler(proxied, requestContext);
+          expect(paired.status).toBe(200);
+          expect(await paired.json()).toMatchObject({ token_type: "DPoP" });
 
           const badProof = await environment.handler(
             tokenRequest(DEV_TOKEN, "not-a-proof"),

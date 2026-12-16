@@ -41,6 +41,12 @@ not change the bind address. When it is set:
   non-default HTTPS port stripped (as nginx `Host $host` does), while keeping
   distinct origins such as T3 Connect tunnels or an HTTPS Tailscale Serve origin
   on the same hostname intact.
+  Clients sign the URL they reached, not the proxy's upstream URL. Keep
+  [DPoP verification](../../apps/server/src/auth/dpop.ts) consistent across token
+  exchange, authenticated HTTP and WebSocket upgrades: accept the direct URL
+  first (including SSH forwards), then on a URL mismatch only, check the same
+  path at the resolved origin. Never take an alternate host from a forwarded
+  header or the proof itself. Preserve this until upstream handles both origins.
   [`McpOAuth`](../../apps/server/src/auth/McpOAuth.ts) and
   [`mcpOAuthHttp`](../../apps/server/src/auth/mcpOAuthHttp.ts) use it for
   discovery metadata, authorization `resource` validation, and token exchange so

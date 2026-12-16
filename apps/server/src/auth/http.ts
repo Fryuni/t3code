@@ -42,6 +42,7 @@ import * as SessionStore from "./SessionStore.ts";
 import { traceAuthenticatedRelayRequest, traceRelayRequest } from "../cloud/traceRelayRequest.ts";
 import { deriveAuthClientMetadata } from "./utils.ts";
 import { checkRequestDpopProof } from "./dpop.ts";
+import * as ServerConfig from "../config.ts";
 import { requestUrl } from "../requestUrl.ts";
 
 const CREDENTIAL_RESPONSE_HEADERS = {
@@ -296,6 +297,7 @@ export const layer = HttpApiBuilder.group(
   Effect.fnUntraced(function* (handlers) {
     const serverAuth = yield* EnvironmentAuth.EnvironmentAuth;
     const sessions = yield* SessionStore.SessionStore;
+    const { publicUrl } = yield* ServerConfig.ServerConfig;
 
     return handlers
       .handle(
@@ -401,7 +403,7 @@ export const layer = HttpApiBuilder.group(
             // Only renewable pairing-link exchanges record the proof; other bootstrap keys are not always trusted.
             const proof =
               args.headers.dpop !== undefined
-                ? yield* checkRequestDpopProof({ request }).pipe(
+                ? yield* checkRequestDpopProof({ request, publicUrl }).pipe(
                     Effect.catchIf(EnvironmentAuth.isServerAuthCredentialError, (error) =>
                       appendDpopChallengeHeader.pipe(
                         Effect.andThen(

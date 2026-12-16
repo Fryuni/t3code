@@ -1024,7 +1024,10 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodePlatformCrypto.layer))(
       ),
     );
 
-    it.effect.each(["DPoP"])("accepts %s for a proof-bound HTTP request", (scheme) =>
+    it.effect.each([
+      { host: "192.168.1.50:3773", origin: "http://192.168.1.50:3773" },
+      { host: "127.0.0.1:3773", origin: "https://t3.example.com" },
+    ])("accepts a proof-bound HTTP request signed for $origin", ({ host, origin }) =>
       Effect.gen(function* () {
         const serverAuth = yield* EnvironmentAuth.EnvironmentAuth;
         const key = makeDpopKey();
@@ -1040,11 +1043,11 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodePlatformCrypto.layer))(
           url: "/api/auth/session",
           cookies: {},
           headers: {
-            host: "192.168.1.50:3773",
-            authorization: `${scheme} ${token}`,
+            host,
+            authorization: `DPoP ${token}`,
             dpop: key.sign({
               method: "GET",
-              url: "http://192.168.1.50:3773/api/auth/session",
+              url: `${origin}/api/auth/session`,
               token,
               iat,
             }),
@@ -1052,11 +1055,16 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodePlatformCrypto.layer))(
         } as never;
         expect((yield* serverAuth.authenticateHttpRequest(request)).sessionId).toBeTypeOf("string");
       }).pipe(
-        Effect.provide(layerEnvironmentAuth({ desktopBootstrapToken: "desktop-bootstrap-token" })),
+        Effect.provide(
+          layerEnvironmentAuth({
+            desktopBootstrapToken: "desktop-bootstrap-token",
+            publicUrl: new URL("https://t3.example.com"),
+          }),
+        ),
       ),
     );
 
-    it.effect("rejects a replayed proof on a bound RPC socket ticket", () =>
+    it.effect("rejects a replayed proof on a proxied bound RPC socket ticket", () =>
       Effect.gen(function* () {
         const serverAuth = yield* EnvironmentAuth.EnvironmentAuth;
         const sessions = yield* SessionStore.SessionStore;
@@ -1073,12 +1081,12 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodePlatformCrypto.layer))(
           method: "GET",
           url: `/ws?wsTicket=${Redacted.value(rpc.ticket)}&dpop=${key.sign({
             method: "GET",
-            url: "http://192.168.1.50:3773/ws",
+            url: "https://t3.example.com/ws",
             token: Redacted.value(rpc.ticket),
             iat: Math.floor((yield* DateTime.now).epochMilliseconds / 1_000),
           })}`,
           cookies: {},
-          headers: { host: "192.168.1.50:3773" },
+          headers: { host: "127.0.0.1:3773" },
         } as never;
 
         yield* serverAuth.authenticateWebSocketUpgrade(request, "rpc");
@@ -1090,7 +1098,12 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodePlatformCrypto.layer))(
           expect(replayed.dpopFailureReason).toBe("replay");
         }
       }).pipe(
-        Effect.provide(layerEnvironmentAuth({ desktopBootstrapToken: "desktop-bootstrap-token" })),
+        Effect.provide(
+          layerEnvironmentAuth({
+            desktopBootstrapToken: "desktop-bootstrap-token",
+            publicUrl: new URL("https://t3.example.com"),
+          }),
+        ),
       ),
     );
   },
