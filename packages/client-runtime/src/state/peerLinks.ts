@@ -292,6 +292,17 @@ export function peerLinkHealth(link: PeerLinkSummary, now: DateTime.Utc): PeerLi
   return { kind: "reachable", expiresInDays: days <= EXPIRY_WARNING_DAYS ? days : null };
 }
 
+const canPairThrough = (link: PeerLinkSummary, now: DateTime.Utc) =>
+  link.access === "full-access" && peerLinkHealth(link, now).kind === "reachable";
+
+export function linkedEnvironmentsToConnect(
+  links: ReadonlyArray<PeerLinkSummary>,
+  saved: ReadonlyMap<EnvironmentId, unknown>,
+  now: DateTime.Utc,
+) {
+  return links.filter((link) => !saved.has(link.environmentId) && canPairThrough(link, now));
+}
+
 /** A linked machine, and the environment that can get a pairing code from it. */
 export interface LinkThroughRoute {
   readonly viaEnvironmentId: EnvironmentId;
@@ -319,9 +330,8 @@ export function linkThroughRoutes(input: {
     for (const link of host.links) {
       if (
         link.environmentId === input.sourceEnvironmentId ||
-        link.access !== "full-access" ||
         routes.has(link.environmentId) ||
-        peerLinkHealth(link, input.now).kind !== "reachable"
+        !canPairThrough(link, input.now)
       ) {
         continue;
       }

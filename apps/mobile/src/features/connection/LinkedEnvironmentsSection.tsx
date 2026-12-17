@@ -1,15 +1,27 @@
-import { useGT, plural, part } from "gt-react-native";
+import { useGT, useMessages, plural, part } from "gt-react-native";
 import { RegistryContext } from "@effect/atom-react";
 import { offersLinkedEnvironments } from "@t3tools/client-runtime/link-request";
-import { peerLinkHealth } from "@t3tools/client-runtime/state/peerLinks";
+import {
+  linkedEnvironmentsToConnect,
+  peerLinkHealth,
+} from "@t3tools/client-runtime/state/peerLinks";
+import {
+  addLinkedMachinesLabel,
+  connectLinkedEnvironments,
+  type LinkedConnectionResult,
+  linkedConnectionSummary,
+} from "@t3tools/client-runtime/link-batch";
 import { useFocusEffect } from "@react-navigation/native";
-import { AuthAccessReadScope, type EnvironmentId } from "@t3tools/contracts";
+import { AuthAccessReadScope, type EnvironmentId, type PeerLinkSummary } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
 import { useCallback, useContext, useState } from "react";
 import { AppState, View } from "react-native";
 
 import { AppText as Text } from "../../components/ui/AppText";
+import { Button } from "../../components/ui/Button";
 import { useEnvironmentServerConfig } from "../../state/entities";
+import { useEnvironments } from "../../state/environments";
+import { useLinkedEnvironmentConnector } from "../../state/linkedThread";
 import { peerLinkEnvironment } from "../../state/peerLinks";
 import { useEnvironmentQuery } from "../../state/query";
 import { useEnvironmentScope } from "../../state/session";
@@ -100,6 +112,49 @@ export function LinkedEnvironmentsSection(props: {
           );
         })}
       </SettingsSection>
+      <ConnectLinkedMachines
+        viaEnvironmentId={props.environmentId}
+        links={links.data.links}
+        now={now}
+      />
+    </View>
+  );
+}
+
+function ConnectLinkedMachines(props: {
+  readonly viaEnvironmentId: EnvironmentId;
+  readonly links: ReadonlyArray<PeerLinkSummary>;
+  readonly now: DateTime.Utc;
+}) {
+  const m = useMessages();
+  const gt = useGT();
+  const { presentationById } = useEnvironments();
+  const { mayPair, connect } = useLinkedEnvironmentConnector(props.viaEnvironmentId);
+  const [result, setResult] = useState<LinkedConnectionResult | "connecting" | null>(null);
+  const connecting = result === "connecting";
+  const targets = linkedEnvironmentsToConnect(props.links, presentationById, props.now);
+  if (!mayPair || (targets.length === 0 && !result)) return null;
+
+  const add = async () => {
+    setResult("connecting");
+    setResult(await connectLinkedEnvironments(targets, connect));
+  };
+  return (
+    <View className="gap-2">
+      {targets.length > 0 || connecting ? (
+        <Button
+          label={connecting ? gt`Connecting…` : addLinkedMachinesLabel(targets.length, m)}
+          loading={connecting}
+          disabled={connecting}
+          onPress={add}
+          fullWidth
+        />
+      ) : null}
+      {result && !connecting ? (
+        <Text accessibilityLiveRegion="polite" className="px-1 text-xs text-foreground-muted">
+          {linkedConnectionSummary(result, m)}
+        </Text>
+      ) : null}
     </View>
   );
 }

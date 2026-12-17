@@ -2,7 +2,13 @@ import { EnvironmentId, PeerLinkError } from "@t3tools/contracts";
 import * as Result from "effect/Result";
 import { describe, expect, it } from "vite-plus/test";
 
-import { linkBackOffer, linkBatchCandidates, linkBatchSummary, runLinkBatch } from "./linkBatch.ts";
+import {
+  connectLinkedEnvironments,
+  linkBackOffer,
+  linkBatchCandidates,
+  linkBatchSummary,
+  runLinkBatch,
+} from "./linkBatch.ts";
 import type { LinkableMachine } from "./linkRequest.ts";
 
 const machine = (name: string, overrides: Partial<LinkableMachine> = {}): LinkableMachine => ({
@@ -42,6 +48,22 @@ describe("linkBatchCandidates", () => {
       ["viewer", "no_access"],
       ["loopback", "no_address"],
     ]);
+  });
+});
+
+it("continues pairing after a failed request without exposing its credential", async () => {
+  const machines = ["one", "two", "offline", "refused", "last"].map((name) => machine(name));
+  const result = await connectLinkedEnvironments(machines, async ({ label }) => {
+    if (label === "two") throw new Error("could not redeem ONE-TIME-SECRET");
+    if (label === "offline") return { type: "unreachable", label };
+    if (label === "refused") return { type: "manual", label, host: null };
+    return { type: "connected" };
+  });
+  expect(result).toEqual({
+    connected: 2,
+    total: 5,
+    unreachable: ["offline"],
+    manual: ["two", "refused"],
   });
 });
 

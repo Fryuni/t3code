@@ -1,4 +1,19 @@
 {
+  "aa449483836db2d1": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Dodaj ", ["count"], " połączony komputer"],
+        "other": ["Dodaj ", ["count"], " połączonych komputerów"],
+        "few": ["Dodaj ", ["count"], " połączone komputery"],
+        "many": ["Dodaj ", ["count"], " połączonych komputerów"]
+      }
+    ]
+  ],
+  "b51ddbace4504a37": ["Dodano ", ["connected"], " z ", ["total"], "."],
+  "38448d1c124d7843": ["To urządzenie nie mogło nawiązać połączenia z ", ["names"], "."],
+  "45a3383bdd62c2fb": ["Użyj kodu parowania, aby dodać ", ["names"], "."],
   "b7b059f03bb7f99c": ["Wybierz maksymalnie ", ["max"], " repozytoriów."],
   "50b334d6f70f8d11": "Oryginalne audio",
   "e5b62c3f63ffccc9": "Jeśli model obsługuje dźwięk, załącz nagranie zamiast je transkrybować.",

@@ -7,9 +7,10 @@ import {
   peerLinkFailureKind,
 } from "@t3tools/contracts";
 import * as Result from "effect/Result";
-import { mFallback, msg } from "gt-i18n";
+import { mFallback, msg, part, plural } from "gt-i18n";
 import type { M } from "gt-i18n";
 
+import type { LinkedEnvironmentConnection } from "./linkedThread.ts";
 import type { LinkableMachine } from "./linkRequest.ts";
 
 /** Pairings a batch opens at once, so a fleet is not signed in to all at the same moment. */
@@ -214,6 +215,65 @@ const linkFailure = (failure: unknown): LinkAttemptOutcome & { readonly kind: "f
 
 type BatchMachine = Pick<LinkableMachine, "environmentId" | "label" | "urls">;
 
+async function forEachBatchMachine(
+  machines: ReadonlyArray<BatchMachine>,
+  run: (machine: BatchMachine) => Promise<void>,
+) {
+  const queue = machines.values();
+  const worker = async () => {
+    for (const machine of queue) await run(machine);
+  };
+  await Promise.all(Array.from({ length: LINK_BATCH_CONCURRENCY }, worker));
+}
+
+export function addLinkedMachinesLabel(count: number, resolve: M = mFallback) {
+  return resolve(
+    msg`${plural(
+      { count },
+      {
+        one: part`Add ${{ count }} linked machine`,
+        other: part`Add ${{ count }} linked machines`,
+      },
+    )}`,
+  );
+}
+
+export async function connectLinkedEnvironments(
+  machines: ReadonlyArray<BatchMachine>,
+  connect: (
+    machine: Pick<BatchMachine, "environmentId" | "label">,
+  ) => Promise<LinkedEnvironmentConnection>,
+) {
+  const unreachable: string[] = [];
+  const manual: string[] = [];
+  await forEachBatchMachine(machines, async (machine) => {
+    try {
+      const outcome = await connect(machine);
+      if (outcome.type === "unreachable") unreachable.push(machine.label);
+      if (outcome.type === "manual") manual.push(machine.label);
+    } catch {
+      // A pairing failure can contain the credential. Only report the machine name.
+      manual.push(machine.label);
+    }
+  });
+  const total = machines.length;
+  return { total, connected: total - unreachable.length - manual.length, unreachable, manual };
+}
+
+export type LinkedConnectionResult = Awaited<ReturnType<typeof connectLinkedEnvironments>>;
+
+export function linkedConnectionSummary(result: LinkedConnectionResult, resolve: M = mFallback) {
+  const { connected, total, unreachable, manual } = result;
+  return [
+    resolve(msg`Added ${{ connected }} of ${{ total }}.`),
+    unreachable.length > 0 &&
+      resolve(msg`This device could not reach ${{ names: unreachable.join(", ") }}.`),
+    manual.length > 0 && resolve(msg`Use a pairing code to add ${{ names: manual.join(", ") }}.`),
+  ]
+    .filter(Boolean)
+    .join(" ");
+}
+
 type MintPairingCode = (
   environmentId: EnvironmentId,
   access: AuthMcpClientAccess,
@@ -291,15 +351,11 @@ export async function runLinkBatch(input: {
       }),
     };
   };
-  const queue = [...input.machines];
-  const worker = async () => {
-    for (let machine = queue.shift(); machine !== undefined; machine = queue.shift()) {
-      const outcome = await linkOne(machine);
-      outcomes.set(machine.environmentId, outcome);
-      input.onOutcome?.(machine.environmentId, outcome);
-    }
-  };
-  await Promise.all(Array.from({ length: LINK_BATCH_CONCURRENCY }, worker));
+  await forEachBatchMachine(input.machines, async (machine) => {
+    const outcome = await linkOne(machine);
+    outcomes.set(machine.environmentId, outcome);
+    input.onOutcome?.(machine.environmentId, outcome);
+  });
   if ([...outcomes.values()].some((outcome) => outcome.kind === "linked")) input.refreshLinks();
   return outcomes;
 }

@@ -22,7 +22,11 @@ import { EnvironmentSupervisor } from "../connection/supervisor.ts";
 import type { LinkedThreadView } from "../linkedThread.ts";
 import type { RpcSession } from "../rpc/session.ts";
 import { v2MessageRow, v2Projection, v2ThreadId } from "./orchestrationV2TestFixtures.ts";
-import { createPeerLinkEnvironmentAtoms, linkThroughRoutes } from "./peerLinks.ts";
+import {
+  createPeerLinkEnvironmentAtoms,
+  linkedEnvironmentsToConnect,
+  linkThroughRoutes,
+} from "./peerLinks.ts";
 
 // regression: #40544 earlier messages vanished when a linked thread's view opened again
 it.effect(
@@ -158,6 +162,19 @@ const link = (target: string, overrides: Partial<PeerLinkSummary> = {}): PeerLin
   lastError: null,
   expiresAt: DateTime.makeUnsafe("2026-12-20T00:00:00.000Z"),
   ...overrides,
+});
+
+it("pairs only new machines over healthy full-access links, preserving disabled connections", () => {
+  const links = [
+    link("new"),
+    link("saved"),
+    link("supervised", { access: "approval-required" }),
+    link("down", { status: "unreachable" }),
+    link("expired", { expiresAt: now }),
+    link("revoked", { lastError: "Access revoked" }),
+  ];
+  const saved = new Map([[id("saved"), { enabled: false }]]);
+  expect(linkedEnvironmentsToConnect(links, saved, now)).toEqual([link("new")]);
 });
 
 describe("linkThroughRoutes", () => {

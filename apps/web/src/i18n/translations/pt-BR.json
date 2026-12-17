@@ -1,4 +1,17 @@
 {
+  "aa449483836db2d1": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Adicionar ", ["count"], " máquina vinculada"],
+        "other": ["Adicionar ", ["count"], " máquinas vinculadas"]
+      }
+    ]
+  ],
+  "b51ddbace4504a37": [["connected"], " de ", ["total"], " adicionadas."],
+  "38448d1c124d7843": ["Este dispositivo não conseguiu acessar ", ["names"], "."],
+  "45a3383bdd62c2fb": ["Use um código de pareamento para adicionar ", ["names"], "."],
   "b7b059f03bb7f99c": ["Selecione até ", ["max"], " repositórios."],
   "a412efdadf33bfca": "Este modelo aceita áudio. Você pode ativar o áudio original nas configurações de voz.",
   "86e2b95d33827ca8": "Configurações de voz",

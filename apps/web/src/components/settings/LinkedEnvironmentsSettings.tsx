@@ -65,6 +65,7 @@ import {
 import { Input } from "../ui/input";
 import { stackedThreadToast, toastManager } from "../ui/toast";
 import { ITEM_ROW_CLASSNAME, ITEM_ROW_INNER_CLASSNAME } from "./itemRows";
+import { ConnectLinkedMachinesButton } from "./ConnectLinkedMachines";
 import { LinkAccessPicker } from "./LinkAccessPicker";
 import { LinkAddressWarning, LinkMachineSelect, LinkPairingWait } from "./LinkMachineSelect";
 import { LinkSeveralEnvironmentsAction } from "./LinkSeveralEnvironments";
@@ -147,14 +148,22 @@ export function LinkedEnvironmentsSettings({
         )
       }
       headerAction={
-        canLink ? (
-          <div className="flex items-center gap-2">
-            {otherMachines > 1 ? (
-              <LinkSeveralEnvironmentsAction environmentId={environmentId} />
-            ) : null}
-            <LinkEnvironmentAction environmentId={environmentId} />
-          </div>
-        ) : null
+        <div className="flex flex-wrap items-center gap-2">
+          {links.data && !links.error ? (
+            <ConnectLinkedMachinesButton
+              viaEnvironmentId={environmentId}
+              links={links.data.links}
+            />
+          ) : null}
+          {canLink ? (
+            <>
+              {otherMachines > 1 ? (
+                <LinkSeveralEnvironmentsAction environmentId={environmentId} />
+              ) : null}
+              <LinkEnvironmentAction environmentId={environmentId} />
+            </>
+          ) : null}
+        </div>
       }
     >
       {links.error ? (

@@ -1,4 +1,17 @@
 {
+  "aa449483836db2d1": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Add ", ["count"], " linked machine"],
+        "other": ["Add ", ["count"], " linked machines"]
+      }
+    ]
+  ],
+  "b51ddbace4504a37": ["Added ", ["connected"], " of ", ["total"], "."],
+  "38448d1c124d7843": ["This device could not reach ", ["names"], "."],
+  "45a3383bdd62c2fb": ["Use a pairing code to add ", ["names"], "."],
   "b7b059f03bb7f99c": ["Select up to ", ["max"], " repositories."],
   "50b334d6f70f8d11": "Raw audio",
   "e5b62c3f63ffccc9": "Attach a recording instead of transcribing it when the model supports audio.",

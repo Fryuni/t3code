@@ -1,4 +1,17 @@
 {
+  "aa449483836db2d1": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Adicionar ", ["count"], " máquina vinculada"],
+        "other": ["Adicionar ", ["count"], " máquinas vinculadas"]
+      }
+    ]
+  ],
+  "b51ddbace4504a37": [["connected"], " de ", ["total"], " adicionadas."],
+  "38448d1c124d7843": ["Este dispositivo não conseguiu acessar ", ["names"], "."],
+  "45a3383bdd62c2fb": ["Use um código de pareamento para adicionar ", ["names"], "."],
   "b7b059f03bb7f99c": ["Selecione até ", ["max"], " repositórios."],
   "50b334d6f70f8d11": "Áudio original",
   "e5b62c3f63ffccc9": "Anexe a gravação sem transcrevê-la quando o modelo aceitar áudio.",

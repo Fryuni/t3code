@@ -1,5 +1,19 @@
 import { useAtomValue } from "@effect/atom-react";
-import { AuthEnvironmentMaintainScope, sessionGrantsScope } from "@t3tools/contracts";
+import {
+  addLinkedMachinesLabel,
+  connectLinkedEnvironments,
+  type LinkedConnectionResult,
+  linkedConnectionSummary,
+} from "@t3tools/client-runtime/link-batch";
+import { offersLinkedEnvironments } from "@t3tools/client-runtime/link-request";
+import { linkedEnvironmentsToConnect } from "@t3tools/client-runtime/state/peerLinks";
+import * as DateTime from "effect/DateTime";
+import {
+  AuthAccessReadScope,
+  AuthEnvironmentMaintainScope,
+  type EnvironmentId,
+  sessionGrantsScope,
+} from "@t3tools/contracts";
 import { sessionPermissionsUnavailableMessage } from "@t3tools/shared/authScopeOptions";
 import { AsyncResult } from "effect/reactivity";
 import { msg } from "gt-i18n";
@@ -11,10 +25,12 @@ import { View } from "nitro-ui-renderer";
 import { useMessages } from "../../i18n/messages.ts";
 import type { SettingsRoutes } from "../../routes.ts";
 import { environmentPresentations } from "../../state/environments.ts";
-import { environmentSession } from "../../state/server.ts";
+import { usePeerLinks, useLinkedEnvironmentConnector } from "../../state/peerLinks.ts";
+import { useNowMinuteMs } from "../usage/UsageLimits.tsx";
+import { environmentSession, sessionHasScope } from "../../state/server.ts";
 import { GroupedSection } from "../../ui/Grouped.tsx";
 import { useTheme } from "../../ui/theme.ts";
-import { Note, SettingsPage, ToggleRow } from "./controls.tsx";
+import { ActionRow, Note, SettingsPage, ToggleRow } from "./controls.tsx";
 import { ProvidersSection, RoutesSection, ServerUpdateSection } from "./EnvironmentSections.tsx";
 import { ConnectionEnvironmentRow, setEnvironmentPinned } from "./EnvironmentRows.tsx";
 
@@ -81,6 +97,12 @@ export function EnvironmentScreen() {
         />
       </GroupedSection>
       <RoutesSection environmentId={environmentId} />
+      {connected &&
+      !outdated &&
+      offersLinkedEnvironments(presentation.serverConfig) &&
+      sessionHasScope(sessionResult, AuthAccessReadScope) ? (
+        <AddLinkedMachines environmentId={environmentId} />
+      ) : null}
       {outdated ? (
         <ServerUpdateSection environmentId={environmentId} connected={connected} outdated />
       ) : null}
@@ -92,5 +114,38 @@ export function EnvironmentScreen() {
         <ProvidersSection environmentId={environmentId} />
       ) : null}
     </SettingsPage>
+  );
+}
+
+function AddLinkedMachines({ environmentId }: { readonly environmentId: EnvironmentId }) {
+  const m = useMessages();
+  const { mayPair, connect } = useLinkedEnvironmentConnector(environmentId);
+  const links = usePeerLinks(environmentId, mayPair);
+  const saved = useAtomValue(environmentPresentations.presentationsAtom);
+  const now = useNowMinuteMs();
+  const [result, setResult] = useState<LinkedConnectionResult | "connecting" | null>(null);
+  const connecting = result === "connecting";
+  if (!mayPair || !AsyncResult.isSuccess(links)) return null;
+  const targets = linkedEnvironmentsToConnect(links.value.links, saved, DateTime.makeUnsafe(now));
+  if (targets.length === 0 && !result) return null;
+  const add = async () => {
+    setResult("connecting");
+    setResult(await connectLinkedEnvironments(targets, connect));
+  };
+  return (
+    <>
+      {targets.length > 0 || connecting ? (
+        <GroupedSection>
+          <ActionRow
+            icon="plus"
+            title={addLinkedMachinesLabel(targets.length, m)}
+            busy={connecting}
+            busyTitle={m(msg("Connecting…"))}
+            onPress={add}
+          />
+        </GroupedSection>
+      ) : null}
+      {result && !connecting ? <Note>{linkedConnectionSummary(result, m)}</Note> : null}
+    </>
   );
 }
