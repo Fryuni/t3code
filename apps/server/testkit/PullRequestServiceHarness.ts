@@ -206,7 +206,14 @@ export function makePullRequestServiceHarness(
         Layer.mergeAll(
           layerServerConfig,
           layerServerSettings,
-          TestSourceControlHost.layer(),
+          TestSourceControlHost.layer({
+            process: {
+              run: ({ command, operation }) =>
+                command === "git" && operation === "SourceControlProviderRegistry.configuredRemote"
+                  ? Effect.succeed(TestSourceControlHost.processOutput(""))
+                  : Effect.die(`Unexpected ${command} run in ${operation}.`),
+            },
+          }),
           VcsDriverRegistry.layer.pipe(
             Layer.provide(VcsProcess.layer),
             Layer.provide(NodeServices.layer),

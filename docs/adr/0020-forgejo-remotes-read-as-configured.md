@@ -24,6 +24,10 @@ URL: it is what `git remote` and agents see, and
 [ADR 0002](0002-forgejo-repository-identity.md) already roots the identity on
 the resolved web instance.
 
+The lookup also runs before identifying other self-hosted forges. Upstream's pull
+request test harness treats an unconfigured remote as having no rewrite so the
+same discovery path still covers GitHub Enterprise.
+
 Because the answer now depends on the checkout's configuration, the
 [provider registry](../../apps/server/src/sourceControl/SourceControlProviderRegistry.ts)
 adds the configured URL's server to its unknown-remote cache key. Otherwise a
