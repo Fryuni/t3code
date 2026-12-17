@@ -955,6 +955,7 @@ describe("VcsStatusBroadcaster", () => {
               get: () => Effect.succeed(vcsDriver),
               resolve,
               detect: resolve,
+              detectStrict: resolve,
             }),
           ),
         ),

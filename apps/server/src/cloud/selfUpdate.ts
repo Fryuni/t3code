@@ -63,14 +63,16 @@ export function resolveServerSelfUpdateCapability(input: {
   return input.launcherManaged ? ("boot-service" as const) : null;
 }
 
+type ReportProgress = (
+  stage: ServerSelfUpdateProgressStage,
+) => Effect.Effect<void, ServerSelfUpdateError>;
+
 export class ServerSelfUpdate extends Context.Service<
   ServerSelfUpdate,
   {
     readonly update: (
       input: ServerSelfUpdateInput,
-      reportProgress?: (
-        stage: ServerSelfUpdateProgressStage,
-      ) => Effect.Effect<void, ServerSelfUpdateError>,
+      reportProgress?: ReportProgress,
       onHandoffAccepted?: () => Effect.Effect<void>,
     ) => Effect.Effect<ServerSelfUpdateResult, ServerSelfUpdateError>;
     readonly commitDesktopUpdate: (
@@ -186,9 +188,12 @@ export const make = Effect.fn("cloud.server_self_update.make")(function* (
       databaseMigration: () => databaseMigrationHead(serverConfig.dbPath),
     });
 
-  const update: ServerSelfUpdate["Service"]["update"] = Effect.fn(
-    "cloud.server_self_update.update",
-  )(function* (input, reportProgress = () => Effect.void, onHandoffAccepted = () => Effect.void) {
+  const update = Effect.fn("cloud.server_self_update.update")(function* (
+    source: "client" | "background",
+    input: ServerSelfUpdateInput,
+    reportProgress: ReportProgress = () => Effect.void,
+    onHandoffAccepted: () => Effect.Effect<void> = () => Effect.void,
+  ) {
     // A fork build ignores the requested version, so its channel says nothing about the install.
     const policyRefusal = managedUpdateRefusal(
       policy.document,
@@ -227,7 +232,7 @@ export const make = Effect.fn("cloud.server_self_update.make")(function* (
     const unsafeCrossing = latestReleaseUrl === undefined ? crossesTrackUnsafely(input) : null;
     if (unsafeCrossing !== null) return yield* failWith(unsafeCrossing);
     const targetVersion =
-      latestReleaseUrl === undefined
+      source === "background" || latestReleaseUrl === undefined
         ? input.targetVersion.trim()
         : yield* resolveLatestReleaseVersion(latestReleaseUrl).pipe(
             Effect.provideService(HttpClient.HttpClient, httpClient),
@@ -351,9 +356,9 @@ export const make = Effect.fn("cloud.server_self_update.make")(function* (
         compareExactServiceVersions(targetVersion, staged ?? packageJson.version) <= 0
       )
         return;
-      const result = yield* update({ targetVersion, stageOnly: true });
-      staged = result.targetVersion;
-      yield* Effect.logInfo("Server update ready to install.", { targetVersion: staged });
+      yield* update("background", { targetVersion, stageOnly: true });
+      staged = targetVersion;
+      yield* Effect.logInfo("Server update ready to install.", { targetVersion });
       // A long-running nightly service can see many releases between restarts.
       if (!(yield* Ref.get(installing))) {
         yield* pruneRuntimes({ baseDir: serverConfig.baseDir, managed: true, staged });
@@ -371,7 +376,7 @@ export const make = Effect.fn("cloud.server_self_update.make")(function* (
   }
 
   return ServerSelfUpdate.of({
-    update,
+    update: update.bind(null, "client"),
     commitDesktopUpdate: Effect.fn("ServerSelfUpdate.commitDesktopUpdate")(
       function (requestId, onHandoffAccepted) {
         return desktopAppUpdate.commit(requestId, onHandoffAccepted);

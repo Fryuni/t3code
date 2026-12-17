@@ -481,6 +481,13 @@ it.layer(layerBaseSupport)("pull requests toolkit", (it) => {
             webUrl: "https://forge.example.test:3000/Owner/Repo",
           }),
         });
+        const otherInstance = yield* harness
+          .call("link_pull_request", {
+            host: "forge.example.test:4000",
+            number: 5,
+          })
+          .pipe(Effect.flip);
+        expect(otherInstance).toMatchObject({ _tag: "PullRequestTargetIncompleteError" });
         const onCloneHost = yield* harness.call("link_pull_request", {
           url: "https://forge.example.test/Owner/Repo/pulls/5",
         });

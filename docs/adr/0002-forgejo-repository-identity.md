@@ -19,6 +19,11 @@ links; it is not a separate dimension of the canonical key. The
 [identity constructor](../../packages/source-control-forgejo/src/server/forgejoRepositoryIdentity.ts)
 uses the login-resolved web instance so SSH and HTTP checkouts can agree with PR
 links without treating the SSH daemon's address as the web server's address.
+Upstream now infers the repository for a bare PR number
+([#56341](https://github.com/pingdotgg/t3code/pull/56341)). Keep that lookup. A supplied
+Forgejo host must match the project's web authority, including its port, before the
+lookup can borrow the project's repository.
+
 Upstream moved Forgejo into `@t3tools/source-control-forgejo` and gave each
 driver a `refineRepositoryIdentity` hook, whose Forgejo version sets only
 `webUrl`. The fork keeps that hook and has it return this constructor's identity,

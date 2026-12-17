@@ -61,5 +61,9 @@ Upstream now checks files inside uninitialized gitlinks
 collected during local-change checks. Never skips that collection but still checks
 submodule history.
 
+Keep upstream's protection for a missing branch ref
+([#58037](https://github.com/pingdotgg/t3code/pull/58037)). Never covers local
+changes only and must still leave a worktree with a missing branch in place.
+
 Drop the boolean and capability if upstream adds an equivalent choice; keep the
 vanished-worktree handling unless upstream does the same.

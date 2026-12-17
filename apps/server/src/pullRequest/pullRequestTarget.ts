@@ -170,8 +170,10 @@ export const resolveTarget = Effect.fn("PullRequestsToolkit.resolveTarget")(func
   const onProjectHost =
     reference.host === undefined ||
     projectHost.host === null ||
-    URL.parse(`https://${reference.host}`)?.hostname ===
-      URL.parse(`https://${projectHost.host}`)?.hostname;
+    (projectHost.kind === "forgejo"
+      ? reference.host.toLowerCase() === projectHost.host
+      : URL.parse(`https://${reference.host}`)?.hostname ===
+        URL.parse(`https://${projectHost.host}`)?.hostname);
   const inputRepository =
     reference.repository ??
     (project?.repositoryIdentity != null && onProjectHost

@@ -140,6 +140,7 @@ const layerStubVcsDriverRegistry = Layer.effect(
     return VcsDriverRegistry.VcsDriverRegistry.of({
       get: () => Effect.succeed(driver),
       detect: ({ cwd }) => Effect.succeed(handleFor(cwd)),
+      detectStrict: ({ cwd }) => Effect.succeed(handleFor(cwd)),
       resolve: ({ cwd }) => Effect.succeed(handleFor(cwd)),
     });
   }),
@@ -405,7 +406,7 @@ const layerStartupDependencies = (options: {
             )),
         checkWorktreeBase: () => Effect.void,
         isNonGitProject: () => Effect.succeed(false),
-        childWorktreeRepositories: () => Effect.undefined,
+        childWorktreeSource: () => Effect.undefined,
         resolveClientWorkspaceStrategy: () => Effect.succeed({ type: "root" }),
         retryPreparation: () =>
           Effect.fail(

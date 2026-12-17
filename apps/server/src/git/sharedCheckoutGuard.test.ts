@@ -163,6 +163,7 @@ describe("assertCheckoutIdle", () => {
                   }),
                 ),
           detect,
+          detectStrict: detect,
           resolve: (resolveInput) =>
             detect(resolveInput).pipe(
               Effect.filterOrFail(

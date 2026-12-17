@@ -153,6 +153,7 @@ const make = Effect.gen(function* () {
     },
   );
 
+  // detectStrict owns the span for both cached and speculative probes.
   const probe: DetectRepository = Effect.fnUntraced(function* (input) {
     const requestedKind = yield* projectConfig.resolveKind(input);
     const kind = normalizeDetectionKind(requestedKind);

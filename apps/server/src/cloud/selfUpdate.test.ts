@@ -226,6 +226,17 @@ it.layer(NodeServices.layer)("server self update", (it) => {
     }),
   );
 
+  it.effect("stages the fork release it checked without a second lookup", () =>
+    Effect.gen(function* () {
+      const preflightStarted = yield* Deferred.make<void>();
+      const { order, urls } = yield* makeHarness({ forkBuild: true, preflightStarted });
+      yield* TestClock.adjust("1 minute");
+      yield* Deferred.await(preflightStarted);
+      expect(urls.filter((url) => url === LATEST_URL)).toHaveLength(1);
+      expect(order.slice(0, 2)).toEqual(["download", "extract"]);
+    }),
+  );
+
   it.effect.each([packageJson.version, "0.0.1"])(
     "a fork build whose latest release is %s does not move to it",
     (latestVersion) =>
