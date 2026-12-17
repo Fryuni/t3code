@@ -11,9 +11,11 @@ import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Stream from "effect/Stream";
+import * as SubscriptionRef from "effect/SubscriptionRef";
 import { AsyncResult, Atom, type AtomRegistry } from "effect/reactivity";
 
-import type { EnvironmentRegistry } from "../connection/registry.ts";
+import { EnvironmentRegistry } from "../connection/registry.ts";
+import { connectLinkedEnvironments } from "../linkBatch.ts";
 import {
   followLinkedThread,
   keepLinkedThreadView,
@@ -23,6 +25,7 @@ import { request, subscribe } from "../rpc/client.ts";
 import {
   createEnvironmentRpcCommand,
   createEnvironmentRpcQueryAtomFamily,
+  createRuntimeCommand,
   followStreamInEnvironment,
 } from "./runtime.ts";
 
@@ -41,6 +44,21 @@ const threadViewKey = ({ environmentId, input }: LinkedThreadViewTarget) =>
 export function createPeerLinkEnvironmentAtoms<R, E>(
   runtime: Atom.AtomRuntime<EnvironmentRegistry | R, E>,
 ) {
+  // Different sources can offer the same destination. Serialize through registration.
+  type ConnectTarget = {
+    readonly machine: Pick<PeerLinkSummary, "environmentId" | "label">;
+    readonly connect: Parameters<typeof connectLinkedEnvironments>[1];
+  };
+  const connectIfMissing = createRuntimeCommand(runtime, {
+    label: "environment-data:peer-links:connect-if-missing",
+    concurrency: { mode: "serial", key: ({ machine }: ConnectTarget) => machine.environmentId },
+    execute: Effect.fnUntraced(function* ({ machine, connect }: ConnectTarget) {
+      const registry = yield* EnvironmentRegistry;
+      const entries = yield* SubscriptionRef.get(registry.entries);
+      if (entries.has(machine.environmentId)) return { type: "connected" } as const;
+      return yield* Effect.promise(() => connect(machine));
+    }),
+  });
   const list = createEnvironmentRpcQueryAtomFamily(runtime, {
     label: "environment-data:peer-links:list",
     tag: WS_METHODS.peerLinksList,
@@ -108,6 +126,14 @@ export function createPeerLinkEnvironmentAtoms<R, E>(
   return {
     list,
     names,
+    connectBatch: (
+      registry: AtomRegistry.AtomRegistry,
+      machines: ReadonlyArray<PeerLinkSummary>,
+      connect: ConnectTarget["connect"],
+    ) =>
+      connectLinkedEnvironments(machines, (machine) =>
+        Effect.runPromise(connectIfMissing.run(registry, { machine, connect })),
+      ),
     /**
      * Rereads `environmentId`'s link names when they lack one of `wanted`, however fresh they
      * are. Links made elsewhere (the CLI, another client, a batch) are not pushed, so a reader

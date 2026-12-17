@@ -1,7 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
 import {
   addLinkedMachinesLabel,
-  connectLinkedEnvironments,
   type LinkedConnectionResult,
   linkedConnectionSummary,
 } from "@t3tools/client-runtime/link-batch";
@@ -17,7 +16,7 @@ import {
 import { sessionPermissionsUnavailableMessage } from "@t3tools/shared/authScopeOptions";
 import { AsyncResult } from "effect/reactivity";
 import { msg } from "gt-i18n";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useNavigation, useRoute } from "nitro-ui-navigation";
 import type { StackNavigationProp } from "nitro-ui-navigation";
 import { View } from "nitro-ui-renderer";
@@ -25,7 +24,13 @@ import { View } from "nitro-ui-renderer";
 import { useMessages } from "../../i18n/messages.ts";
 import type { SettingsRoutes } from "../../routes.ts";
 import { environmentPresentations } from "../../state/environments.ts";
-import { usePeerLinks, useLinkedEnvironmentConnector } from "../../state/peerLinks.ts";
+import { useAppForeground, useIsFocused } from "../../lib/screenState.ts";
+import { appAtomRegistry } from "../../state/registry.ts";
+import {
+  peerLinkEnvironment,
+  usePeerLinks,
+  useLinkedEnvironmentConnector,
+} from "../../state/peerLinks.ts";
 import { useNowMinuteMs } from "../usage/UsageLimits.tsx";
 import { environmentSession, sessionHasScope } from "../../state/server.ts";
 import { GroupedSection } from "../../ui/Grouped.tsx";
@@ -121,6 +126,14 @@ function AddLinkedMachines({ environmentId }: { readonly environmentId: Environm
   const m = useMessages();
   const { mayPair, connect } = useLinkedEnvironmentConnector(environmentId);
   const links = usePeerLinks(environmentId, mayPair);
+  const focused = useIsFocused();
+  const foreground = useAppForeground();
+  // Link changes on other devices are not pushed to this screen.
+  useEffect(() => {
+    if (!mayPair || !focused || !foreground) return;
+    const list = peerLinkEnvironment.list({ environmentId, input: {} });
+    if (!appAtomRegistry.get(list).waiting) appAtomRegistry.refresh(list);
+  }, [environmentId, mayPair, focused, foreground]);
   const saved = useAtomValue(environmentPresentations.presentationsAtom);
   const now = useNowMinuteMs();
   const [result, setResult] = useState<LinkedConnectionResult | "connecting" | null>(null);
@@ -130,7 +143,7 @@ function AddLinkedMachines({ environmentId }: { readonly environmentId: Environm
   if (targets.length === 0 && !result) return null;
   const add = async () => {
     setResult("connecting");
-    setResult(await connectLinkedEnvironments(targets, connect));
+    setResult(await peerLinkEnvironment.connectBatch(appAtomRegistry, targets, connect));
   };
   return (
     <>

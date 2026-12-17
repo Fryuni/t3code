@@ -1,7 +1,6 @@
-import { useAtom } from "@effect/atom-react";
+import { RegistryContext, useAtom } from "@effect/atom-react";
 import {
   addLinkedMachinesLabel,
-  connectLinkedEnvironments,
   linkedConnectionSummary,
 } from "@t3tools/client-runtime/link-batch";
 import { linkedEnvironmentsToConnect } from "@t3tools/client-runtime/state/peerLinks";
@@ -10,11 +9,13 @@ import * as DateTime from "effect/DateTime";
 import { Atom } from "effect/reactivity";
 import { useGT, useMessages } from "gt-react";
 import { PlusIcon } from "lucide-react";
+import { useContext } from "react";
 
 import { useNowMinute } from "~/hooks/useNowMinute";
 import { m as resolveMessage } from "~/i18n/messages";
 import { useEnvironments } from "~/state/environments";
 import { useLinkedEnvironmentConnector } from "~/state/linkedThreadView";
+import { peerLinkEnvironment } from "~/state/peerLinks";
 import { Button } from "../ui/button";
 import { toastManager } from "../ui/toast";
 
@@ -33,6 +34,7 @@ export function ConnectLinkedMachinesButton({
   readonly viaEnvironmentId: EnvironmentId;
   readonly links: ReadonlyArray<PeerLinkSummary>;
 }) {
+  const registry = useContext(RegistryContext);
   const gt = useGT();
   const m = useMessages();
   const { presentationById } = useEnvironments();
@@ -47,7 +49,7 @@ export function ConnectLinkedMachinesButton({
 
   const add = async () => {
     setConnecting(true);
-    const result = await connectLinkedEnvironments(targets, connect);
+    const result = await peerLinkEnvironment.connectBatch(registry, targets, connect);
     setConnecting(false);
     toastManager.add({
       type: result.connected === result.total ? "success" : result.connected ? "warning" : "error",

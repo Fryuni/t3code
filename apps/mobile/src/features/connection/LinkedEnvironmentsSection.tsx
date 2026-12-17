@@ -7,7 +7,6 @@ import {
 } from "@t3tools/client-runtime/state/peerLinks";
 import {
   addLinkedMachinesLabel,
-  connectLinkedEnvironments,
   type LinkedConnectionResult,
   linkedConnectionSummary,
 } from "@t3tools/client-runtime/link-batch";
@@ -126,6 +125,7 @@ function ConnectLinkedMachines(props: {
   readonly links: ReadonlyArray<PeerLinkSummary>;
   readonly now: DateTime.Utc;
 }) {
+  const registry = useContext(RegistryContext);
   const m = useMessages();
   const gt = useGT();
   const { presentationById } = useEnvironments();
@@ -137,7 +137,7 @@ function ConnectLinkedMachines(props: {
 
   const add = async () => {
     setResult("connecting");
-    setResult(await connectLinkedEnvironments(targets, connect));
+    setResult(await peerLinkEnvironment.connectBatch(registry, targets, connect));
   };
   return (
     <View className="gap-2">

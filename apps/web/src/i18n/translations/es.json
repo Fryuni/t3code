@@ -9,7 +9,7 @@
       }
     ]
   ],
-  "b51ddbace4504a37": ["Se han añadido ", ["connected"], " de ", ["total"], "."],
+  "b51ddbace4504a37": ["Equipos añadidos: ", ["connected"], " de ", ["total"], "."],
   "38448d1c124d7843": ["Este dispositivo no ha podido contactar con ", ["names"], "."],
   "45a3383bdd62c2fb": ["Usa un código de emparejamiento para añadir ", ["names"], "."],
   "b7b059f03bb7f99c": ["Selecciona hasta ", ["max"], " repositorios."],

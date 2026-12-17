@@ -17,6 +17,8 @@ import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
 import { AsyncResult, Atom, AtomRegistry } from "effect/reactivity";
 import { TestClock } from "effect/testing";
+import type { ConnectionCatalogEntry } from "../connection/catalog.ts";
+import { PrimaryConnectionTarget } from "../connection/model.ts";
 import { EnvironmentRegistry } from "../connection/registry.ts";
 import { EnvironmentSupervisor } from "../connection/supervisor.ts";
 import type { LinkedThreadView } from "../linkedThread.ts";
@@ -176,6 +178,49 @@ it("pairs only new machines over healthy full-access links, preserving disabled 
   const saved = new Map([[id("saved"), { enabled: false }]]);
   expect(linkedEnvironmentsToConnect(links, saved, now)).toEqual([link("new")]);
 });
+
+it.effect("does not pair a shared destination twice or re-enable it from a queued batch", () =>
+  Effect.gen(function* () {
+    const target = link("shared");
+    const entries = yield* SubscriptionRef.make<ReadonlyMap<EnvironmentId, ConnectionCatalogEntry>>(
+      new Map(),
+    );
+    const environment = EnvironmentRegistry.of({ entries } as EnvironmentRegistry["Service"]);
+    const links = createPeerLinkEnvironmentAtoms(
+      Atom.runtime(Layer.succeed(EnvironmentRegistry, environment)),
+    );
+    const registry = AtomRegistry.make();
+    yield* Effect.addFinalizer(() => Effect.sync(() => registry.dispose()));
+    const started = Promise.withResolvers<void>();
+    const saved = Promise.withResolvers<void>();
+    let attempts = 0;
+    const pair = async () => {
+      attempts++;
+      started.resolve();
+      await saved.promise;
+      return { type: "connected" } as const;
+    };
+    const first = links.connectBatch(registry, [target], pair);
+    const second = links.connectBatch(registry, [target], pair);
+    yield* Effect.promise(() => started.promise);
+    const disabled = {
+      target: new PrimaryConnectionTarget({
+        environmentId: target.environmentId,
+        label: target.label,
+        httpBaseUrl: "https://shared.example",
+        wsBaseUrl: "wss://shared.example",
+      }),
+      enabled: false,
+      profile: Option.none(),
+    };
+    yield* SubscriptionRef.set(entries, new Map([[target.environmentId, disabled]]));
+    saved.resolve();
+    yield* Effect.promise(() => Promise.all([first, second]));
+    const stale = yield* Effect.promise(() => links.connectBatch(registry, [target], pair));
+    expect(stale.connected).toBe(1);
+    expect(attempts).toBe(1);
+  }).pipe(Effect.scoped),
+);
 
 describe("linkThroughRoutes", () => {
   it("offers only machines another environment reaches over a full-access link that answers", () => {
