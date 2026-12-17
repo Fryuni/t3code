@@ -1,4 +1,18 @@
 {
+  "aa449483836db2d1": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Add ", ["count"], " linked machine"],
+        "other": ["Add ", ["count"], " linked machines"]
+      }
+    ]
+  ],
+  "381c9a08973f68b3": "All selected machines are already saved.",
+  "b51ddbace4504a37": ["Added ", ["connected"], " of ", ["total"], "."],
+  "38448d1c124d7843": ["This device could not reach ", ["names"], "."],
+  "45a3383bdd62c2fb": ["Use a pairing code to add ", ["names"], "."],
   "b7b059f03bb7f99c": ["Select up to ", ["max"], " repositories."],
   "a412efdadf33bfca": "This model accepts audio. You can turn on raw audio in Voice settings.",
   "86e2b95d33827ca8": "Voice settings",

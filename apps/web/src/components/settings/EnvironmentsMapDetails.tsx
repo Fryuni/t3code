@@ -40,6 +40,7 @@ import {
   linkNeedsAttention,
   linkTroubleRank,
 } from "./environmentsMap.logic";
+import { ConnectLinkedMachinesButton } from "./ConnectLinkedMachines";
 import { peerLinkStatusText, useForgetPeerLink } from "./LinkedEnvironmentsSettings";
 import { savedBackendStatus } from "./SavedEnvironmentRows";
 
@@ -668,7 +669,7 @@ function LinkList({
 }) {
   return (
     <section>
-      <div className="mb-1 flex min-h-6 items-center gap-3">
+      <div className="mb-1 flex min-h-6 flex-wrap items-center gap-x-3 gap-y-1">
         {title === null ? null : <h4 className="font-medium text-foreground">{title}</h4>}
         {action}
       </div>
@@ -825,7 +826,17 @@ function NodeDetails({
                 )}`
               : null
           }
-          action={<LinkAnother node={node} onLinkFrom={onLinkFrom} />}
+          action={
+            <div className="flex flex-wrap items-center gap-2">
+              <LinkAnother node={node} onLinkFrom={onLinkFrom} />
+              {loaded ? (
+                <ConnectLinkedMachinesButton
+                  viaEnvironmentId={node.environmentId}
+                  links={out.map((edge) => edge.link)}
+                />
+              ) : null}
+            </div>
+          }
           edges={out}
           labelOf={(edge) => labelOf(edge.to)}
           onSelect={onSelect}

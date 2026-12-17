@@ -1,4 +1,18 @@
 {
+  "aa449483836db2d1": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Ajouter ", ["count"], " machine liée"],
+        "other": ["Ajouter ", ["count"], " machines liées"]
+      }
+    ]
+  ],
+  "381c9a08973f68b3": "Toutes les machines sélectionnées sont déjà enregistrées.",
+  "b51ddbace4504a37": ["Ajout de ", ["connected"], " sur ", ["total"], "."],
+  "38448d1c124d7843": ["Cet appareil n’a pas pu joindre ", ["names"], "."],
+  "45a3383bdd62c2fb": ["Utilisez un code d’appairage pour ajouter ", ["names"], "."],
   "b7b059f03bb7f99c": ["Sélectionnez jusqu’à ", ["max"], " dépôts."],
   "a412efdadf33bfca": "Ce modèle accepte les fichiers audio. Vous pouvez activer l’audio brut dans les paramètres vocaux.",
   "86e2b95d33827ca8": "Paramètres vocaux",

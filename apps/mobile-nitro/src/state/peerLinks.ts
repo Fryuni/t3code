@@ -53,6 +53,10 @@ export function useCanMoveThreads(environmentId: EnvironmentId | null): boolean 
   );
 }
 
+export function usePeerLinks(environmentId: EnvironmentId, enabled: boolean) {
+  return useAtomValue(enabled ? peerLinkEnvironment.list({ environmentId, input: {} }) : NO_LINKS);
+}
+
 /** apps/mobile's useLinkableMachines: the user's other machines, Connect-only ones included. */
 export function useLinkableMachines(
   environmentId: EnvironmentId,
@@ -60,9 +64,7 @@ export function useLinkableMachines(
 ): ReadonlyArray<LinkableMachine> {
   const presentations = useAtomValue(environmentPresentations.presentationsAtom);
   const discovery = useAtomValue(relayEnvironmentDiscovery.stateValueAtom);
-  const links = useAtomValue(
-    enabled ? peerLinkEnvironment.list({ environmentId, input: {} }) : NO_LINKS,
-  );
+  const links = usePeerLinks(environmentId, enabled);
   if (!enabled) return [];
   return linkableMachines({
     environments: [...presentations.entries()].map(([id, presentation]) => ({
@@ -79,19 +81,11 @@ export type LinkedEnvironmentConnectState =
   | { readonly phase: "idle" | "connecting" }
   | { readonly phase: "unreachable"; readonly label: string };
 
-/**
- * Connects this app to the environment `target` lives in. One step when the linking environment
- * can get a pairing for this app.
- */
-export function useConnectLinkedEnvironment(target: LinkedThreadTarget) {
-  const mayPair = useAtomValue(
-    peerLinkEnvironment.pairClient.permissionAtom(target.viaEnvironmentId),
-  );
-  const [state, setState] = useState<LinkedEnvironmentConnectState>({ phase: "idle" });
+export function useLinkedEnvironmentConnector(viaEnvironmentId: EnvironmentId) {
+  const mayPair = useAtomValue(peerLinkEnvironment.pairClient.permissionAtom(viaEnvironmentId));
   const quiet = { reportFailure: false, reportDefect: false } as const;
-  const connect = async () => {
-    setState({ phase: "connecting" });
-    const outcome = await connectLinkedEnvironment({
+  const connect = (target: Pick<LinkedThreadTarget, "environmentId" | "label">) =>
+    connectLinkedEnvironment({
       label: target.label,
       requestPairing: async () => {
         if (!mayPair) return null;
@@ -99,7 +93,7 @@ export function useConnectLinkedEnvironment(target: LinkedThreadTarget) {
           appAtomRegistry,
           peerLinkEnvironment.pairClient,
           {
-            environmentId: target.viaEnvironmentId,
+            environmentId: viaEnvironmentId,
             input: { environmentId: target.environmentId },
           },
           quiet,
@@ -128,6 +122,19 @@ export function useConnectLinkedEnvironment(target: LinkedThreadTarget) {
         return result._tag === "Success";
       },
     });
+  return { mayPair, connect };
+}
+
+/**
+ * Connects this app to the environment `target` lives in. One step when the linking environment
+ * can get a pairing for this app.
+ */
+export function useConnectLinkedEnvironment(target: LinkedThreadTarget) {
+  const connector = useLinkedEnvironmentConnector(target.viaEnvironmentId);
+  const [state, setState] = useState<LinkedEnvironmentConnectState>({ phase: "idle" });
+  const connect = async () => {
+    setState({ phase: "connecting" });
+    const outcome = await connector.connect(target);
     setState(
       outcome.type === "unreachable"
         ? { phase: "unreachable", label: outcome.label }

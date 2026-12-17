@@ -11,9 +11,11 @@ import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Stream from "effect/Stream";
+import * as SubscriptionRef from "effect/SubscriptionRef";
 import { AsyncResult, Atom, type AtomRegistry } from "effect/reactivity";
 
-import type { EnvironmentRegistry } from "../connection/registry.ts";
+import { EnvironmentRegistry } from "../connection/registry.ts";
+import { connectLinkedEnvironments } from "../linkBatch.ts";
 import {
   followLinkedThread,
   keepLinkedThreadView,
@@ -23,6 +25,7 @@ import { request, subscribe } from "../rpc/client.ts";
 import {
   createEnvironmentRpcCommand,
   createEnvironmentRpcQueryAtomFamily,
+  createRuntimeCommand,
   followStreamInEnvironment,
 } from "./runtime.ts";
 
@@ -41,6 +44,21 @@ const threadViewKey = ({ environmentId, input }: LinkedThreadViewTarget) =>
 export function createPeerLinkEnvironmentAtoms<R, E>(
   runtime: Atom.AtomRuntime<EnvironmentRegistry | R, E>,
 ) {
+  // Different sources can offer the same destination. Serialize through registration.
+  type ConnectTarget = {
+    readonly machine: Pick<PeerLinkSummary, "environmentId" | "label">;
+    readonly connect: Parameters<typeof connectLinkedEnvironments>[1];
+  };
+  const connectIfMissing = createRuntimeCommand(runtime, {
+    label: "environment-data:peer-links:connect-if-missing",
+    concurrency: { mode: "serial", key: ({ machine }: ConnectTarget) => machine.environmentId },
+    execute: Effect.fnUntraced(function* ({ machine, connect }: ConnectTarget) {
+      const registry = yield* EnvironmentRegistry;
+      const entries = yield* SubscriptionRef.get(registry.entries);
+      if (entries.has(machine.environmentId)) return { type: "skipped" } as const;
+      return yield* Effect.promise(() => connect(machine));
+    }),
+  });
   const list = createEnvironmentRpcQueryAtomFamily(runtime, {
     label: "environment-data:peer-links:list",
     tag: WS_METHODS.peerLinksList,
@@ -108,6 +126,14 @@ export function createPeerLinkEnvironmentAtoms<R, E>(
   return {
     list,
     names,
+    connectBatch: (
+      registry: AtomRegistry.AtomRegistry,
+      machines: ReadonlyArray<PeerLinkSummary>,
+      connect: ConnectTarget["connect"],
+    ) =>
+      connectLinkedEnvironments(machines, (machine) =>
+        Effect.runPromise(connectIfMissing.run(registry, { machine, connect })),
+      ),
     /**
      * Rereads `environmentId`'s link names when they lack one of `wanted`, however fresh they
      * are. Links made elsewhere (the CLI, another client, a batch) are not pushed, so a reader
@@ -292,6 +318,17 @@ export function peerLinkHealth(link: PeerLinkSummary, now: DateTime.Utc): PeerLi
   return { kind: "reachable", expiresInDays: days <= EXPIRY_WARNING_DAYS ? days : null };
 }
 
+const canPairThrough = (link: PeerLinkSummary, now: DateTime.Utc) =>
+  link.access === "full-access" && peerLinkHealth(link, now).kind === "reachable";
+
+export function linkedEnvironmentsToConnect(
+  links: ReadonlyArray<PeerLinkSummary>,
+  saved: ReadonlyMap<EnvironmentId, unknown>,
+  now: DateTime.Utc,
+) {
+  return links.filter((link) => !saved.has(link.environmentId) && canPairThrough(link, now));
+}
+
 /** A linked machine, and the environment that can get a pairing code from it. */
 export interface LinkThroughRoute {
   readonly viaEnvironmentId: EnvironmentId;
@@ -319,9 +356,8 @@ export function linkThroughRoutes(input: {
     for (const link of host.links) {
       if (
         link.environmentId === input.sourceEnvironmentId ||
-        link.access !== "full-access" ||
         routes.has(link.environmentId) ||
-        peerLinkHealth(link, input.now).kind !== "reachable"
+        !canPairThrough(link, input.now)
       ) {
         continue;
       }

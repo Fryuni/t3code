@@ -1,4 +1,20 @@
 {
+  "aa449483836db2d1": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Dodaj ", ["count"], " połączony komputer"],
+        "other": ["Dodaj ", ["count"], " połączonych komputerów"],
+        "few": ["Dodaj ", ["count"], " połączone komputery"],
+        "many": ["Dodaj ", ["count"], " połączonych komputerów"]
+      }
+    ]
+  ],
+  "381c9a08973f68b3": "Wszystkie wybrane komputery są już zapisane.",
+  "b51ddbace4504a37": ["Dodano ", ["connected"], " z ", ["total"], "."],
+  "38448d1c124d7843": ["To urządzenie nie mogło nawiązać połączenia z ", ["names"], "."],
+  "45a3383bdd62c2fb": ["Użyj kodu parowania, aby dodać ", ["names"], "."],
   "b7b059f03bb7f99c": ["Wybierz maksymalnie ", ["max"], " repozytoriów."],
   "a412efdadf33bfca": "Ten model obsługuje dźwięk. W ustawieniach głosu możesz włączyć oryginalne audio.",
   "86e2b95d33827ca8": "Ustawienia głosu",

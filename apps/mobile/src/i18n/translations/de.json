@@ -1,4 +1,18 @@
 {
+  "aa449483836db2d1": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " verknüpften Rechner hinzufügen"],
+        "other": [["count"], " verknüpfte Rechner hinzufügen"]
+      }
+    ]
+  ],
+  "381c9a08973f68b3": "Alle ausgewählten Rechner sind bereits gespeichert.",
+  "b51ddbace4504a37": [["connected"], " von ", ["total"], " hinzugefügt."],
+  "38448d1c124d7843": ["Dieses Gerät konnte ", ["names"], " nicht erreichen."],
+  "45a3383bdd62c2fb": ["Füge ", ["names"], " mit einem Kopplungscode hinzu."],
   "b7b059f03bb7f99c": ["Wähle bis zu ", ["max"], " Repositorys aus."],
   "50b334d6f70f8d11": "Originalaudio",
   "e5b62c3f63ffccc9": "Wenn das Modell Audio unterstützt, wird die Aufnahme angehängt statt transkribiert.",
