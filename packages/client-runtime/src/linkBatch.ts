@@ -242,13 +242,15 @@ export async function connectLinkedEnvironments(
   machines: ReadonlyArray<BatchMachine>,
   connect: (
     machine: Pick<BatchMachine, "environmentId" | "label">,
-  ) => Promise<LinkedEnvironmentConnection>,
+  ) => Promise<LinkedEnvironmentConnection | { readonly type: "skipped" }>,
 ) {
+  let connected = 0;
   const unreachable: string[] = [];
   const manual: string[] = [];
   await forEachBatchMachine(machines, async (machine) => {
     try {
       const outcome = await connect(machine);
+      if (outcome.type === "connected") connected++;
       if (outcome.type === "unreachable") unreachable.push(machine.label);
       if (outcome.type === "manual") manual.push(machine.label);
     } catch {
@@ -256,14 +258,15 @@ export async function connectLinkedEnvironments(
       manual.push(machine.label);
     }
   });
-  const total = machines.length;
-  return { total, connected: total - unreachable.length - manual.length, unreachable, manual };
+  const total = connected + unreachable.length + manual.length;
+  return { total, connected, unreachable, manual };
 }
 
 export type LinkedConnectionResult = Awaited<ReturnType<typeof connectLinkedEnvironments>>;
 
 export function linkedConnectionSummary(result: LinkedConnectionResult, resolve: M = mFallback) {
   const { connected, total, unreachable, manual } = result;
+  if (total === 0) return resolve(msg("All selected machines are already saved."));
   return [
     resolve(msg`Added ${{ connected }} of ${{ total }}.`),
     unreachable.length > 0 &&

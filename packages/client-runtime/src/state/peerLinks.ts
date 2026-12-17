@@ -55,7 +55,7 @@ export function createPeerLinkEnvironmentAtoms<R, E>(
     execute: Effect.fnUntraced(function* ({ machine, connect }: ConnectTarget) {
       const registry = yield* EnvironmentRegistry;
       const entries = yield* SubscriptionRef.get(registry.entries);
-      if (entries.has(machine.environmentId)) return { type: "connected" } as const;
+      if (entries.has(machine.environmentId)) return { type: "skipped" } as const;
       return yield* Effect.promise(() => connect(machine));
     }),
   });

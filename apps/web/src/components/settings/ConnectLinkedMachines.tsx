@@ -52,7 +52,14 @@ export function ConnectLinkedMachinesButton({
     const result = await peerLinkEnvironment.connectBatch(registry, targets, connect);
     setConnecting(false);
     toastManager.add({
-      type: result.connected === result.total ? "success" : result.connected ? "warning" : "error",
+      type:
+        result.total === 0
+          ? "info"
+          : result.connected === result.total
+            ? "success"
+            : result.connected
+              ? "warning"
+              : "error",
       title: linkedConnectionSummary(result, resolveMessage),
     });
   };

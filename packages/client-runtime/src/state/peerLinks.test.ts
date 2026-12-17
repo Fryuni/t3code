@@ -21,6 +21,7 @@ import type { ConnectionCatalogEntry } from "../connection/catalog.ts";
 import { PrimaryConnectionTarget } from "../connection/model.ts";
 import { EnvironmentRegistry } from "../connection/registry.ts";
 import { EnvironmentSupervisor } from "../connection/supervisor.ts";
+import { linkedConnectionSummary } from "../linkBatch.ts";
 import type { LinkedThreadView } from "../linkedThread.ts";
 import type { RpcSession } from "../rpc/session.ts";
 import { v2MessageRow, v2Projection, v2ThreadId } from "./orchestrationV2TestFixtures.ts";
@@ -215,9 +216,12 @@ it.effect("does not pair a shared destination twice or re-enable it from a queue
     };
     yield* SubscriptionRef.set(entries, new Map([[target.environmentId, disabled]]));
     saved.resolve();
-    yield* Effect.promise(() => Promise.all([first, second]));
+    const [added, skipped] = yield* Effect.promise(() => Promise.all([first, second]));
     const stale = yield* Effect.promise(() => links.connectBatch(registry, [target], pair));
-    expect(stale.connected).toBe(1);
+    expect(added).toMatchObject({ connected: 1, total: 1 });
+    expect(skipped).toMatchObject({ connected: 0, total: 0 });
+    expect(stale).toEqual(skipped);
+    expect(linkedConnectionSummary(skipped)).toBe("All selected machines are already saved.");
     expect(attempts).toBe(1);
   }).pipe(Effect.scoped),
 );

@@ -52,8 +52,11 @@ describe("linkBatchCandidates", () => {
 });
 
 it("continues pairing after a failed request without exposing its credential", async () => {
-  const machines = ["one", "two", "offline", "refused", "last"].map((name) => machine(name));
+  const machines = ["one", "two", "offline", "refused", "saved", "last"].map((name) =>
+    machine(name),
+  );
   const result = await connectLinkedEnvironments(machines, async ({ label }) => {
+    if (label === "saved") return { type: "skipped" };
     if (label === "two") throw new Error("could not redeem ONE-TIME-SECRET");
     if (label === "offline") return { type: "unreachable", label };
     if (label === "refused") return { type: "manual", label, host: null };
