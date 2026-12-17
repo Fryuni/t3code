@@ -31,7 +31,8 @@ import {
   SERVICE_LAUNCHER_CONTEXT_ENV,
   SERVICE_LAUNCHER_PROTOCOL,
 } from "../cloud/serviceProtocol.ts";
-import { deriveServerPaths, PublicUrl } from "../config.ts";
+import { PublicUrl } from "./serverFlags.ts";
+import { deriveServerPaths } from "../config.ts";
 import * as ProcessRunner from "../processRunner.ts";
 import { acquireServerOwnership } from "../serverOwnership.ts";
 import { resolveLocalOrigin } from "../startupAccess.ts";

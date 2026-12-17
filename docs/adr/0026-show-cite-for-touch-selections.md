@@ -2,7 +2,7 @@
 
 - Status: accepted
 - Date: 2026-10-26
-- Compared with upstream: `pingdotgg/t3code` at `4c852816e` (2026-12-14)
+- Compared with upstream: `pingdotgg/t3code` at `0d349bda35` (2026-12-17)
 
 Selecting assistant text in a mobile browser (seen on Chrome for Android) never
 showed the **Cite** button. A touch selection starts with a long-press. That

@@ -2,7 +2,7 @@
 
 - Status: accepted
 - Date: 2026-12-12
-- Compared with upstream: `pingdotgg/t3code` at `4c852816e` (2026-12-14)
+- Compared with upstream: `pingdotgg/t3code` at `0d349bda35` (2026-12-17)
 
 Upstream now bans `vi.mock`, `vi.doMock` and `Layer.mock` in tests with the
 `t3code/no-mock-soup-in-tests` lint rule
@@ -19,6 +19,10 @@ list too:
 - `SidebarChrome.browser.test.tsx` ([ADR 0014](0014-open-project-prs-from-thread-menus.md))
 - `openPullRequestLink.behavior.browser.test.tsx` ([ADR 0004](0004-shared-pull-request-opening.md))
 - `ForgejoSourceControlProvider.namespaces.test.ts` ([ADR 0003](0003-forgejo-pull-request-parsing-and-sync.md))
+
+Upstream migrated the server suites to real services and shared fixtures. Keep the
+fork's assertions on those fixtures, including real session issuance for proxy tests
+and the stored task folder for checkpoint tests. No server exemptions are needed.
 
 Rewriting them only to satisfy the rule would add fork churn with no change in behavior.
 New fork tests follow the ban. When updating from upstream, keep these entries in the

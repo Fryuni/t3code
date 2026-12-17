@@ -2,7 +2,7 @@
 
 - Status: accepted
 - Date: 2026-11-19
-- Compared with upstream: `pingdotgg/t3code` at `4c852816e` (2026-12-14)
+- Compared with upstream: `pingdotgg/t3code` at `0d349bda35` (2026-12-17)
 
 Upstream translated the whole web, desktop, and mobile interface into every supported
 language ([pingdotgg/t3code#37893](https://github.com/pingdotgg/t3code/pull/37893)).
@@ -34,6 +34,10 @@ tagged templates (`` gt`…` ``, `` msg({ context })`…` ``) and catalogs store
 values as a tree, such as `["Showing ", ["environment"]]`. `gt("…")` no longer typechecks, so
 the fork's copy uses the template form too. The sync that took this regenerated the catalogs
 and carried each fork translation over from its old ICU string into the tree form.
+
+Upstream now binds message lookup to the active locale. Pass the caller's resolver
+to the public URL, linked machine and base branch helpers. Use the source resolver
+for tests that run outside the app.
 
 When updating from upstream, resolve conflicts with upstream's wrapping, run
 `vp run i18n:generate` in `apps/web` and `apps/mobile`, and translate every fork key still in

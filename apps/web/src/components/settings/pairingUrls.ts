@@ -7,9 +7,9 @@ import {
 } from "@t3tools/shared/hostClassification";
 import { buildHostedPairingUrl } from "../../hostedPairing";
 import { setPairingTokenOnUrl } from "@t3tools/shared/remote";
-import { msg } from "gt-react";
+import { mSource, msg } from "gt-react";
 
-import { m, type MessageResolver } from "../../i18n/messages";
+import type { MessageResolver } from "../../i18n/messages";
 
 // Tailscale assigns 100.64.0.0/10, which only resolves inside the tailnet.
 const TAILSCALE_IPV4_PATTERN = /^100\.(?:6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./;
@@ -40,7 +40,7 @@ function classifyPublicUrlReachability(hostname: string): AdvertisedEndpoint["re
 export function withPublicUrlEndpoint(
   endpoints: ReadonlyArray<AdvertisedEndpoint>,
   publicUrl: string | undefined,
-  resolve: MessageResolver = m,
+  resolve: MessageResolver = mSource,
 ): ReadonlyArray<AdvertisedEndpoint> {
   if (!publicUrl) return endpoints;
   const url = new URL(publicUrl);

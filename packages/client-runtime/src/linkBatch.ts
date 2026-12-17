@@ -7,7 +7,7 @@ import {
   peerLinkFailureKind,
 } from "@t3tools/contracts";
 import * as Result from "effect/Result";
-import { mFallback, msg, part, plural } from "gt-i18n";
+import { mSource, msg, part, plural } from "gt-i18n";
 import type { M } from "gt-i18n";
 
 import type { LinkedEnvironmentConnection } from "./linkedThread.ts";
@@ -66,7 +66,7 @@ export const linkBatchCandidates = (
                 : null,
   }));
 
-export const linkBatchBlockLabel = (blocked: LinkBatchBlock, resolve: M = mFallback): string => {
+export const linkBatchBlockLabel = (blocked: LinkBatchBlock, resolve: M = mSource): string => {
   switch (blocked) {
     case "links_unknown":
       return resolve(msg("Not known yet whether it is linked"));
@@ -142,7 +142,7 @@ export const linkBackOffer = (input: {
 export const linkBackBlockLabel = (
   blocked: LinkBackBlock,
   names: { readonly source: string; readonly target: string },
-  resolve: M = mFallback,
+  resolve: M = mSource,
 ): string => {
   switch (blocked) {
     case "target_links_off":
@@ -175,10 +175,7 @@ export type LinkBatchOutcome =
   | { readonly kind: "linked"; readonly back?: LinkAttemptOutcome }
   | { readonly kind: "failed"; readonly failure: LinkBatchFailure; readonly detail: string | null };
 
-export const linkBatchFailureLabel = (
-  failure: LinkBatchFailure,
-  resolve: M = mFallback,
-): string => {
+export const linkBatchFailureLabel = (failure: LinkBatchFailure, resolve: M = mSource): string => {
   switch (failure) {
     case "unreachable":
       return resolve(msg("Unreachable"));
@@ -226,7 +223,7 @@ async function forEachBatchMachine(
   await Promise.all(Array.from({ length: LINK_BATCH_CONCURRENCY }, worker));
 }
 
-export function addLinkedMachinesLabel(count: number, resolve: M = mFallback) {
+export function addLinkedMachinesLabel(count: number, resolve: M = mSource) {
   return resolve(
     msg`${plural(
       { count },
@@ -264,7 +261,7 @@ export async function connectLinkedEnvironments(
 
 export type LinkedConnectionResult = Awaited<ReturnType<typeof connectLinkedEnvironments>>;
 
-export function linkedConnectionSummary(result: LinkedConnectionResult, resolve: M = mFallback) {
+export function linkedConnectionSummary(result: LinkedConnectionResult, resolve: M = mSource) {
   const { connected, total, unreachable, manual } = result;
   if (total === 0) return resolve(msg("All selected machines are already saved."));
   return [

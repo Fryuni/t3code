@@ -35,22 +35,6 @@ export type RuntimeMode = typeof RuntimeMode.Type;
 export const StartupPresentation = Schema.Literals(["browser", "headless"]);
 export type StartupPresentation = typeof StartupPresentation.Type;
 
-export const PublicUrl = Schema.URLFromString.check(
-  Schema.makeFilter(
-    (url) =>
-      (url.protocol === "http:" || url.protocol === "https:") &&
-      url.username === "" &&
-      url.password === "" &&
-      url.pathname === "/" &&
-      url.search === "" &&
-      url.hash === "",
-    {
-      message:
-        "Public URL must be an HTTP(S) origin without credentials, a path, query, or fragment.",
-    },
-  ),
-);
-
 export interface ServerDerivedPaths {
   readonly stateDir: string;
   readonly dbPath: string;

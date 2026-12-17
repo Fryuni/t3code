@@ -165,30 +165,41 @@ export const resolveTarget = Effect.fn("PullRequestsToolkit.resolveTarget")(func
     reference = { repository, number: parsed.number };
   }
   const { number } = reference;
-  if (reference.repository === undefined || number === undefined) {
+  // A bare number names a PR in the project's own repository.
+  const projectHost = projectHostAndProvider(project);
+  const onProjectHost =
+    reference.host === undefined ||
+    projectHost.host === null ||
+    URL.parse(`https://${reference.host}`)?.hostname ===
+      URL.parse(`https://${projectHost.host}`)?.hostname;
+  const inputRepository =
+    reference.repository ??
+    (project?.repositoryIdentity != null && onProjectHost
+      ? (sourceControlDefinitions.repositorySelector(project.repositoryIdentity) ?? undefined)
+      : undefined);
+  if (inputRepository === undefined || number === undefined) {
     return yield* new PullRequestTargetIncompleteError({});
   }
   // Azure DevOps tools name the project's repository by its bare name, which no URL can be built
   // from, so it is read as the project's full repository path.
   const own =
-    project?.repositoryIdentity == null || reference.repository.includes("/")
+    project?.repositoryIdentity == null || inputRepository.includes("/")
       ? null
       : pullRequestSyncKey(
           {
             projectId: project.id,
             host: reference.host,
-            repository: reference.repository,
+            repository: inputRepository,
             number,
           },
           project.repositoryIdentity,
         );
-  const projectHost = projectHostAndProvider(project);
   const host = (own?.host ?? reference.host ?? projectHost.host)?.toLowerCase();
   if (host === undefined) {
     return yield* new PullRequestHostRequiredError({});
   }
   const repository = normalizeSourceControlRepository(
-    own?.repository ?? reference.repository,
+    own?.repository ?? inputRepository,
     host === projectHost.host ? projectHost.kind : undefined,
   );
   // Without a URL, a public forge host says what shape its change request URLs take;

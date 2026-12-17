@@ -3,7 +3,7 @@
 - Status: accepted
 - Date: 2026-10-04
 - Tracking: [Fryuni/t3code#47](https://github.com/Fryuni/t3code/pull/47)
-- Compared with upstream: `pingdotgg/t3code` at `4c852816e` (2026-12-14)
+- Compared with upstream: `pingdotgg/t3code` at `0d349bda35` (2026-12-17)
 
 **Operational rule.** This feature and any reset or sync onto upstream must land on
 `main` in the same push, and
@@ -151,6 +151,11 @@ in the web, mobile, and desktop bundles, which have no define. In a fork build:
   latest release and downloads it from the mirror, which serves upstream's releases, so
   both update paths fail with "_Org_'s update mirror has no t3@_version_" rather than
   leave the fork.
+  Upstream now downloads updates before restart
+  ([#55829](https://github.com/pingdotgg/t3code/pull/55829)). Keep its staging and
+  runtime lock. The background check must follow the same repository as a manual
+  update, even when the upstream channel has a newer release.
+
 - The server advertises the source as the optional descriptor field
   `releaseRepository` ([`environment.ts`](../../packages/contracts/src/environment.ts)).
   Fork-aware clients stop offering upstream versions: the web's

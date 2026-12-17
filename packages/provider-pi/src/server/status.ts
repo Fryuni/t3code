@@ -463,7 +463,7 @@ export const buildInitialPiProviderSnapshot = Effect.fn(
 )(function* (piSettings: PiSettings): Effect.fn.Return<ServerProviderDraft> {
   const checkedAt = yield* Effect.map(DateTime.now, DateTime.formatIso);
   return piFallbackSnapshot(piSettings, checkedAt, {
-    installed: piSettings.enabled,
+    installed: false,
     version: null,
     status: "warning",
     auth: { status: "unknown" },

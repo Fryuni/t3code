@@ -2,7 +2,7 @@
 
 - Status: accepted
 - Date: 2026-12-13
-- Compared with upstream: `pingdotgg/t3code` at `4c852816e` (2026-12-14)
+- Compared with upstream: `pingdotgg/t3code` at `0d349bda35` (2026-12-17)
 
 A one-off change across projects should leave project settings and future drafts alone.
 The starting project owns the thread, its permissions and its cleanup policy. The draft
@@ -35,6 +35,11 @@ If the worktrees directory itself lives in a repository, Git walks up to that ch
 Exclude it from status, branch sync, Git actions and checkpoint detection at the plain
 parent. Rewind needs a missing baseline for that parent and real snapshots for the
 children. Preserve Git read failures as errors so rewind cannot silently skip a checkout.
+
+Upstream prepares checkpoint indexes while the user composes
+([#57169](https://github.com/pingdotgg/t3code/pull/57169)). Keep its independent
+Git probe so cancelling preparation cannot cancel submission. Both cached and
+speculative probes must exclude the enclosing repository before taking a snapshot.
 
 Use upstream's cancellation tracking for every checkout, including the owner's
 ([pingdotgg/t3code#54668](https://github.com/pingdotgg/t3code/pull/54668)). Record the
