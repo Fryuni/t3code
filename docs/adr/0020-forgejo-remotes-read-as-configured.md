@@ -2,7 +2,7 @@
 
 - Status: accepted
 - Date: 2026-10-17
-- Compared with upstream: `pingdotgg/t3code` at `4c852816e` (2026-12-14)
+- Compared with upstream: `pingdotgg/t3code` at `0d349bda35` (2026-12-17)
 
 A checkout can set its remote to the Forgejo web URL and let git push over SSH
 through `url.<base>.insteadOf`, for example `https://forge.example/` rewritten to
@@ -23,6 +23,10 @@ reported URL still decides. The repository identity's locator keeps the reported
 URL: it is what `git remote` and agents see, and
 [ADR 0002](0002-forgejo-repository-identity.md) already roots the identity on
 the resolved web instance.
+
+The lookup also runs before identifying other self-hosted forges. Upstream's pull
+request test harness treats an unconfigured remote as having no rewrite so the
+same discovery path still covers GitHub Enterprise.
 
 Because the answer now depends on the checkout's configuration, the
 [provider registry](../../apps/server/src/sourceControl/SourceControlProviderRegistry.ts)

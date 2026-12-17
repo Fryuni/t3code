@@ -1,8 +1,8 @@
 import { normalizeSourceControlRepository } from "@t3tools/shared/sourceControl";
 import type { PullRequestRef, PullRequestStack, ThreadPullRequestLink } from "@t3tools/contracts";
-import { msg } from "gt-react";
+import { mSource, msg } from "gt-react";
 
-import { m, type MessageResolver } from "~/i18n/messages";
+import type { MessageResolver } from "~/i18n/messages";
 
 /** Saved membership supports navigation, never action head SHAs. */
 export function savedPullRequestStack(
@@ -60,7 +60,7 @@ export function pullRequestStackView(
     error: string | null;
   },
   saved: PullRequestStack | null,
-  resolve: MessageResolver = m,
+  resolve: MessageResolver = mSource,
 ) {
   const data = query.isSuccess ? query.data : (query.data ?? saved);
   return {

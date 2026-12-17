@@ -12,7 +12,7 @@ import { PlusIcon } from "lucide-react";
 import { useContext } from "react";
 
 import { useNowMinute } from "~/hooks/useNowMinute";
-import { m as resolveMessage } from "~/i18n/messages";
+
 import { useEnvironments } from "~/state/environments";
 import { useLinkedEnvironmentConnector } from "~/state/linkedThreadView";
 import { peerLinkEnvironment } from "~/state/peerLinks";
@@ -60,7 +60,7 @@ export function ConnectLinkedMachinesButton({
             : result.connected
               ? "warning"
               : "error",
-      title: linkedConnectionSummary(result, resolveMessage),
+      title: linkedConnectionSummary(result, m),
     });
   };
   return (

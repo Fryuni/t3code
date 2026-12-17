@@ -2,7 +2,7 @@
 
 - Status: accepted
 - Date: 2026-11-29
-- Compared with upstream: `pingdotgg/t3code` at `4c852816e` (2026-12-14)
+- Compared with upstream: `pingdotgg/t3code` at `0d349bda35` (2026-12-17)
 
 Upstream's storage cleanup keeps any worktree that several threads use without one
 owning thread, reporting "Shared by N threads". A subagent or side chat chain under one
@@ -27,5 +27,10 @@ Upstream now keeps a task folder while a thread bound to another checkout in it 
 removal takes the whole folder, and reports "Shared by N threads"
 ([pingdotgg/t3code#49939](https://github.com/pingdotgg/t3code/pull/49939)). The fork checks that
 first and keeps it unconditional: this rule covers only threads in the same checkout.
+
+**Implemented upstream for settle scripts.** Upstream waits for the last open thread
+before running a shared worktree's settle script
+([#55841](https://github.com/pingdotgg/t3code/pull/55841)). Use that implementation.
+Storage cleanup still needs the separate all-settled check for groups without an owner.
 
 Drop this if upstream removes shared worktrees itself; keep it otherwise.

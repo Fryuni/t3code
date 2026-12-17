@@ -1,4 +1,4 @@
-import { mFallback, msg, plural, part } from "gt-i18n";
+import { mSource, msg, plural, part } from "gt-i18n";
 import type { M } from "gt-i18n";
 import {
   PROJECT_TRACKED_FOLDERS_MAX,
@@ -684,7 +684,7 @@ export function worktreeRepositoryPicker(
   choices: ReadonlyArray<WorktreeRepositoryChoice>,
   selected: ReadonlyArray<string>,
   otherFolders: ReadonlyArray<WorkspaceFolder> = [],
-  resolve: M = mFallback,
+  resolve: M = mSource,
 ) {
   const local = new Set(choices.map((choice) => choice.repositoryPath));
   const external = selected.filter((path) => !local.has(path));
@@ -738,7 +738,7 @@ export function resolveWorktreeRepositorySelection(
     readonly drafted?: boolean;
     readonly includesRoot?: boolean;
   },
-  resolve: M = mFallback,
+  resolve: M = mSource,
 ): WorktreeRepositorySelection {
   const { choices, chosen } = input;
   if (choices === null) {

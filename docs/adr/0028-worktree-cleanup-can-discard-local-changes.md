@@ -2,7 +2,7 @@
 
 - Status: accepted
 - Date: 2026-11-10
-- Compared with upstream: `pingdotgg/t3code` at `4c852816e` (2026-12-14)
+- Compared with upstream: `pingdotgg/t3code` at `0d349bda35` (2026-12-17)
 
 Upstream's **Keep worktrees with local changes** setting (`worktreeKeepWhen`) always
 protects at least edited tracked files, so a settled worktree with stray edits is never
@@ -60,6 +60,10 @@ Upstream now checks files inside uninitialized gitlinks
 ([pingdotgg/t3code#54312](https://github.com/pingdotgg/t3code/pull/54312)) from the list
 collected during local-change checks. Never skips that collection but still checks
 submodule history.
+
+Keep upstream's protection for a missing branch ref
+([#58037](https://github.com/pingdotgg/t3code/pull/58037)). Never covers local
+changes only and must still leave a worktree with a missing branch in place.
 
 Drop the boolean and capability if upstream adds an equivalent choice; keep the
 vanished-worktree handling unless upstream does the same.

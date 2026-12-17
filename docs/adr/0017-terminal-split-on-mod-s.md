@@ -2,7 +2,7 @@
 
 - Status: accepted
 - Date: 2026-10-11
-- Compared with upstream: `pingdotgg/t3code` at `4c852816e` (2026-12-14)
+- Compared with upstream: `pingdotgg/t3code` at `0d349bda35` (2026-12-17)
 
 Upstream binds `terminal.split` to `mod+d` and `terminal.splitVertical` to
 `mod+shift+d` while a terminal is focused. Outside macOS `mod` is Ctrl, and
@@ -37,6 +37,10 @@ longer defaults, so those stay written out.
 another for macOS ([pingdotgg/t3code#54942](https://github.com/pingdotgg/t3code/pull/54942)).
 Use its `alongside` field for the old split shortcut too. The split migration still needs
 an in-place replacement because it adds no second shortcut and must work in a full config.
+
+Upstream preserves extra fields on saved rules during default sync
+([#57905](https://github.com/pingdotgg/t3code/pull/57905)). Keep the original JSON for
+every entry the migration leaves alone, including when a split shortcut changes in place.
 
 When updating from upstream, keep the `mod+s` defaults, the two
 `terminal.split*` migration entries, and the in-place replacement in startup sync.

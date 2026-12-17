@@ -3,7 +3,7 @@
 - Status: accepted
 - Date: 2026-10-04
 - Tracking: [Fryuni/t3code#7](https://github.com/Fryuni/t3code/pull/7)
-- Compared with upstream: `pingdotgg/t3code` at `4c852816e` (2026-12-14)
+- Compared with upstream: `pingdotgg/t3code` at `0d349bda35` (2026-12-17)
 
 Upstream works out whether a server is reachable from other machines by looking
 only at the address it binds. Its remote routes are binding a LAN or tailnet
@@ -17,6 +17,10 @@ Settings shows no pairing links at all. `T3CODE_DESKTOP_HTTPS_ENDPOINTS` is the
 closest upstream setting, but it only adds desktop endpoints: it does not change
 auth policy, cookie names, headless output, or `t3 pair`, it labels every endpoint
 public, and Settings hides it while network access is off.
+
+Upstream loads the CLI lazily ([#57461](https://github.com/pingdotgg/t3code/pull/57461)).
+Keep the public origin parser in the shared server flags so the CLI and environment
+use the same validation without loading server configuration for unrelated commands.
 
 The fork adds `--public-url` and `T3CODE_PUBLIC_URL` (the flag wins) on `t3`,
 `t3 serve`, and `t3 start`. The value is an origin the operator declares; it does
