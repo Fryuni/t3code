@@ -19,6 +19,13 @@ import { isNightlyDesktopVersion } from "../updates/updateChannels.ts";
 import { CLIENT_SETTINGS_FILE_NAME } from "@t3tools/shared/clientSettingsFile";
 import type { OtlpProtocol } from "@t3tools/shared/observability";
 
+// Electron inherits these paths. Only the target launcher can set them after a channel switch.
+export function clearLinuxLauncherPaths(env: NodeJS.ProcessEnv) {
+  delete env.APPIMAGE;
+  delete env.APPDIR;
+  delete env.T3CODE_DESKTOP_LAUNCHER_PATH;
+}
+
 export interface MakeDesktopEnvironmentInput {
   readonly dirname: string;
   readonly homeDirectory: string;

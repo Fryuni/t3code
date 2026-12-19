@@ -235,6 +235,11 @@ describe("DesktopClerk", () => {
     storageMock.mockReturnValue(storageAdapter);
     createClerkBridgeMock.mockReturnValue({ cleanup: vi.fn(), isPrimaryInstance: true });
     const listeners = new Map<string, (...args: unknown[]) => void>();
+    const env = {
+      APPIMAGE: "/opt/t3.AppImage",
+      APPDIR: "/mnt/t3",
+      T3CODE_DESKTOP_LAUNCHER_PATH: "/opt/t3",
+    };
     const relaunches: Array<unknown> = [];
     const reveal = vi.fn();
     const revealed = Promise.withResolvers<void>();
@@ -267,14 +272,17 @@ describe("DesktopClerk", () => {
       assert.equal(reveal.mock.calls.length, 1);
 
       yield* Ref.set(state.quitClosedWindows, true);
+      launcher.stageLabel = "Nightly";
       listeners.get("second-instance")!({}, ["t3code", "--flag"], "/tmp", launcher);
       listeners.get("second-instance")!({}, ["t3code", "--again"], "/tmp", launcher);
 
+      assert.isEmpty(env);
       assert.deepEqual(relaunches, [{ execPath: launcher.execPath, args: ["--flag"] }]);
       assert.equal(reveal.mock.calls.length, 1);
     }).pipe(
       Effect.scoped,
-      Effect.provide(layerDesktopClerk(true, [], "darwin", undefined, undefined, listeners)),
+      Effect.provide(layerDesktopClerk(true, [], "linux", undefined, undefined, listeners)),
+      Effect.provideService(HostProcess.Environment, env),
       Effect.provideService(ElectronApp.ElectronApp, electronApp),
       Effect.provideService(ElectronDialog.ElectronDialog, ignoreDialog),
       Effect.provideService(ElectronWindow.ElectronWindow, electronWindow),

@@ -15,7 +15,9 @@ desktop behavior imported in this sync.
   configured launcher before the AppImage or executable, since shared Electron
   needs a wrapper to select the app. Clear the old install's launcher paths
   when switching channels so the new app registers links to itself. Ordinary
-  restarts retain their environment.
+  restarts retain their environment. The same rule applies to upstream's relaunch
+  when a second instance arrives after the windows closed
+  ([#59424](https://github.com/pingdotgg/t3code/pull/59424)).
 - A secondary WSL backend can refuse startup after Settings reads its state.
   Notify open Access settings when the error changes so the existing state
   read shows the refusal and clears it on recovery. Keep the notification

@@ -171,11 +171,11 @@ function config(environmentId: EnvironmentId, pullRequests = true): ServerConfig
 function setup(): Disposable {
   localStorage.clear();
   __setClientSettingsForTests(DEFAULT_CLIENT_SETTINGS);
-  useUiStateStore.setState({ sidebarProjectScopeKeys: [] });
+  useUiStateStore.setState({ sidebarProjectScopeKeys: [], sidebarExcludedEnvironmentIds: [] });
   writePullRequestListPreferences(savedPreferences);
   return {
     [Symbol.dispose]() {
-      useUiStateStore.setState({ sidebarProjectScopeKeys: [] });
+      useUiStateStore.setState({ sidebarProjectScopeKeys: [], sidebarExcludedEnvironmentIds: [] });
       __resetClientSettingsPersistenceForTests();
       localStorage.clear();
     },
@@ -449,11 +449,13 @@ describe("opening pull requests from the sidebar", () => {
 
   it.each([
     { localSupported: true, projectId: "local-checkout", environmentId: local },
+    { localSupported: true, hidden: true, projectId: "remote-checkout", environmentId: remote },
     { localSupported: false, projectId: "remote-checkout", environmentId: remote },
   ])(
     "resolves a repository group to the capable $projectId",
-    async ({ localSupported, projectId, environmentId }) => {
+    async ({ localSupported, hidden, projectId, environmentId }) => {
       using _setup = setup();
+      if (hidden) useUiStateStore.setState({ sidebarExcludedEnvironmentIds: [local] });
       const canonicalKey = "github.com/acme/repo";
       const projects = [project("remote-checkout", remote), project("local-checkout")].map(
         (checkout) => ({

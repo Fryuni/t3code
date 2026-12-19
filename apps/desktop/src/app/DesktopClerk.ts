@@ -206,6 +206,7 @@ export const make = Effect.gen(function* () {
       const { quitClosedWindows } = yield* DesktopState.DesktopState;
       const context = yield* Effect.context<ElectronWindow.ElectronWindow>();
       const runPromise = Effect.runPromiseWith(context);
+      const env = yield* HostProcess.Environment;
       let channelSwitchPromptOpen = false;
 
       const promptChannelSwitch = (additionalData: unknown) => {
@@ -355,12 +356,16 @@ export const make = Effect.gen(function* () {
           if (relaunchAfterQuit) return;
           relaunchAfterQuit = true;
           const incoming = decodeLaunchInstanceMetadata(additionalData);
+          const target =
+            Option.isSome(incoming) && path.isAbsolute(incoming.value.execPath)
+              ? incoming.value
+              : undefined;
+          if (target && target.stageLabel !== stageLabel && environment.platform === "linux") {
+            DesktopEnvironment.clearLinuxLauncherPaths(env);
+          }
           void runPromise(
             electronApp.relaunch({
-              execPath:
-                Option.isSome(incoming) && path.isAbsolute(incoming.value.execPath)
-                  ? incoming.value.execPath
-                  : execPath,
+              execPath: target?.execPath ?? execPath,
               args: argv?.slice(1) ?? [],
             }),
           );

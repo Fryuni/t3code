@@ -53,6 +53,10 @@ points open the page unscoped for it too. Upstream's **Issues** button and palet
 beside them ([pingdotgg/t3code#19260](https://github.com/pingdotgg/t3code/pull/19260)) keep
 upstream's unscoped navigation; this record covers only PRs.
 
+Upstream lets the sidebar hide machines
+([#25069](https://github.com/pingdotgg/t3code/pull/25069)). Exclude their checkouts
+when choosing which member of a filtered project opens the PR list.
+
 When updating from upstream, preserve navigation to the exact project and
 environment before any list request. Retire this fork addition when upstream
 provides equivalent shortcuts in both the thread and new-thread menus, and the sidebar

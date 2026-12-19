@@ -692,13 +692,18 @@ it("drops a branch to check out instead of checking out the destination's defaul
     branch: "feature/review",
     createNewBranch: false,
   });
+  const prepared = vi.fn();
+  resources.listRefs.mockReturnValue(Atom.make(AsyncResult.success({ refs: resources.refs })));
   await using screen = await render(
     <Harness
+      onPrepared={prepared}
       input={{ ...input, automaticEnvironment: false, draftThread: store.getDraftSession(draftId) }}
     />,
   );
   await screen.getByRole("button", { name: `Switch to ${b}` }).click();
   await expect.element(screen.getByText(b)).toBeInTheDocument();
+  await screen.getByRole("button", { name: "Send" }).click();
+  await vi.waitFor(() => expect(prepared).toHaveBeenCalled());
   expect(store.getDraftSession(draftId)).toMatchObject({ branch: null, createNewBranch: false });
 });
 

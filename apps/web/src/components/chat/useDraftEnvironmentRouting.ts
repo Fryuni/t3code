@@ -248,6 +248,7 @@ export function useDraftEnvironmentRouting(input: DraftEnvironmentRoutingInput) 
       !shouldBalance &&
       (!isGitRepo ||
         activeProjectIsScratch ||
+        !originalDraft.createNewBranch ||
         originalDraft.envMode !== "worktree" ||
         originalDraft.worktreePath !== null ||
         originalDraft.branch !== null)
@@ -338,7 +339,7 @@ export function useDraftEnvironmentRouting(input: DraftEnvironmentRoutingInput) 
       const workspace = moved ? await readDestinationWorkspace(originalDraft, projectRef) : {};
       const isWorktree = (workspace.envMode ?? originalDraft.envMode) === "worktree";
       const branch =
-        isWorktree && (moved || originalDraft.branch === null)
+        isWorktree && originalDraft.createNewBranch && (moved || originalDraft.branch === null)
           ? await readWorktreeBase(projectRef, originalDraft.branch)
           : moved
             ? null

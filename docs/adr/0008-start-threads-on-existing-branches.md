@@ -193,6 +193,11 @@ defaults for new branches. For `createBranch: false`, clients and agents must st
 name the branch. A default could check out a branch the user never picked. The tool
 now declares its own workspace schema, so it needs the flag there too.
 
+Upstream waits for a missing base on first send
+([#59486](https://github.com/pingdotgg/t3code/pull/59486)). Only do that for new
+branches, including when balancing across machines. Checking out an existing
+branch still requires a selection after a move.
+
 ## Continue on the current branch from the command palette
 
 **Implemented upstream.** Upstream deliberately made every generic new-thread entry point

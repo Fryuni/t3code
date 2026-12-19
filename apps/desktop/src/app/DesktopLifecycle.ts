@@ -242,11 +242,7 @@ export const make = DesktopLifecycle.of({
       const appLinkPrefix = `${ElectronProtocol.getDesktopScheme(environment.isDevelopment)}:`;
       const args = yield* HostProcess.Arguments;
       if (channelSwitch && environment.platform === "linux") {
-        // Electron inherits the current environment. Only the target launcher can set these paths.
-        const env = yield* HostProcess.Environment;
-        delete env.APPIMAGE;
-        delete env.APPDIR;
-        delete env.T3CODE_DESKTOP_LAUNCHER_PATH;
+        DesktopEnvironment.clearLinuxLauncherPaths(yield* HostProcess.Environment);
       }
       yield* electronApp.relaunch({
         execPath: channelSwitch?.execPath ?? (yield* HostProcess.ExecutablePath),
