@@ -13,6 +13,7 @@ import android.graphics.RectF
 import android.graphics.Typeface
 import android.graphics.drawable.Drawable
 import android.os.Build
+import android.os.Bundle
 import android.view.Gravity
 import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
@@ -22,10 +23,11 @@ import android.view.ViewConfiguration
 import android.view.ViewGroup
 import android.view.ViewOutlineProvider
 import android.view.ViewTreeObserver
+import android.view.accessibility.AccessibilityEvent
+import android.view.accessibility.AccessibilityNodeInfo
 import android.view.animation.DecelerateInterpolator
 import android.view.animation.OvershootInterpolator
 import android.view.animation.PathInterpolator
-import androidx.core.view.ViewCompat
 import androidx.dynamicanimation.animation.FloatValueHolder
 import androidx.dynamicanimation.animation.SpringAnimation
 import androidx.dynamicanimation.animation.SpringForce
@@ -128,15 +130,19 @@ private class SwipeActionsHostView(context: Context) : NitroViewGroup(context) {
   private val icons = HashMap<String, Drawable?>()
 
   private var resolvedActions: Array<SwipeAction> = emptyArray()
-  private var actionsLoaded = false
   var hasActions: Boolean = false
+    set(value) {
+      field = value
+      invalidateActions()
+    }
   var compact: Boolean = false
   var actionsBackgroundColor: Int? = null
   var labelTextColor: Int = 0xFF71717A.toInt()
   var actionProvider: Callback<() -> Array<SwipeAction>>? = null
     set(value) {
       field = value
-      actionsLoaded = false
+      resolvedActions = emptyArray()
+      invalidateActions()
     }
   var onAction: Callback<(id: String) -> Unit>? = null
 
@@ -168,17 +174,20 @@ private class SwipeActionsHostView(context: Context) : NitroViewGroup(context) {
 
   fun setStaticActions(next: Array<SwipeAction>) {
     resolvedActions = next
-    actionsLoaded = true
-    if (next.isEmpty() && actionProvider == null) resetSnap()
-    updateAccessibilityActions()
+    if (next.isEmpty() && actionProvider == null) resetSnap() else invalidateActions()
+  }
+
+  private fun invalidateActions() {
+    if (actionProvider != null) resolvedActions = emptyArray()
+    importantForAccessibility = if (swipeEnabled) IMPORTANT_FOR_ACCESSIBILITY_YES else IMPORTANT_FOR_ACCESSIBILITY_AUTO
+    if (isAttachedToWindow) sendAccessibilityEvent(AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED)
   }
 
   private fun ensureActionsLoaded() {
-    if (actionsLoaded && resolvedActions.isNotEmpty()) return
+    if (resolvedActions.isNotEmpty()) return
     val provider = actionProvider ?: return
     val provided = runCatching { provider.callSync() }.getOrNull() ?: return
     resolvedActions = provided
-    actionsLoaded = true
   }
 
   /** The action a swipe in this direction runs: left the first, right the second. */
@@ -187,15 +196,14 @@ private class SwipeActionsHostView(context: Context) : NitroViewGroup(context) {
 
   fun resetSnap() {
     gone = false
-    // The rows below keep sliding: this view may be reused for another row as the list updates.
-    gapClose = null
+    gapClose?.release(restore = false)
     springAnim?.cancel()
     springAnim = null
     flyAnim?.cancel()
     flyAnim = null
     armed = false
     dragging = false
-    actionsLoaded = actionProvider == null
+    invalidateActions()
     setOffset(0f)
   }
 
@@ -205,7 +213,6 @@ private class SwipeActionsHostView(context: Context) : NitroViewGroup(context) {
     // A row that went away and comes back (its action failed) reopens its place first.
     gone = false
     gapClose?.release(restore = true)
-    gapClose = null
     animateOffsetTo(0f)
   }
 
@@ -219,7 +226,8 @@ private class SwipeActionsHostView(context: Context) : NitroViewGroup(context) {
    * at: when the update moves it up, its translation takes the move back in the same frame, so the
    * slide carries on without a jump however soon or late the update lands.
    */
-  private inner class GapClose(private val list: ViewGroup, cell: View) : ViewTreeObserver.OnGlobalLayoutListener {
+  private inner class GapClose(private val list: ViewGroup, cell: View) :
+    ViewTreeObserver.OnGlobalLayoutListener, View.OnAttachStateChangeListener {
     private val rows = ArrayList<Pair<View, Int>>()
     private val height = cell.height.toFloat()
     private var progress = 0f
@@ -231,7 +239,10 @@ private class SwipeActionsHostView(context: Context) : NitroViewGroup(context) {
     init {
       for (i in 0 until list.childCount) {
         val row = list.getChildAt(i)
-        if (row !== cell && row.top >= cell.bottom) rows += row to row.top
+        if (row !== cell && row.top >= cell.bottom) {
+          rows += row to row.top
+          row.addOnAttachStateChangeListener(this)
+        }
       }
       slide = animateProgress(1f) { if (landed) release(restore = false) }
       list.viewTreeObserver.addOnGlobalLayoutListener(this)
@@ -255,14 +266,25 @@ private class SwipeActionsHostView(context: Context) : NitroViewGroup(context) {
         start()
       }
 
+    override fun onViewAttachedToWindow(view: View) = Unit
+
+    override fun onViewDetachedFromWindow(view: View) {
+      clearOffset(view)
+      rows.removeAll { (row, _) -> row === view }
+    }
+
+    private fun clearOffset(row: View) {
+      row.removeOnAttachStateChangeListener(this)
+      row.translationY = 0f
+    }
+
     private fun place() {
-      rows.removeAll { (row, _) -> row.parent !== list }
       if (!landed && rows.any { (row, top) -> row.top != top }) {
         landed = true
         list.removeCallbacks(giveUp)
         rows.removeAll { (row, top) ->
           val unmoved = row.top == top
-          if (unmoved) row.translationY = 0f
+          if (unmoved) clearOffset(row)
           unmoved
         }
       }
@@ -279,22 +301,32 @@ private class SwipeActionsHostView(context: Context) : NitroViewGroup(context) {
       if (list.viewTreeObserver.isAlive) list.viewTreeObserver.removeOnGlobalLayoutListener(this)
       slide?.cancel()
       slide = null
-      if (gapClose === this) gapClose = null
-      if (restore) {
-        // Back down to where the rows were, then nothing is left to track.
-        val tracked = ArrayList(rows)
-        ValueAnimator.ofFloat(progress, 0f).apply {
+      if (restore && rows.isNotEmpty()) {
+        // The list can scroll while an action is rejected. Only undo our translation.
+        val starts = rows.associate { (row, _) -> row to row.translationY }
+        slide = ValueAnimator.ofFloat(1f, 0f).apply {
           duration = GAP_CLOSE_MS
           interpolator = STANDARD_EASING
           addUpdateListener { anim ->
-            val p = anim.animatedValue as Float
-            for ((row, top) in tracked) if (row.parent === list) row.translationY = top - height * p - row.top
+            val remaining = anim.animatedValue as Float
+            for ((row, _) in rows) row.translationY = starts.getValue(row) * remaining
           }
+          addListener(object : AnimatorListenerAdapter() {
+            override fun onAnimationEnd(animation: Animator) {
+              slide = null
+              finish()
+            }
+          })
           start()
         }
-      } else {
-        for ((row, _) in rows) if (row.parent === list) row.translationY = 0f
+        return
       }
+      finish()
+    }
+
+    private fun finish() {
+      if (gapClose === this) gapClose = null
+      for ((row, _) in rows) clearOffset(row)
       rows.clear()
     }
   }
@@ -350,7 +382,7 @@ private class SwipeActionsHostView(context: Context) : NitroViewGroup(context) {
     anim.start()
   }
 
-  // Off the edge it came from, keeping the finger's speed, then the action runs.
+  // Keep the finger's speed until the row leaves the screen.
   private fun flyOff(direction: Float, velocity: Float, onEnd: () -> Unit) {
     springAnim?.cancel()
     val target = direction * width
@@ -394,11 +426,12 @@ private class SwipeActionsHostView(context: Context) : NitroViewGroup(context) {
   }
 
   override fun onDetachedFromWindow() {
-    super.onDetachedFromWindow()
-    gapClose = null
-    springAnim?.cancel()
-    flyAnim?.cancel()
+    resetSnap()
+    velocityTracker?.recycle()
+    velocityTracker = null
     iconAnim?.cancel()
+    iconScale = 1f
+    super.onDetachedFromWindow()
   }
 
   override fun dispatchDraw(canvas: Canvas) {
@@ -543,8 +576,9 @@ private class SwipeActionsHostView(context: Context) : NitroViewGroup(context) {
         gone = true
         invalidate()
         closeGap()
-        onAction?.callAndForget(action.id)
       }
+      // A recycled row can cancel fly-off, but the gesture already committed on ACTION_UP.
+      onAction?.callAndForget(action.id)
     } else {
       animateOffsetTo(0f)
       onAction?.callAndForget(action.id)
@@ -552,21 +586,32 @@ private class SwipeActionsHostView(context: Context) : NitroViewGroup(context) {
   }
 
   // Swiping is the shortcut; TalkBack reaches the same actions from the row's action list.
-  private val accessibilityIds = ArrayList<Int>()
-
-  private fun updateAccessibilityActions() {
-    for (id in accessibilityIds) ViewCompat.removeAccessibilityAction(this, id)
-    accessibilityIds.clear()
-    for (action in resolvedActions.take(2)) {
-      if (action.menu.isNotEmpty()) continue
-      accessibilityIds += ViewCompat.addAccessibilityAction(this, action.accessibilityLabel.ifEmpty { action.title }) { _, _ ->
-        onAction?.callAndForget(action.id)
-        true
-      }
+  override fun onInitializeAccessibilityNodeInfo(info: AccessibilityNodeInfo) {
+    super.onInitializeAccessibilityNodeInfo(info)
+    if (!swipeEnabled) return
+    ensureActionsLoaded()
+    for ((index, id) in ACCESSIBILITY_IDS.withIndex()) {
+      val action = resolvedActions.getOrNull(index) ?: break
+      val label = action.accessibilityLabel.ifEmpty { action.title }
+      info.addAction(AccessibilityNodeInfo.AccessibilityAction(id, label))
     }
   }
 
+  override fun performAccessibilityAction(action: Int, arguments: Bundle?): Boolean {
+    val index = ACCESSIBILITY_IDS.indexOf(action)
+    if (index < 0) return super.performAccessibilityAction(action, arguments)
+    if (!swipeEnabled) return false
+    val selected = resolvedActions.getOrNull(index) ?: return false
+    if (selected.menu.isNotEmpty()) run(selected, if (index == 0) -1f else 1f, 0f)
+    else onAction?.callAndForget(selected.id)
+    return true
+  }
+
   private companion object {
+    val ACCESSIBILITY_IDS = intArrayOf(
+      androidx.core.R.id.accessibility_custom_action_0,
+      androidx.core.R.id.accessibility_custom_action_1,
+    )
     const val CARD_CORNER_DP = 16f
     const val PILL_GAP_DP = 6f
     const val PILL_EDGE_DP = 4f
