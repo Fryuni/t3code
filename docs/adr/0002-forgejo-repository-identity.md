@@ -3,7 +3,7 @@
 - Status: accepted
 - Date: 2026-09-19
 - Tracking: [Fryuni/t3code#27](https://github.com/Fryuni/t3code/issues/27)
-- Compared with upstream: `pingdotgg/t3code` at `0d349bda35` (2026-12-17)
+- Compared with upstream: `pingdotgg/t3code` at `cea5e0fc0d` (2026-12-19)
 
 Upstream already records Forgejo web URLs and pull-request authorities, but its
 repository comparisons lower-case the entire path and its canonical identity
@@ -165,6 +165,11 @@ patch the wrong reader, until its next read.
 When a tool looks up a linked PR by number, compare repository paths with the same
 provider-aware normalization before reusing a link. A URL on a different mount can
 direct reads and writes to a different instance on the same host.
+
+Upstream moved PR list assignment to [client-runtime](../../packages/client-runtime/src/pullRequestListMerge.ts)
+([#58484](https://github.com/pingdotgg/t3code/pull/58484)). Keep `foldRepositoryKey` there
+so every client groups the same checkouts. Preserve upstream's credential scope lookup
+([#21581](https://github.com/pingdotgg/t3code/pull/21581)) when routing a read to another repository.
 
 Drop this when upstream's Forgejo identity keeps the web port and the mount's
 case.

@@ -106,47 +106,54 @@ function defaultKeybinding(command: KeybindingRule["command"], key: string): Key
 
 const LATE_DEFAULT_KEYBINDINGS: ReadonlyArray<{
   readonly id: string;
-  readonly alongside: KeybindingRule;
-  readonly rule: KeybindingRule;
-  readonly replaceOnly?: true;
-  readonly replaceAlongsideWith?: KeybindingRule;
+  readonly match: KeybindingRule;
+  readonly add?: KeybindingRule;
+  readonly replaceWith?: KeybindingRule;
 }> = [
   {
+    id: "thread.next:ctrl+tab",
+    match: { key: "ctrl+tab", command: "thread.recent.next", when: "isDesktop" },
+    replaceWith: defaultKeybinding("thread.next", "ctrl+tab"),
+  },
+  {
+    id: "thread.previous:ctrl+shift+tab",
+    match: { key: "ctrl+shift+tab", command: "thread.recent.previous", when: "isDesktop" },
+    replaceWith: defaultKeybinding("thread.previous", "ctrl+shift+tab"),
+  },
+  {
     id: "composer.sendBackground:mod+enter",
-    alongside: defaultKeybinding("composer.sendBackground", "mod+alt+enter"),
-    rule: defaultKeybinding("composer.sendBackground", "mod+enter"),
+    match: defaultKeybinding("composer.sendBackground", "mod+alt+enter"),
+    add: defaultKeybinding("composer.sendBackground", "mod+enter"),
   },
   {
     id: "thread.steerQueuedMessage:ctrl+enter",
-    alongside: defaultKeybinding("thread.steerQueuedMessage", "mod+shift+enter"),
-    rule: defaultKeybinding("thread.steerQueuedMessage", "ctrl+enter"),
+    match: defaultKeybinding("thread.steerQueuedMessage", "mod+shift+enter"),
+    add: defaultKeybinding("thread.steerQueuedMessage", "ctrl+enter"),
   },
   // Ctrl+D is EOF in a terminal outside macOS, so splitting moved off it.
   {
     id: "terminal.split:mod+s",
-    replaceOnly: true,
-    alongside: { key: "mod+d", command: "terminal.split", when: "terminalFocus" },
-    rule: defaultKeybinding("terminal.split", "mod+s"),
+    match: { key: "mod+d", command: "terminal.split", when: "terminalFocus" },
+    replaceWith: defaultKeybinding("terminal.split", "mod+s"),
   },
   {
     id: "terminal.splitVertical:mod+shift+s",
-    replaceOnly: true,
-    alongside: { key: "mod+shift+d", command: "terminal.splitVertical", when: "terminalFocus" },
-    rule: defaultKeybinding("terminal.splitVertical", "mod+shift+s"),
+    match: { key: "mod+shift+d", command: "terminal.splitVertical", when: "terminalFocus" },
+    replaceWith: defaultKeybinding("terminal.splitVertical", "mod+shift+s"),
   },
   // Saved configs keep the old Cmd+Shift+3/4 defaults, which macOS takes for screenshots; they
   // would also outrank the new Mac rule as the shortcut the Usage page shows.
   {
     id: "usage.period.month:mod+alt+3",
-    alongside: { key: "mod+shift+3", command: "usage.period.month", when: "usagePageOpen" },
-    rule: defaultKeybinding("usage.period.month", "mod+alt+3"),
-    replaceAlongsideWith: defaultKeybinding("usage.period.month", "mod+shift+3"),
+    match: { key: "mod+shift+3", command: "usage.period.month", when: "usagePageOpen" },
+    add: defaultKeybinding("usage.period.month", "mod+alt+3"),
+    replaceWith: defaultKeybinding("usage.period.month", "mod+shift+3"),
   },
   {
     id: "usage.period.quarter:mod+alt+4",
-    alongside: { key: "mod+shift+4", command: "usage.period.quarter", when: "usagePageOpen" },
-    rule: defaultKeybinding("usage.period.quarter", "mod+alt+4"),
-    replaceAlongsideWith: defaultKeybinding("usage.period.quarter", "mod+shift+4"),
+    match: { key: "mod+shift+4", command: "usage.period.quarter", when: "usagePageOpen" },
+    add: defaultKeybinding("usage.period.quarter", "mod+alt+4"),
+    replaceWith: defaultKeybinding("usage.period.quarter", "mod+shift+4"),
   },
 ];
 
@@ -567,26 +574,17 @@ const make = Effect.gen(function* () {
         }
         missingDefaults.push(defaultRule);
       }
-      let persistedConfig = customConfig;
-      for (const late of pendingLateDefaults) {
-        const earlier = late.alongside;
-        if (
-          !persistedConfig.some((entry) => isSameKeybindingRule(entry, earlier)) ||
-          persistedConfig.some(
-            (entry) =>
-              hasSameShortcutContext(entry, late.rule) ||
-              isSameKeybindingRule(entry, { ...late.rule, when: "false" }),
-          )
-        ) {
-          continue;
-        }
-        if (late.replaceOnly) {
-          persistedConfig = persistedConfig.map((entry) =>
-            isSameKeybindingRule(entry, earlier) ? late.rule : entry,
-          );
-        } else {
-          missingDefaults.push(late.rule);
-        }
+      const matchedDefaults = pendingLateDefaults.filter(({ match }) =>
+        customConfig.some((entry) => isSameKeybindingRule(entry, match)),
+      );
+      const available = (rule: KeybindingRule) =>
+        !customConfig.some(
+          (entry) =>
+            hasSameShortcutContext(entry, rule) ||
+            isSameKeybindingRule(entry, { ...rule, when: "false" }),
+        );
+      for (const { add } of matchedDefaults) {
+        if (add && available(add)) missingDefaults.push(add);
       }
       for (const conflict of shortcutConflictWarnings) {
         yield* Effect.logWarning("skipping default keybinding due to shortcut conflict", {
@@ -623,21 +621,24 @@ const make = Effect.gen(function* () {
           commands: skippedDefaults.map((rule) => rule.command),
         });
       }
-      if (defaultsToAppend.length > 0 || persistedConfig !== customConfig) {
-        const appendedReplacements = pendingLateDefaults.filter(
-          (late) => late.replaceAlongsideWith && defaultsToAppend.includes(late.rule),
-        );
+      const replacements = matchedDefaults.filter(
+        ({ match, add, replaceWith }) =>
+          replaceWith &&
+          (add
+            ? defaultsToAppend.includes(add)
+            : hasSameShortcutContext(match, replaceWith) || available(replaceWith)),
+      );
+      if (defaultsToAppend.length > 0 || replacements.length > 0) {
         // With no issues every entry decoded, so the written-back raw entries line up by index.
-        const updatedConfig = persistedConfig.map(
+        const updatedConfig = customConfig.map(
           (entry, index) =>
-            appendedReplacements.find((late) => isSameKeybindingRule(entry, late.alongside))
-              ?.replaceAlongsideWith ??
-            (entry === customConfig[index] ? runtimeConfig.entries[index] : entry),
+            replacements.find((late) => isSameKeybindingRule(entry, late.match))?.replaceWith ??
+            runtimeConfig.entries[index],
         );
         yield* writeConfigAtomically([...defaultsToAppend, ...updatedConfig]);
       }
       const settledLateDefaults = pendingLateDefaults.filter(
-        (late) => !skippedDefaults.includes(late.rule),
+        (late) => !late.add || !skippedDefaults.includes(late.add),
       );
       if (settledLateDefaults.length > 0) {
         yield* recordAppliedMigrations([

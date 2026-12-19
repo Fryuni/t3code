@@ -2,7 +2,7 @@
 
 - Status: accepted
 - Date: 2026-11-29
-- Compared with upstream: `pingdotgg/t3code` at `0d349bda35` (2026-12-17)
+- Compared with upstream: `pingdotgg/t3code` at `cea5e0fc0d` (2026-12-19)
 
 Upstream's storage cleanup keeps any worktree that several threads use without one
 owning thread, reporting "Shared by N threads". A subagent or side chat chain under one

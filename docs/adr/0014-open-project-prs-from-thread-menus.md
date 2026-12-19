@@ -2,7 +2,7 @@
 
 - Status: accepted
 - Date: 2026-10-09
-- Compared with upstream: `pingdotgg/t3code` at `0d349bda35` (2026-12-17)
+- Compared with upstream: `pingdotgg/t3code` at `cea5e0fc0d` (2026-12-19)
 
 Opening the PR page without a project filter can load PRs across hundreds of
 projects, and finding the project in the filter can itself be cumbersome. The
@@ -52,6 +52,10 @@ Upstream's sidebar reads a filter on an archived project as all projects
 points open the page unscoped for it too. Upstream's **Issues** button and palette entry
 beside them ([pingdotgg/t3code#19260](https://github.com/pingdotgg/t3code/pull/19260)) keep
 upstream's unscoped navigation; this record covers only PRs.
+
+Upstream lets the sidebar hide machines
+([#25069](https://github.com/pingdotgg/t3code/pull/25069)). Exclude their checkouts
+when choosing which member of a filtered project opens the PR list.
 
 When updating from upstream, preserve navigation to the exact project and
 environment before any list request. Retire this fork addition when upstream

@@ -3,7 +3,7 @@
 - Status: accepted
 - Date: 2026-10-04
 - Tracking: [Fryuni/t3code#8](https://github.com/Fryuni/t3code/pull/8), [Fryuni/t3code#14](https://github.com/Fryuni/t3code/pull/14), [Fryuni/t3code#85](https://github.com/Fryuni/t3code/pull/85)
-- Compared with upstream: `pingdotgg/t3code` at `0d349bda35` (2026-12-17)
+- Compared with upstream: `pingdotgg/t3code` at `cea5e0fc0d` (2026-12-19)
 
 Upstream's **New worktree** mode always creates a branch: the selected ref is
 only a base, and the thread works on a fresh temporary branch that is renamed
@@ -34,8 +34,7 @@ anything else is refused rather than reused, since it may be unrelated work. The
 branch is the local name from the start. Fork servers from before this change reject
 remote refs before the thread exists, with an error to pick a local branch, so no
 new capability was added: a mixed-version setup fails loudly and recoverably, and a
-second capability would need its own plumbing in every client. The `t3_thread_launch`
-description still names only local branches, since changing it needs an
+second capability would need its own plumbing in every client. Upstream shortened the `t3_thread_launch` workspace description. The fork's added clause still names only local branches, since changing it needs an
 `mcp-tool-use` eval run; agents can still pass a remote ref.
 
 [`ThreadLaunchService`](../../apps/server/src/orchestration-v2/ThreadLaunchService.ts)
@@ -193,6 +192,11 @@ Its MCP tool can also choose a default base
 defaults for new branches. For `createBranch: false`, clients and agents must still
 name the branch. A default could check out a branch the user never picked. The tool
 now declares its own workspace schema, so it needs the flag there too.
+
+Upstream waits for a missing base on first send
+([#59486](https://github.com/pingdotgg/t3code/pull/59486)). Only do that for new
+branches, including when balancing across machines. Checking out an existing
+branch still requires a selection after a move.
 
 ## Continue on the current branch from the command palette
 

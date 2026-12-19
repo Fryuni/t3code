@@ -2,11 +2,11 @@
 
 - Status: accepted
 - Date: 2026-12-14
-- Compared with upstream: `pingdotgg/t3code` at `0d349bda35` (2026-12-17)
+- Compared with upstream: `pingdotgg/t3code` at `cea5e0fc0d` (2026-12-19)
 
 The fork publishes a server only ([ADR 0011](0011-fork-release-source.md)), but
-contributors also run desktop builds from source. Keep three corrections to the
-desktop behavior imported in this sync.
+contributors also run desktop builds from source. Keep these corrections to
+the desktop behavior imported from upstream.
 
 - Direct text insertion into an unfocused preview can crash Electron if another
   process owns the focused frame. Follow open shadow roots during both focus
@@ -15,11 +15,24 @@ desktop behavior imported in this sync.
   configured launcher before the AppImage or executable, since shared Electron
   needs a wrapper to select the app. Clear the old install's launcher paths
   when switching channels so the new app registers links to itself. Ordinary
-  restarts retain their environment.
+  restarts retain their environment. The same rule applies to upstream's relaunch
+  when a second instance arrives after the windows closed
+  ([#59424](https://github.com/pingdotgg/t3code/pull/59424)).
 - A secondary WSL backend can refuse startup after Settings reads its state.
   Notify open Access settings when the error changes so the existing state
   read shows the refusal and clears it on recovery. Keep the notification
   optional for older desktop bridges.
+- The default WSL distro can change during a session. Manage the CLI in the
+  running primary's distro and use the same runtime directory the backend
+  selected from its login shell. A mounted server has no staged CLI. Disable
+  installation but keep Remove available for any launcher bearing the app's
+  marker, including one installed for a previous home. Never
+  let a failed WSL check redirect a CLI change to Windows. Retain the native
+  registry reader for fresh checks before invoking WSL, since running the
+  Windows stub after removal opens an installation prompt.
+- Upstream separated hold and double-press quit gestures. Only double-press
+  mode should ask for another press. Settings and the overlay must agree
+  with the active shortcut.
 
 On upstream sync, drop each correction independently once upstream provides
-equivalent focus safety, launcher selection and isolation, or live WSL status.
+equivalent behavior, including the matching quit hints.

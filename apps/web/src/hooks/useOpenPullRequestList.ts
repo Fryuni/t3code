@@ -54,6 +54,7 @@ export function useOpenPullRequestList() {
   const primaryEnvironmentId = usePrimaryEnvironmentId();
   const groupingSettings = useClientSettings(selectProjectGroupingSettings);
   const sidebarScopeKeys = useUiStateStore((store) => store.sidebarProjectScopeKeys);
+  const excludedIds = useUiStateStore((store) => store.sidebarExcludedEnvironmentIds);
   const allProjectSnapshotsReady = useAllEnvironmentProjectSnapshotsReady();
   const groups = buildProjectGroups({
     projects,
@@ -69,8 +70,9 @@ export function useOpenPullRequestList() {
     const project = group
       ? [group.representative, ...group.members.map((member) => member.project)].find(
           (candidate) =>
+            !excludedIds.includes(candidate.environmentId) &&
             serverConfigs.get(candidate.environmentId)?.environment.capabilities.pullRequests ===
-            true,
+              true,
         )
       : undefined;
     // An incomplete or cached catalog cannot establish that a persisted scope is gone.
