@@ -1,5 +1,5 @@
 import { MARKER } from "../app/DesktopCliShim.ts";
-import { WSL_RUNTIME_CURRENT_LINK } from "./DesktopWslEnvironment.ts";
+import { runtimeParentAssignment, WSL_RUNTIME_CURRENT_LINK } from "./DesktopWslEnvironment.ts";
 
 export type WslCliCommandAction = "state" | "install" | "uninstall";
 
@@ -16,28 +16,31 @@ const PATH_MARKER = "__T3CODE_LOGIN_PATH__";
 const shellQuote = (value: string) => `'${value.replaceAll("'", "'\\''")}'`;
 
 // The runtime folder changes with every app version, so the command follows the link the backend
-// moves at each start. It reads the same home the backend does: the login shell's T3CODE_HOME, else ~/.t3.
-const LAUNCHER = [
-  "#!/bin/sh",
-  `# ${MARKER}`,
-  // Lets the CLI name this launcher, not the versioned runtime, in the commands it suggests.
-  'export T3CODE_CLI_PATH="$0"',
-  // Exec the resolved folder: pruning keeps a runtime only while a process names its real path.
-  `runtime_dir=$(cd -P "\${T3CODE_HOME:-$HOME/.t3}/wsl-runtime/${WSL_RUNTIME_CURRENT_LINK}" 2>/dev/null && pwd -P)`,
-  'runtime="$runtime_dir/t3"',
-  'if [ -z "$runtime_dir" ] || [ ! -x "$runtime" ]; then',
-  '  echo "T3 Code has not started its server in WSL yet. Open the app once to set up this command." >&2',
-  "  exit 127",
-  "fi",
-  'exec "$runtime" "$@"',
-  "",
-].join("\n");
+// moves at each start, even in a non-login shell with a different environment.
+const launcher = (t3Home: string | null) =>
+  [
+    "#!/bin/sh",
+    `# ${MARKER}`,
+    // Lets the CLI name this launcher, not the versioned runtime, in the commands it suggests.
+    'export T3CODE_CLI_PATH="$0"',
+    runtimeParentAssignment(t3Home),
+    'export T3CODE_HOME="${T3CODE_HOME:-${runtime_parent%/wsl-runtime}}"',
+    // Exec the resolved folder: pruning keeps a runtime only while a process names its real path.
+    `runtime_dir=$(cd -P "$runtime_parent/${WSL_RUNTIME_CURRENT_LINK}" 2>/dev/null && pwd -P)`,
+    'runtime="$runtime_dir/t3"',
+    'if [ -z "$runtime_dir" ] || [ ! -x "$runtime" ]; then',
+    '  echo "T3 Code has not started its server in WSL yet. Open the app once to set up this command." >&2',
+    "  exit 127",
+    "fi",
+    'exec "$runtime" "$@"',
+  ].join("\n");
 
 /** Runs inside the distro with `sh -s`; prints `field:value` lines for parseWslCliCommandReport. */
-export const buildWslCliCommandScript = (action: WslCliCommandAction) =>
+export const buildWslCliCommandScript = (action: WslCliCommandAction, t3Home: string | null) =>
   [
     "set -u",
     `marker=${shellQuote(MARKER)}`,
+    `launcher=${shellQuote(launcher(t3Home))}`,
     'local_bin="$HOME/.local/bin"',
     'home_bin="$HOME/bin"',
     // wsl.exe --exec skips the profile, and a new terminal runs it, so ask the login shell for PATH.
@@ -82,6 +85,8 @@ export const buildWslCliCommandScript = (action: WslCliCommandAction) =>
     "report() {",
     "  path=$(login_path)",
     "  installed=$(installed_at)",
+    // Offer Install again when the login home changed or a previous launcher read the caller's home.
+    '  if [ -n "$installed" ] && [ "$(cat "$installed")" != "$launcher" ]; then installed=""; fi',
     '  first=$(first_t3 "$path")',
     "  printf 'distro:%s\\n' \"${WSL_DISTRO_NAME:-}\"",
     '  [ -z "$installed" ] || printf \'installed:%s\\n\' "$installed"',
@@ -118,7 +123,7 @@ export const buildWslCliCommandScript = (action: WslCliCommandAction) =>
           '[ -n "$target" ] || fail "Another t3 command is already in ~/.local/bin and ~/bin."',
           'staging="$target.$$.tmp"',
           'if ! { mkdir -p "${target%/*}" &&',
-          `  printf '%s' ${shellQuote(LAUNCHER)} >"$staging" &&`,
+          `  printf '%s\\n' "$launcher" >"$staging" &&`,
           '  chmod 755 "$staging" && mv -f "$staging" "$target"; }; then',
           '  rm -f "$staging"',
           '  fail "Could not write $target."',

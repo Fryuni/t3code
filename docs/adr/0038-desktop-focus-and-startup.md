@@ -5,8 +5,8 @@
 - Compared with upstream: `pingdotgg/t3code` at `cea5e0fc0d` (2026-12-19)
 
 The fork publishes a server only ([ADR 0011](0011-fork-release-source.md)), but
-contributors also run desktop builds from source. Keep three corrections to the
-desktop behavior imported in this sync.
+contributors also run desktop builds from source. Keep these corrections to
+the desktop behavior imported from upstream.
 
 - Direct text insertion into an unfocused preview can crash Electron if another
   process owns the focused frame. Follow open shadow roots during both focus
@@ -22,6 +22,15 @@ desktop behavior imported in this sync.
   Notify open Access settings when the error changes so the existing state
   read shows the refusal and clears it on recovery. Keep the notification
   optional for older desktop bridges.
+- The default WSL distro can change during a session. Manage the CLI in the
+  running primary's distro and use the same runtime directory the backend
+  selected from its login shell. A mounted server has no staged CLI. Never
+  let a failed WSL check redirect a CLI change to Windows. Retain the native
+  registry reader for fresh checks before invoking WSL, since running the
+  Windows stub after removal opens an installation prompt.
+- Upstream separated hold and double-press quit gestures. Only double-press
+  mode should ask for another press. Settings and the overlay must agree
+  with the active shortcut.
 
 On upstream sync, drop each correction independently once upstream provides
-equivalent focus safety, launcher selection and isolation, or live WSL status.
+equivalent behavior, including the matching quit hints.

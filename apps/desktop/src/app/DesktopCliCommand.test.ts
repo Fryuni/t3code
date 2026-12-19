@@ -15,6 +15,8 @@ import * as Stream from "effect/Stream";
 import * as ChildProcess from "effect/process/ChildProcess";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
+import type { DesktopBackendInstance } from "../backend/DesktopBackendManager.ts";
+import * as DesktopBackendPool from "../backend/DesktopBackendPool.ts";
 import * as DesktopAppSettings from "../settings/DesktopAppSettings.ts";
 import * as DesktopWslEnvironment from "../wsl/DesktopWslEnvironment.ts";
 import * as DesktopCliCommand from "./DesktopCliCommand.ts";
@@ -45,7 +47,10 @@ const commandIn = (
     isPackaged?: boolean;
     env?: NodeJS.ProcessEnv;
     /** Turns WSL-only mode on for this distro. */
-    wslOnly?: string;
+    wslOnly?: string | null;
+    wslHome?: string;
+    mounted?: boolean;
+    recheckAvailability?: () => boolean;
     localEnvironmentEnabled?: boolean;
   },
   spawner?: ChildProcessSpawner.ChildProcessSpawner["Service"],
@@ -72,7 +77,19 @@ const commandIn = (
               : { wslOnly: true, wslBackendEnabled: true, wslDistro: input.wslOnly }),
             localEnvironmentEnabled: input.localEnvironmentEnabled ?? true,
           }),
-          DesktopWslEnvironment.layerTest({ isAvailable: true }),
+          DesktopWslEnvironment.layerTest({
+            isAvailable: true,
+            recheckAvailability: input.recheckAvailability ?? (() => true),
+          }),
+          DesktopBackendPool.layerTest([
+            {
+              currentConfig: Effect.succeedSome({
+                runningDistro: "Ubuntu",
+                wslRuntimeId: input.mounted ? undefined : "sha256-new",
+                wslT3Home: input.wslHome ?? null,
+              }),
+            } as unknown as DesktopBackendInstance,
+          ]),
         ),
       ),
     );
@@ -361,7 +378,11 @@ it.layer(NodeServices.layer)("DesktopCliCommand", (it) => {
             ChildProcess.make("sh", ["-s"], { ...options, env: distroEnv, extendEnv: false }),
           );
         });
-        const command = yield* commandIn({ home, platform: "win32", wslOnly: "Ubuntu" }, spawner);
+        const wslHome = path.join(linuxHome, "profile's home");
+        const command = yield* commandIn(
+          { home, platform: "win32", wslOnly: null, wslHome },
+          spawner,
+        );
         const installed = `${linuxHome}/.local/bin/t3`;
         const runT3 = () =>
           NodeChildProcess.spawnSync(installed, ["--version"], {
@@ -388,12 +409,12 @@ it.layer(NodeServices.layer)("DesktopCliCommand", (it) => {
         yield* fs.remove(aliasDir, { recursive: true });
 
         // Each app version stages a new runtime and prunes old ones; the backend moves `current`.
-        const runtimes = path.join(linuxHome, ".t3", "wsl-runtime");
+        const runtimes = path.join(wslHome, "wsl-runtime");
         for (const id of ["sha256-old", "sha256-new"]) {
           yield* fs.makeDirectory(path.join(runtimes, id), { recursive: true });
           yield* fs.writeFileString(
             path.join(runtimes, id, "t3"),
-            `#!/bin/sh\necho "$0 $* via $T3CODE_CLI_PATH"\n`,
+            `#!/bin/sh\necho "$0 $* via $T3CODE_CLI_PATH in $T3CODE_HOME"\n`,
             { mode: 0o755 },
           );
           yield* fs.remove(path.join(runtimes, "current")).pipe(Effect.ignore);
@@ -402,13 +423,16 @@ it.layer(NodeServices.layer)("DesktopCliCommand", (it) => {
         yield* fs.remove(path.join(runtimes, "sha256-old"), { recursive: true });
         // Pruning spares a runtime only while a process names its real folder.
         expect(runT3().stdout).toBe(
-          `${path.join(yield* fs.realPath(runtimes), "sha256-new", "t3")} --version via ${installed}\n`,
+          `${path.join(yield* fs.realPath(runtimes), "sha256-new", "t3")} --version via ${installed} in ${wslHome}\n`,
         );
+        const otherHome = yield* commandIn({ home, platform: "win32", wslOnly: null }, spawner);
+        expect(yield* otherHome.state).toMatchObject({ installedPath: null, onPath: false });
 
         const theirs = path.join(linuxHome, "bin", "t3");
         yield* fs.makeDirectory(path.dirname(theirs), { recursive: true });
         yield* fs.writeFileString(theirs, "npm's t3\n");
         expect(yield* command.uninstall).toMatchObject({ installedPath: null, onPath: false });
+        expect(wslArgs.every((args) => args[0] === "-d" && args[1] === "Ubuntu")).toBe(true);
         expect(yield* fs.exists(installed)).toBe(false);
         expect(yield* fs.readFileString(theirs)).toBe("npm's t3\n");
         // The launcher the Windows command uses is never written in WSL-only mode.
@@ -433,6 +457,18 @@ it.layer(NodeServices.layer)("DesktopCliCommand", (it) => {
           return real.spawn(ChildProcess.make("sh", ["-c", "exit 1"]));
         });
 
+        for (const options of [{ recheckAvailability: () => false }, { mounted: true }]) {
+          const unavailable = yield* commandIn(
+            { home, platform: "win32", wslOnly: "Ubuntu", ...options },
+            spawner,
+          );
+          expect(yield* unavailable.state).toMatchObject({
+            supported: false,
+            launcherPath: launcher,
+          });
+          expect(yield* Effect.isFailure(unavailable.install)).toBe(true);
+          expect(spawned).toEqual([]);
+        }
         const failing = yield* commandIn({ home, platform: "win32", wslOnly: "Ubuntu" }, spawner);
         expect(yield* failing.state).toEqual({
           supported: false,

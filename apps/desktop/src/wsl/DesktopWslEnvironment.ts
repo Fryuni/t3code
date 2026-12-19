@@ -277,7 +277,7 @@ export const WSL_RUNTIME_CURRENT_LINK = "current";
 
 const sanitizeWslRuntimeId = (value: string): string => value.replace(/[^A-Za-z0-9._-]/g, "_");
 
-const runtimeParentAssignment = (t3Home: string | null): string =>
+export const runtimeParentAssignment = (t3Home: string | null): string =>
   t3Home === null
     ? 'runtime_parent="$HOME/.t3/wsl-runtime"'
     : `runtime_parent=${shellQuote(`${t3Home}/wsl-runtime`)}`;
@@ -1381,6 +1381,7 @@ export const layer = Layer.effect(
       effect.pipe(Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner));
 
     const recheckAvailability = makeIsAvailable(environment.platform, windir).pipe(
+      Effect.provideService(WslServiceRegistry, yield* WslServiceRegistry),
       Effect.provideService(FileSystem.FileSystem, fileSystem),
       Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
       Effect.provideService(Path.Path, environment.path),

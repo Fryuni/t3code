@@ -12,8 +12,12 @@ import { afterAll, expect } from "vite-plus/test";
 import * as NodeChildProcess from "node:child_process";
 
 import { ManagedPolicyFileError } from "@t3tools/shared/managedPolicyFile";
+import { DesktopEnvironment } from "../app/DesktopEnvironment.ts";
+import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as DesktopManagedPolicy from "../app/DesktopManagedPolicy.ts";
 import {
+  DesktopWslEnvironment,
+  layer,
   buildWslRuntimeInstallScript,
   makeIsAvailable,
   makeWslServiceRegistryReader,
@@ -383,6 +387,38 @@ describe("makeIsAvailable", () => {
         yield* isAvailable(new ManagedPolicyFileError({ path: "/test", reason: "bad JSON" })),
       );
     }),
+  );
+
+  it.effect("retains the private registry reader when checking again after startup", () =>
+    Effect.gen(function* () {
+      const path = yield* Path.Path;
+      const service = yield* DesktopWslEnvironment.pipe(
+        Effect.provide(
+          layer.pipe(
+            Layer.provide(Layer.succeed(WslServiceRegistry, () => Promise.resolve(true))),
+            Layer.provide(
+              Layer.succeed(DesktopEnvironment, {
+                platform: "win32",
+                path,
+              } as DesktopEnvironment["Service"]),
+            ),
+            Layer.provide(
+              FileSystem.layerNoop({ exists: (file) => Effect.succeed(file === WSL_EXE) }),
+            ),
+            Layer.provide(DesktopManagedPolicy.layerTest()),
+            Layer.provide(
+              Layer.succeed(
+                ChildProcessSpawner.ChildProcessSpawner,
+                ChildProcessSpawner.make(() => Effect.die("unexpected registry subprocess")),
+              ),
+            ),
+            Layer.provide(Layer.succeed(HostProcess.Environment, { WINDIR: "/windows" })),
+          ),
+        ),
+      );
+      assert.isTrue(yield* service.isAvailable);
+      assert.isTrue(yield* service.recheckAvailability);
+    }).pipe(Effect.provide(Path.layer)),
   );
 
   it.effect("reads the service keys in-process without reg.exe and closes every handle", () =>
