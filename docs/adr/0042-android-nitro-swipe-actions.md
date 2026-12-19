@@ -15,6 +15,9 @@ actions and menus without a prior drag, and a reused row must forget the
 previous thread's actions. Snooze can become available on a timer without a
 row change. Resolve actions for each new gesture and accessibility query.
 Keep the two results separate so a query cannot change an active drag.
+Archive also refreshes static actions when its relative timestamps change.
+Keep the action under the finger through same-row refreshes while updating
+TalkBack immediately. Removing all actions or recycling the row cancels the drag.
 
 Keep upstream's gestures and menu picker. Drop each adjustment once upstream
 handles the corresponding cancellation, restoration or accessibility case.

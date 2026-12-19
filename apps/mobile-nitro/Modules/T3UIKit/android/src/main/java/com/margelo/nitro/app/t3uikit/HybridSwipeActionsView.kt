@@ -179,7 +179,8 @@ private class SwipeActionsHostView(context: Context) : NitroViewGroup(context) {
   }
 
   private fun invalidateActions() {
-    gestureActions = null
+    // Archive refreshes its timestamps and actions even while the same row is being swiped.
+    if (!dragging || !swipeEnabled) gestureActions = null
     accessibilityActions = emptyArray()
     importantForAccessibility = if (swipeEnabled) IMPORTANT_FOR_ACCESSIBILITY_YES else IMPORTANT_FOR_ACCESSIBILITY_AUTO
     if (isAttachedToWindow) sendAccessibilityEvent(AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED)
