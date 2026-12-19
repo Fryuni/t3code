@@ -20,6 +20,7 @@ import * as GitHubQuota from "./GitHubQuota.ts";
 import * as SourceControlRateLimit from "@t3tools/source-control-core/server/SourceControlRateLimit";
 import * as TestSourceControlHost from "@t3tools/source-control-testing/TestSourceControlHost";
 import * as GitHubPullRequestApi from "./GitHubPullRequestApi.ts";
+import * as GitHubPullRequestProvider from "./GitHubPullRequestProvider.ts";
 import { KnownWorkflowRuns, makeChecksRevalidator } from "./gitHubConditionalChecks.ts";
 import * as GitHubAppAccess from "./GitHubAppAccess.ts";
 import * as GitHubAppSignIn from "./GitHubAppSignIn.ts";
@@ -1271,7 +1272,7 @@ layer("GitHubPullRequestApi.layer", (it) => {
       }),
   );
 
-  it.effect("keeps complete HTML previews separate from bounded agent output", () =>
+  it.effect("reads bounded artifacts and full HTML previews with the repository account", () =>
     Effect.gen(function* () {
       const base = {
         name: "Report",
@@ -1288,16 +1289,27 @@ layer("GitHubPullRequestApi.layer", (it) => {
         { ...base, number: 5, type: "embedded_html", body: html },
       ];
       const rest = yield* GitHubRest.make;
-      mockedExecute.mockImplementationOnce((call) => {
-        assert(call.kind === "rest");
-        return rest.rest(call);
-      });
+      mockedExecute.mockImplementationOnce((call) =>
+        Effect.gen(function* () {
+          assert(call.kind === "rest");
+          expect(yield* GitHubRequestPolicy.GitHubCredentialRepository).toMatchObject({
+            host: pullRequestInput.host,
+            repository: pullRequestInput.repository,
+          });
+          return yield* rest.rest(call);
+        }),
+      );
       mockedExecute.mockReturnValueOnce(
         Effect.succeed(output(encodeJson(rows), false, false, { link: '<url>; rel="next"' })),
       );
-      const cli = yield* GitHubPullRequestApi.GitHubPullRequestApi;
+      const provider = yield* GitHubPullRequestProvider.make;
+      assert(provider.getChangeRequestArtifacts);
       const headSha = "a".repeat(40);
-      const result = yield* cli.getPullRequestArtifacts({ ...pullRequestInput, headSha, page: 2 });
+      const result = yield* provider.getChangeRequestArtifacts({
+        ...pullRequestInput,
+        headSha,
+        page: 2,
+      });
       expect(pathAt(0)).toBe(
         `repos/acme/web/pulls/7/artifacts?per_page=5&page=2&commit_oid=${headSha}`,
       );
