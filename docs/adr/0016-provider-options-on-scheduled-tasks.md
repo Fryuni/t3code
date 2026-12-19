@@ -2,7 +2,7 @@
 
 - Status: accepted
 - Date: 2026-10-09
-- Compared with upstream: `pingdotgg/t3code` at `0d349bda35` (2026-12-17)
+- Compared with upstream: `pingdotgg/t3code` at `e437d05703` (2026-12-19)
 
 Upstream stores a scheduled task's full model selection, including provider
 options such as reasoning effort or fast mode, and passes it unchanged to the
@@ -109,7 +109,7 @@ a thread-bound task's model picker on the thread's current model, since its runs
 saved one ([pingdotgg/t3code#36628](https://github.com/pingdotgg/t3code/pull/36628)); the option
 picker follows it, showing that thread's options and locked the same way. Upstream's `sendMode` controls how a run
 reaches a busy thread. Keep it independent of the model options in `target`.
-The fork's tool schema and descriptions add 818 bytes to upstream's measured tool list. Upstream's delegation now also
+Upstream's delegation now also
 accepts models from the project's own provider config, read from the parent's workspace
 ([pingdotgg/t3code#39247](https://github.com/pingdotgg/t3code/pull/39247)); the schedule tools'
 resolver calls pass no workspace, so a `target` there is checked against the environment's

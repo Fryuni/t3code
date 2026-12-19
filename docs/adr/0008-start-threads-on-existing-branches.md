@@ -3,7 +3,7 @@
 - Status: accepted
 - Date: 2026-10-04
 - Tracking: [Fryuni/t3code#8](https://github.com/Fryuni/t3code/pull/8), [Fryuni/t3code#14](https://github.com/Fryuni/t3code/pull/14), [Fryuni/t3code#85](https://github.com/Fryuni/t3code/pull/85)
-- Compared with upstream: `pingdotgg/t3code` at `0d349bda35` (2026-12-17)
+- Compared with upstream: `pingdotgg/t3code` at `e437d05703` (2026-12-19)
 
 Upstream's **New worktree** mode always creates a branch: the selected ref is
 only a base, and the thread works on a fresh temporary branch that is renamed
@@ -34,8 +34,7 @@ anything else is refused rather than reused, since it may be unrelated work. The
 branch is the local name from the start. Fork servers from before this change reject
 remote refs before the thread exists, with an error to pick a local branch, so no
 new capability was added: a mixed-version setup fails loudly and recoverably, and a
-second capability would need its own plumbing in every client. The `t3_thread_launch`
-description still names only local branches, since changing it needs an
+second capability would need its own plumbing in every client. Upstream shortened the `t3_thread_launch` workspace description. The fork's added clause still names only local branches, since changing it needs an
 `mcp-tool-use` eval run; agents can still pass a remote ref.
 
 [`ThreadLaunchService`](../../apps/server/src/orchestration-v2/ThreadLaunchService.ts)

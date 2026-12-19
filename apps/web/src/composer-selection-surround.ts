@@ -1,15 +1,15 @@
 import { TextSelection, type Transaction } from "@tiptap/pm/state";
 import type { EditorView } from "@tiptap/pm/view";
 
-import { selectionInOneCodeBlock } from "./composer-code-block";
-import { selectionTouchesMentionBoundary } from "./composer-editor-mentions";
-import { MARKDOWN_SOURCE_MARK } from "./composer-rich-text";
+import { selectionInOneCodeBlock } from "@t3tools/client-runtime/composer-editor/code-block";
+import { selectionTouchesMentionBoundary } from "@t3tools/client-runtime/composer-editor/mentions";
+import { MARKDOWN_SOURCE_MARK } from "@t3tools/client-runtime/composer-editor/rich-text";
 import {
   flatToMarkdown,
   pmToFlat,
   serializeEditorDoc,
   surroundSelectionWithMark,
-} from "./composer-rich-text-doc";
+} from "@t3tools/client-runtime/composer-editor/rich-text-doc";
 
 const SURROUND_CLOSE: Record<string, string> = {
   "(": ")",

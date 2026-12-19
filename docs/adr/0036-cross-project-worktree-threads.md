@@ -2,7 +2,7 @@
 
 - Status: accepted
 - Date: 2026-12-13
-- Compared with upstream: `pingdotgg/t3code` at `0d349bda35` (2026-12-17)
+- Compared with upstream: `pingdotgg/t3code` at `e437d05703` (2026-12-19)
 
 A one-off change across projects should leave project settings and future drafts alone.
 The starting project owns the thread, its permissions and its cleanup policy. The draft
@@ -45,6 +45,12 @@ Use upstream's cancellation tracking for every checkout, including the owner's
 ([pingdotgg/t3code#54668](https://github.com/pingdotgg/t3code/pull/54668)). Record the
 mapped name as soon as Git claims the checkout. Rollback must only delete branches
 this launch created.
+
+Upstream now includes more than eight repositories in a delegated worktree
+([#58763](https://github.com/pingdotgg/t3code/pull/58763)) and can skip broken
+discoveries ([#58937](https://github.com/pingdotgg/t3code/pull/58937)). Use that
+uncapped selection at the project root. A cross-project parent's sibling list
+was explicitly chosen, so those checkouts stay required.
 
 When updating from upstream, preserve the single owner, opt-in selection and whole-folder
 cleanup and restore. Drop this layout if upstream provides equivalent per-thread selection.

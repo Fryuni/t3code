@@ -1,9 +1,11 @@
+import type { ResolvedTarget } from "../pullRequest/pullRequestTarget.ts";
 import * as WorktreeSetupTracker from "../project/WorktreeSetupTracker.ts";
 import * as ProjectCloneTracker from "../project/ProjectCloneTracker.ts";
 import * as TerminalManager from "../terminal/Manager.ts";
 import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
 import {
   CommandId,
+  TASK_FOLDER_DEFAULT_REPOSITORIES_MAX,
   WORKTREE_SETUP_STAGE_ORDER,
   type ChatAttachment,
   type MessageId,
@@ -96,6 +98,7 @@ export type ThreadLaunchWorkspaceStrategy =
       /** False checks out `baseRef` as an existing local branch instead of creating one. */
       readonly createBranch?: boolean | undefined;
       readonly repositories?: ReadonlyArray<{ readonly path: string }> | undefined;
+      readonly discoveredOptional?: boolean | undefined;
     };
 
 export interface ThreadLaunchInitialMessage {
@@ -117,6 +120,7 @@ export interface ThreadLaunchInput {
   readonly projectCheckStartedAt?: string;
   readonly projectId: ProjectId;
   readonly title: string;
+  readonly reviewPullRequest?: ResolvedTarget;
   readonly generateTitle?: boolean;
   /** The caller chose `title`, so a first message keeps it. */
   readonly titleRenamed?: boolean;
@@ -948,6 +952,7 @@ const make = Effect.gen(function* () {
             repositories: input.workspaceStrategy.repositories,
             // Nobody is there to choose repositories for a scheduled run.
             uncapped: input.initialMessage?.scheduledTaskId !== undefined,
+            discoveredOptional: input.workspaceStrategy.discoveredOptional,
           })
           .pipe(Effect.mapError(mapError(input, "provision-worktree", threadId)));
         // A plain project folder has no branch of its own to fetch or start from.
@@ -1410,6 +1415,8 @@ const make = Effect.gen(function* () {
               yield* setupTracker.stageStatus(threadId, "setup-script", "skipped");
               return;
             }
+            // A composer may have scanned the worktree before the script linked its skills.
+            yield* providerRegistry.rescanWorkspace(setup.cwd);
             yield* setupTracker.stageStatus(
               threadId,
               "setup-script",
@@ -1885,6 +1892,9 @@ const make = Effect.gen(function* () {
               interactionMode: input.interactionMode,
               branch: initialBranch,
               worktreePath: initialWorktreePath,
+              ...(input.reviewPullRequest === undefined
+                ? {}
+                : { reviewPullRequest: input.reviewPullRequest }),
               ...(input.toolOverrides === undefined ? {} : { toolOverrides: input.toolOverrides }),
               ...(input.group === undefined ? {} : { group: input.group }),
               ...(input.importedNativeThread === undefined
@@ -2276,19 +2286,36 @@ const make = Effect.gen(function* () {
   )(function* (input) {
     const parentFolder =
       input.parentWorktreePath === null ? null : yield* taskFolders.find(input.parentWorktreePath);
-    if (parentFolder?.anchor !== null && !(yield* isNonGitProject(input.projectId)))
-      return undefined;
-    const ownerCheckout =
-      parentFolder?.repositories.find(
-        (repository) => repository.repositoryPath === parentFolder.projectRoot,
-      )?.worktreePath ?? null;
-    const repositories = parentFolder?.repositories
-      .filter((repository) => repository.repositoryPath !== parentFolder.projectRoot)
-      .map((repository) => ({ path: repository.repositoryPath }));
-    yield* TaskFolders.requireSomeRepository(
-      yield* taskFolders.plan({ projectId: input.projectId, repositories }),
-    );
-    return { ownerCheckout, repositories };
+    const nonGit = yield* isNonGitProject(input.projectId);
+    if (parentFolder !== null) {
+      // Only a cross-project folder keeps the owning checkout below the parent directory.
+      if (parentFolder.anchor !== null && !nonGit) return undefined;
+      const ownerCheckout =
+        parentFolder.repositories.find(
+          (repository) => repository.repositoryPath === parentFolder.projectRoot,
+        )?.worktreePath ?? null;
+      const repositories = parentFolder.repositories
+        .filter((repository) => repository.repositoryPath !== parentFolder.projectRoot)
+        .map((repository) => ({ path: repository.repositoryPath }));
+      yield* TaskFolders.requireSomeRepository(
+        yield* taskFolders.plan({ projectId: input.projectId, repositories }),
+      );
+      return { ownerCheckout, repositories };
+    }
+    if (input.parentWorktreePath !== null && !nonGit) return undefined;
+    const plan = yield* taskFolders.plan({ projectId: input.projectId, uncapped: true });
+    yield* TaskFolders.requireSomeRepository(plan);
+    // Past the cap, the launch's default selection takes none. Layout commands pick their own.
+    if (
+      plan !== null &&
+      !plan.laysOutFolder &&
+      plan.repositories.length > TASK_FOLDER_DEFAULT_REPOSITORIES_MAX
+    )
+      return {
+        ownerCheckout: nonGit ? null : plan.projectRoot,
+        repositories: plan.repositories.map((repository) => ({ path: repository.path })),
+      };
+    return nonGit ? { ownerCheckout: null, repositories: undefined } : undefined;
   });
 
   return ThreadLaunchService.of({
