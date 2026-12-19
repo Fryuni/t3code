@@ -2,7 +2,7 @@
 
 - Status: accepted
 - Date: 2026-12-12
-- Compared with upstream: `pingdotgg/t3code` at `e437d05703` (2026-12-19)
+- Compared with upstream: `pingdotgg/t3code` at `6bd2189cd3` (2026-12-19)
 
 Upstream now bans `vi.mock`, `vi.doMock` and `Layer.mock` in tests with the
 `t3code/no-mock-soup-in-tests` lint rule

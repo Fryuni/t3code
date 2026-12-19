@@ -2,7 +2,7 @@
 
 - Status: accepted
 - Date: 2026-12-14
-- Compared with upstream: `pingdotgg/t3code` at `e437d05703` (2026-12-19)
+- Compared with upstream: `pingdotgg/t3code` at `6bd2189cd3` (2026-12-19)
 
 The composer passes every draft attachment to the native preview, including
 documents. Android's inline viewer can play recordings and videos and display
