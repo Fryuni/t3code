@@ -24,7 +24,9 @@ the desktop behavior imported from upstream.
   optional for older desktop bridges.
 - The default WSL distro can change during a session. Manage the CLI in the
   running primary's distro and use the same runtime directory the backend
-  selected from its login shell. A mounted server has no staged CLI. Never
+  selected from its login shell. A mounted server has no staged CLI. Disable
+  installation but keep Remove available for any launcher bearing the app's
+  marker, including one installed for a previous home. Never
   let a failed WSL check redirect a CLI change to Windows. Retain the native
   registry reader for fresh checks before invoking WSL, since running the
   Windows stub after removal opens an installation prompt.

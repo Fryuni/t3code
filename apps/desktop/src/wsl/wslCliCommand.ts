@@ -36,11 +36,15 @@ const launcher = (t3Home: string | null) =>
   ].join("\n");
 
 /** Runs inside the distro with `sh -s`; prints `field:value` lines for parseWslCliCommandReport. */
-export const buildWslCliCommandScript = (action: WslCliCommandAction, t3Home: string | null) =>
+export const buildWslCliCommandScript = (
+  action: WslCliCommandAction,
+  t3Home: string | null | undefined,
+) =>
   [
     "set -u",
     `marker=${shellQuote(MARKER)}`,
-    `launcher=${shellQuote(launcher(t3Home))}`,
+    // A mounted server has no launcher to match. Keep any owned copy visible for removal.
+    `launcher=${shellQuote(t3Home === undefined ? "" : launcher(t3Home))}`,
     'local_bin="$HOME/.local/bin"',
     'home_bin="$HOME/bin"',
     // wsl.exe --exec skips the profile, and a new terminal runs it, so ask the login shell for PATH.
@@ -86,7 +90,7 @@ export const buildWslCliCommandScript = (action: WslCliCommandAction, t3Home: st
     "  path=$(login_path)",
     "  installed=$(installed_at)",
     // Offer Install again when the login home changed or a previous launcher read the caller's home.
-    '  if [ -n "$installed" ] && [ "$(cat "$installed")" != "$launcher" ]; then installed=""; fi',
+    '  if [ -n "$launcher" ] && [ -n "$installed" ] && [ "$(cat "$installed")" != "$launcher" ]; then installed=""; fi',
     '  first=$(first_t3 "$path")',
     "  printf 'distro:%s\\n' \"${WSL_DISTRO_NAME:-}\"",
     '  [ -z "$installed" ] || printf \'installed:%s\\n\' "$installed"',

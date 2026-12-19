@@ -431,7 +431,23 @@ it.layer(NodeServices.layer)("DesktopCliCommand", (it) => {
         const theirs = path.join(linuxHome, "bin", "t3");
         yield* fs.makeDirectory(path.dirname(theirs), { recursive: true });
         yield* fs.writeFileString(theirs, "npm's t3\n");
-        expect(yield* command.uninstall).toMatchObject({ installedPath: null, onPath: false });
+        // A mounted fallback can remove the previous home's launcher but cannot install one.
+        const mounted = yield* commandIn(
+          { home, platform: "win32", wslOnly: null, mounted: true },
+          spawner,
+        );
+        expect(yield* mounted.state).toMatchObject({
+          supported: false,
+          installedPath: installed,
+          wslDistro: "Ubuntu",
+        });
+        expect(yield* Effect.isFailure(mounted.install)).toBe(true);
+        expect(yield* mounted.uninstall).toMatchObject({
+          supported: false,
+          installedPath: null,
+          onPath: false,
+        });
+        expect(yield* mounted.state).toMatchObject({ supported: false, installedPath: null });
         expect(wslArgs.every((args) => args[0] === "-d" && args[1] === "Ubuntu")).toBe(true);
         expect(yield* fs.exists(installed)).toBe(false);
         expect(yield* fs.readFileString(theirs)).toBe("npm's t3\n");
@@ -457,18 +473,17 @@ it.layer(NodeServices.layer)("DesktopCliCommand", (it) => {
           return real.spawn(ChildProcess.make("sh", ["-c", "exit 1"]));
         });
 
-        for (const options of [{ recheckAvailability: () => false }, { mounted: true }]) {
-          const unavailable = yield* commandIn(
-            { home, platform: "win32", wslOnly: "Ubuntu", ...options },
-            spawner,
-          );
-          expect(yield* unavailable.state).toMatchObject({
-            supported: false,
-            launcherPath: launcher,
-          });
-          expect(yield* Effect.isFailure(unavailable.install)).toBe(true);
-          expect(spawned).toEqual([]);
-        }
+        const unavailable = yield* commandIn(
+          { home, platform: "win32", wslOnly: "Ubuntu", recheckAvailability: () => false },
+          spawner,
+        );
+        expect(yield* unavailable.state).toMatchObject({
+          supported: false,
+          launcherPath: launcher,
+        });
+        expect(yield* Effect.isFailure(unavailable.install)).toBe(true);
+        expect(yield* Effect.isFailure(unavailable.uninstall)).toBe(true);
+        expect(spawned).toEqual([]);
         const failing = yield* commandIn({ home, platform: "win32", wslOnly: "Ubuntu" }, spawner);
         expect(yield* failing.state).toEqual({
           supported: false,

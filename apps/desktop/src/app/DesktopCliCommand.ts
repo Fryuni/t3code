@@ -457,10 +457,14 @@ export const make = Effect.gen(function* () {
     const distro = config?.runningDistro;
     const unreachable = fail(`Could not reach WSL (${distro ?? "default distro"}).`);
     if (!distro || !(yield* wslEnvironment.recheckAvailability)) return yield* unreachable;
-    if (!config.wslRuntimeId && action !== "uninstall") {
+    const staged = Boolean(config.wslRuntimeId);
+    if (!staged && action === "install") {
       return yield* fail("The t3 command needs a staged WSL runtime.");
     }
-    const script = buildWslCliCommandScript(action, config.wslT3Home ?? null);
+    const script = buildWslCliCommandScript(
+      action,
+      staged ? (config.wslT3Home ?? null) : undefined,
+    );
     const stdout = yield* Effect.scoped(
       Effect.gen(function* () {
         const handle = yield* spawner.spawn(
@@ -484,7 +488,7 @@ export const make = Effect.gen(function* () {
     if (report.distro === null) return yield* unreachable;
     if (report.error !== null) return yield* fail(report.error);
     return {
-      supported: true,
+      supported: staged,
       installedPath: report.installedPath,
       onPath: report.onPath,
       // The Windows launcher still runs on the host, e.g. for the boot-error triage command.

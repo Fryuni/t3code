@@ -16362,6 +16362,13 @@
   "e2965944edd98775": "t3 konnte nicht installiert werden",
   "53d25c6a8148e181": "t3 konnte nicht entfernt werden",
   "c5e4d388ae5d901d": "t3 konnte nicht zu PATH hinzugefügt werden",
+  "78013387574cb3b2": [
+    "Der t3-Starter unter ",
+    ["path"],
+    " kann den aktuellen WSL-Server in ",
+    ["distro"],
+    " nicht starten."
+  ],
   "c194e14b8355cfd1": [
     "Ein anderes t3 unter ",
     ["path"],

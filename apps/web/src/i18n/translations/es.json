@@ -16282,6 +16282,13 @@
   "e2965944edd98775": "No se pudo instalar t3",
   "53d25c6a8148e181": "No se pudo quitar t3",
   "c5e4d388ae5d901d": "No se pudo añadir t3 al PATH",
+  "78013387574cb3b2": [
+    "El lanzador de t3 en ",
+    ["path"],
+    " no puede ejecutar el servidor WSL actual en ",
+    ["distro"],
+    "."
+  ],
   "c194e14b8355cfd1": [
     "Otro t3 en ",
     ["path"],

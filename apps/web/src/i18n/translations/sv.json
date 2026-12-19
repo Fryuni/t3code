@@ -16207,6 +16207,13 @@
   "e2965944edd98775": "Kunde inte installera t3",
   "53d25c6a8148e181": "Kunde inte ta bort t3",
   "c5e4d388ae5d901d": "Kunde inte lägga till t3 i PATH",
+  "78013387574cb3b2": [
+    "Startprogrammet för t3 på ",
+    ["path"],
+    " kan inte starta den aktuella WSL-servern i ",
+    ["distro"],
+    "."
+  ],
   "c194e14b8355cfd1": [
     "En annan t3 i ",
     ["path"],
