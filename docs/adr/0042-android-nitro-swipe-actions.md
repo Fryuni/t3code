@@ -12,7 +12,9 @@ of its changing position.
 
 Thread rows supply actions lazily. TalkBack must be able to request the same
 actions and menus without a prior drag, and a reused row must forget the
-previous thread's actions.
+previous thread's actions. Snooze can become available on a timer without a
+row change. Resolve actions for each new gesture and accessibility query.
+Keep the two results separate so a query cannot change an active drag.
 
 Keep upstream's gestures and menu picker. Drop each adjustment once upstream
 handles the corresponding cancellation, restoration or accessibility case.

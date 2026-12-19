@@ -129,7 +129,9 @@ private class SwipeActionsHostView(context: Context) : NitroViewGroup(context) {
   }
   private val icons = HashMap<String, Drawable?>()
 
-  private var resolvedActions: Array<SwipeAction> = emptyArray()
+  private var staticActions: Array<SwipeAction> = emptyArray()
+  private var gestureActions: Array<SwipeAction>? = null
+  private var accessibilityActions: Array<SwipeAction> = emptyArray()
   var hasActions: Boolean = false
     set(value) {
       field = value
@@ -141,7 +143,6 @@ private class SwipeActionsHostView(context: Context) : NitroViewGroup(context) {
   var actionProvider: Callback<() -> Array<SwipeAction>>? = null
     set(value) {
       field = value
-      resolvedActions = emptyArray()
       invalidateActions()
     }
   var onAction: Callback<(id: String) -> Unit>? = null
@@ -170,29 +171,29 @@ private class SwipeActionsHostView(context: Context) : NitroViewGroup(context) {
   // A lazy provider only swipes while the row says it has actions: a row that cannot swipe keeps
   // its provider mounted, and asking it on every drag would call into JavaScript for nothing.
   private val swipeEnabled get() =
-    if (actionProvider != null) hasActions else hasActions || resolvedActions.isNotEmpty()
+    if (actionProvider != null) hasActions else hasActions || staticActions.isNotEmpty()
 
   fun setStaticActions(next: Array<SwipeAction>) {
-    resolvedActions = next
+    staticActions = next
     if (next.isEmpty() && actionProvider == null) resetSnap() else invalidateActions()
   }
 
   private fun invalidateActions() {
-    if (actionProvider != null) resolvedActions = emptyArray()
+    gestureActions = null
+    accessibilityActions = emptyArray()
     importantForAccessibility = if (swipeEnabled) IMPORTANT_FOR_ACCESSIBILITY_YES else IMPORTANT_FOR_ACCESSIBILITY_AUTO
     if (isAttachedToWindow) sendAccessibilityEvent(AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED)
   }
 
-  private fun ensureActionsLoaded() {
-    if (resolvedActions.isNotEmpty()) return
-    val provider = actionProvider ?: return
-    val provided = runCatching { provider.callSync() }.getOrNull() ?: return
-    resolvedActions = provided
+  // Snooze can become available without recycling the row. Each gesture and TalkBack node
+  // gets its own snapshot so a query cannot change the action under a finger.
+  private fun resolveActions(): Array<SwipeAction> {
+    val provider = actionProvider ?: return staticActions
+    return runCatching { provider.callSync() }.getOrNull() ?: emptyArray()
   }
 
-  /** The action a swipe in this direction runs: left the first, right the second. */
   private fun actionFor(offset: Float): SwipeAction? =
-    if (offset < 0f) resolvedActions.getOrNull(0) else if (offset > 0f) resolvedActions.getOrNull(1) else null
+    if (offset < 0f) gestureActions?.getOrNull(0) else if (offset > 0f) gestureActions?.getOrNull(1) else null
 
   fun resetSnap() {
     gone = false
@@ -480,7 +481,7 @@ private class SwipeActionsHostView(context: Context) : NitroViewGroup(context) {
   }
 
   private fun canSwipe(dx: Float): Boolean {
-    ensureActionsLoaded()
+    if (gestureActions == null) gestureActions = resolveActions()
     return actionFor(dx) != null
   }
 
@@ -488,6 +489,7 @@ private class SwipeActionsHostView(context: Context) : NitroViewGroup(context) {
     if (!swipeEnabled) return false
     when (event.actionMasked) {
       MotionEvent.ACTION_DOWN -> {
+        gestureActions = null
         downX = event.x
         downY = event.y
         dragging = false
@@ -521,6 +523,7 @@ private class SwipeActionsHostView(context: Context) : NitroViewGroup(context) {
     velocityTracker?.addMovement(event)
     when (event.actionMasked) {
       MotionEvent.ACTION_DOWN -> {
+        gestureActions = null
         downX = event.x
         downY = event.y
         dragging = false
@@ -589,9 +592,9 @@ private class SwipeActionsHostView(context: Context) : NitroViewGroup(context) {
   override fun onInitializeAccessibilityNodeInfo(info: AccessibilityNodeInfo) {
     super.onInitializeAccessibilityNodeInfo(info)
     if (!swipeEnabled) return
-    ensureActionsLoaded()
+    accessibilityActions = resolveActions()
     for ((index, id) in ACCESSIBILITY_IDS.withIndex()) {
-      val action = resolvedActions.getOrNull(index) ?: break
+      val action = accessibilityActions.getOrNull(index) ?: break
       val label = action.accessibilityLabel.ifEmpty { action.title }
       info.addAction(AccessibilityNodeInfo.AccessibilityAction(id, label))
     }
@@ -601,7 +604,7 @@ private class SwipeActionsHostView(context: Context) : NitroViewGroup(context) {
     val index = ACCESSIBILITY_IDS.indexOf(action)
     if (index < 0) return super.performAccessibilityAction(action, arguments)
     if (!swipeEnabled) return false
-    val selected = resolvedActions.getOrNull(index) ?: return false
+    val selected = accessibilityActions.getOrNull(index) ?: return false
     if (selected.menu.isNotEmpty()) run(selected, if (index == 0) -1f else 1f, 0f)
     else onAction?.callAndForget(selected.id)
     return true
