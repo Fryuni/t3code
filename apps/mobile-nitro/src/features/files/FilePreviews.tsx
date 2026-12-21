@@ -122,13 +122,21 @@ const SYSTEM_VIEWER_MAX_BYTES = 50 * 1024 * 1024;
  * apps/mobile's native document viewer: a file this app cannot draw is downloaded and handed to
  * Quick Look or another app. The native call reports no dismissal, so the screen stays behind it.
  */
-export function SystemFilePreview(props: { readonly url: string | null; readonly name: string }) {
-  const { url, name } = props;
+export function SystemFilePreview(props: {
+  readonly url: string | null;
+  readonly name: string;
+  readonly sizeBytes: number;
+}) {
+  const { url, name, sizeBytes } = props;
   const m = useMessages();
   const [directory] = useState(() => `attachment-previews/${randomUUID()}`);
-  const [state, setState] = useState<"opening" | "opened" | { readonly error: string | null }>(
+  const [preview, setState] = useState<"opening" | "opened" | { readonly error: string | null }>(
     "opening",
   );
+  const state =
+    sizeBytes > SYSTEM_VIEWER_MAX_BYTES
+      ? { error: m(msg("This file is too large to preview.")) }
+      : preview;
   const opening = state === "opening";
   const cached = useRef<string | null>(null);
   const path = `${directory}/${name.split(/[\\/]/).at(-1)?.trim() || "file"}`;
@@ -332,6 +340,11 @@ async function readBoundedResponseBytes(
   maxBytes: number,
   abort: () => void,
 ): Promise<Uint8Array<ArrayBuffer> | null> {
+  if (Number(response.headers.get("content-length")) > maxBytes) {
+    abort();
+    void response.body?.cancel?.().catch(() => {});
+    return null;
+  }
   if (response.body && typeof response.body.getReader === "function") {
     const reader = response.body.getReader();
     const chunks: Uint8Array[] = [];
@@ -383,13 +396,6 @@ export async function shareMediaUrl(
     const response = await platformFetch(url, { signal: controller.signal });
     if (!response.ok)
       throw new Error(resolve(msg("The file could not be loaded. Reconnect and try again.")));
-    const contentLength = Number(response.headers.get("content-length") ?? "0");
-    if (Number.isFinite(contentLength) && contentLength > SHARE_FILE_MAX_BYTES) {
-      controller.abort();
-      void response.body?.cancel?.().catch(() => {});
-      await confirmShareLinkForLargeVideo(url, resolve);
-      return;
-    }
     const bytes = await readBoundedResponseBytes(response, SHARE_FILE_MAX_BYTES, () =>
       controller.abort(),
     );

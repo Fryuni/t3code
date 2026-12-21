@@ -536,7 +536,11 @@ export const takeWslImagePaste = DesktopIpc.makeIpcMethod({
   handler: Effect.fn("desktop.ipc.window.takeWslImagePaste")(function* () {
     const focused = Electron.webContents.getFocusedWebContents();
     if (!focused) return null;
-    const png = yield* Effect.promise(() => WslImagePaste.takeWslImagePaste(focused));
+    const png = yield* Effect.tryPromise({
+      try: () => WslImagePaste.takeWslImagePaste(focused),
+      catch: (cause) =>
+        new MediaReadError({ message: "Could not read the clipboard image.", cause }),
+    });
     return focused === Electron.webContents.getFocusedWebContents() ? png : null;
   }),
 });

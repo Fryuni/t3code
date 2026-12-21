@@ -67,7 +67,7 @@ export function parseBinaryCookies(buffer: Buffer): ReadonlyArray<ImportedCookie
     // Page bodies switch to little-endian after the big-endian header.
     const cookieCount = page.readUInt32LE(4);
     const offsetTableEnd = COOKIE_PAGE_HEADER_SIZE + cookieCount * 4;
-    if (offsetTableEnd > page.length) {
+    if (offsetTableEnd + cookieCount * COOKIE_RECORD_HEADER_SIZE > page.length) {
       throw new SafariCookieReadError({ reason: "readFailed" });
     }
     // Reject offsets into the header, table, or earlier records to avoid fabricated cookies.

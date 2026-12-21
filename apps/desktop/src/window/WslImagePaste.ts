@@ -43,12 +43,15 @@ export function takeWslImagePaste(contents: WebContents): Promise<Uint8Array | n
     return Promise.resolve(null);
 
   inFlight.add(contents);
-  return new Promise<Uint8Array | null>((resolve) => {
+  return new Promise<Uint8Array | null>((resolve, reject) => {
     NodeChildProcess.execFile(
       "powershell.exe",
       ["-NoProfile", "-NonInteractive", "-STA", "-Command", readImage],
       { encoding: "buffer", timeout: 5000, maxBuffer: 50 * 1024 * 1024 },
-      (error, png) => resolve(!error && png.length > 0 ? png : null),
+      (error, png) => {
+        if (error) reject(error);
+        else resolve(png.length > 0 ? png : null);
+      },
     );
   }).finally(() => inFlight.delete(contents));
 }

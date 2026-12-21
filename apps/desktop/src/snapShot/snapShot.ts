@@ -436,12 +436,15 @@ export async function accessibleWindowElementTree(
     if (!required) {
       for (const { line, start, end } of edgeSliverLines(elementBounds)) {
         const slivers = edgeSlivers.get(line) ?? [];
+        let covered = false;
         for (const other of slivers) {
           if (ancestors.has(other.node) || other.start >= end || start >= other.end) continue;
           other.node.bounds = null;
           node.bounds = null;
+          // A completed branch already covers this whole interval, including for our descendants.
+          if (other.start <= start && end <= other.end) covered = true;
         }
-        slivers.push({ node, start, end });
+        if (!covered) slivers.push({ node, start, end });
         edgeSlivers.set(line, slivers);
       }
     }

@@ -4191,7 +4191,17 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     if (takeImage) {
       const draftKey = attachmentTargetKeyRef.current;
       void pendingDraftWork.stageAttachment(draftKey, async () => {
-        const png = await takeImage().catch(() => null);
+        let png;
+        try {
+          png = await takeImage();
+        } catch {
+          toastManager.add({
+            type: "error",
+            title: m(msg("Unable to read the clipboard")),
+            description: m(msg("Try again.")),
+          });
+          return false;
+        }
         // An empty clipboard is a no-op and must not invalidate an already queued send.
         if (!png) return true;
         if (!composerMountedRef.current || attachmentTargetKeyRef.current !== draftKey)

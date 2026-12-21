@@ -110,6 +110,7 @@ const requestDesktopShutdownAndWait = Effect.fn("desktop.lifecycle.requestShutdo
 interface QuitState {
   phase: "running" | "waiting" | "allowed";
   waitingSinceNanos: bigint;
+  isLinuxInstallActive: () => boolean;
 }
 
 // Longer than a backend's stop budget (SIGTERM, 5s grace, SIGKILL, 1s wait),
@@ -149,7 +150,6 @@ function handleBeforeQuit(
     effect: Effect.Effect<A, E, DesktopLifecycleRegistrationServices>,
   ) => Promise<A>,
   quit: QuitState,
-  isInstallActive: () => boolean,
 ): void {
   if (quit.phase === "allowed") {
     void runEffect(
@@ -167,7 +167,7 @@ function handleBeforeQuit(
     void runEffect(exitIfShutdownStalled(quit, "before-quit"));
     return;
   }
-  if (isInstallActive()) {
+  if (quit.isLinuxInstallActive()) {
     void runEffect(
       logLifecycleInfo("ignoring before-quit while update install is active").pipe(
         Effect.withSpan("desktop.lifecycle.beforeQuit"),
@@ -237,6 +237,7 @@ const make = (quit: QuitState): DesktopLifecycle["Service"] => ({
     yield* logLifecycleInfo("desktop relaunch requested", { reason });
     yield* Effect.gen(function* () {
       yield* Effect.yieldNow;
+      if (!channelSwitch && quit.isLinuxInstallActive()) return;
       if (!channelSwitch && quit.phase === "running") yield* startWaitingForShutdown(quit);
       yield* Ref.set(state.quitting, true);
       const shutdown = requestDesktopShutdownAndWait();
@@ -305,14 +306,11 @@ const make = (quit: QuitState): DesktopLifecycle["Service"] => ({
         ),
       );
     });
+    // Linux runs dpkg asynchronously. On macOS and Windows, hold-to-quit has already hidden the windows.
+    quit.isLinuxInstallActive = () =>
+      environment.platform === "linux" && Effect.runSyncWith(context)(isInstallActive);
     yield* electronApp.on("before-quit", (event: Electron.Event) => {
-      // Linux runs dpkg asynchronously. On macOS and Windows, hold-to-quit has already hidden the windows.
-      handleBeforeQuit(
-        event,
-        runEffect,
-        quit,
-        () => environment.platform === "linux" && Effect.runSyncWith(context)(isInstallActive),
-      );
+      handleBeforeQuit(event, runEffect, quit);
     });
     yield* electronApp.on("activate", () => {
       void runEffect(
@@ -382,5 +380,5 @@ const make = (quit: QuitState): DesktopLifecycle["Service"] => ({
 });
 
 export const layer = Layer.sync(DesktopLifecycle, () =>
-  make({ phase: "running", waitingSinceNanos: 0n }),
+  make({ phase: "running", waitingSinceNanos: 0n, isLinuxInstallActive: () => false }),
 );

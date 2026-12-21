@@ -181,6 +181,10 @@ describe("DesktopLifecycle", () => {
       const quit = Effect.sync(() => {
         events.push("quit");
       }).pipe(Effect.andThen(Deferred.succeed(quitRequested, undefined)), Effect.asVoid);
+      const exit = () =>
+        Effect.sync(() => {
+          events.push("exit");
+        });
       const destroyAll = Effect.sync(() => {
         events.push("destroy");
       });
@@ -205,7 +209,7 @@ describe("DesktopLifecycle", () => {
       } as DesktopEnvironment.DesktopEnvironment["Service"]);
 
       const layer = DesktopLifecycle.layer.pipe(
-        Layer.provideMerge(layerElectronApp(appListeners, quit)),
+        Layer.provideMerge(layerElectronApp(appListeners, quit, exit)),
         Layer.provideMerge(layerElectronTheme),
         Layer.provideMerge(layerElectronWindow(destroyAll)),
         Layer.provideMerge(layerDesktopWindow({ flushMainWindowBounds })),
@@ -219,6 +223,11 @@ describe("DesktopLifecycle", () => {
           const lifecycle = yield* DesktopLifecycle.DesktopLifecycle;
           const installing = yield* Ref.make(true);
           yield* lifecycle.register(Ref.get(installing));
+
+          yield* lifecycle.relaunch("localEnvironmentEnabled=false");
+          yield* TestClock.adjust(0);
+          assert.isFalse(yield* Ref.get((yield* DesktopState.DesktopState).quitting));
+          assert.deepEqual(events, []);
 
           const event = { preventDefault: () => events.push("prevent") };
           appListeners.get("before-quit")?.(event);

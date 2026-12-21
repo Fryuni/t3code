@@ -221,7 +221,7 @@ function AttachmentContent(props: {
             mimeType={attachment.mimeType}
             subtitle={subtitle}
             kind={viewer}
-            ranged={attachment.sizeBytes > 0}
+            sizeBytes={attachment.sizeBytes}
           />
         )
       ) : (
@@ -257,7 +257,7 @@ function AttachmentContent(props: {
           ) : viewer === "html" ? (
             <HtmlFilePreview url={url} />
           ) : (
-            <SystemFilePreview url={url} name={attachment.name} />
+            <SystemFilePreview url={url} name={attachment.name} sizeBytes={attachment.sizeBytes} />
           )}
         </>
       )}
@@ -271,7 +271,7 @@ function AttachmentText(props: {
   readonly mimeType: string;
   readonly subtitle: string;
   readonly kind: "text" | "markdown" | "svg";
-  readonly ranged: boolean;
+  readonly sizeBytes: number;
 }) {
   const theme = useTheme();
   const m = useMessages();
@@ -282,7 +282,7 @@ function AttachmentText(props: {
   const wordWrap = wordWrapOverride ?? defaultWordWrap;
   const setWordWrap = (update: (current: boolean) => boolean) =>
     setWordWrapOverride((current) => update(current ?? defaultWordWrap));
-  const result = useAtomValue(attachmentTextAtom({ url: props.url, ranged: props.ranged }));
+  const result = useAtomValue(attachmentTextAtom({ url: props.url, ranged: props.sizeBytes > 0 }));
   const content = AsyncResult.getOrElse(result, () => null);
   const readError = Option.getOrNull(AsyncResult.error(result))?.cause;
   const delimiter = filePreviewDelimiter({ name: props.name, mimeType: props.mimeType });
@@ -347,7 +347,7 @@ function AttachmentText(props: {
       {content === null ? (
         result._tag === "Failure" ? (
           isFilePreviewDecodeError(readError) ? (
-            <SystemFilePreview url={props.url} name={props.name} />
+            <SystemFilePreview url={props.url} name={props.name} sizeBytes={props.sizeBytes} />
           ) : (
             <ExternalFilePreview
               url={props.url}

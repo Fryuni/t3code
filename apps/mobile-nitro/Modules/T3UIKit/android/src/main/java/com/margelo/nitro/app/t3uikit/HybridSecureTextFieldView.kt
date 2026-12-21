@@ -8,6 +8,7 @@ import android.text.method.HideReturnsTransformationMethod
 import android.text.method.PasswordTransformationMethod
 import android.util.TypedValue
 import android.view.Gravity
+import android.view.KeyEvent
 import android.view.View
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
@@ -94,8 +95,15 @@ private constructor(
         }
       },
     )
-    input.setOnEditorActionListener { _, actionId, _ ->
-      if (actionId != EditorInfo.IME_ACTION_DONE) return@setOnEditorActionListener false
+    input.setOnEditorActionListener { _, actionId, event ->
+      if (event == null) {
+        if (actionId != EditorInfo.IME_ACTION_DONE) return@setOnEditorActionListener false
+      } else {
+        if (event.keyCode != KeyEvent.KEYCODE_ENTER && event.keyCode != KeyEvent.KEYCODE_NUMPAD_ENTER)
+          return@setOnEditorActionListener false
+        if (event.action != KeyEvent.ACTION_DOWN || event.repeatCount != 0)
+          return@setOnEditorActionListener true
+      }
       onSubmit?.callAndForget(input.text?.toString() ?: "")
       true
     }
