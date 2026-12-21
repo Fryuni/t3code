@@ -2,7 +2,7 @@
 
 - Status: accepted
 - Date: 2026-12-13
-- Compared with upstream: `pingdotgg/t3code` at `8a663f989d` (2026-12-21)
+- Compared with upstream: `pingdotgg/t3code` at `b5005f643a` (2026-12-21)
 
 A one-off change across projects should leave project settings and future drafts alone.
 The starting project owns the thread, its permissions and its cleanup policy. The draft
