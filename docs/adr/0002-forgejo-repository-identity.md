@@ -177,5 +177,9 @@ Keep that lookup and its port. The fallback still needs the fork’s case-sensit
 Upstream also recognizes commits under a PR ([#61091](https://github.com/pingdotgg/t3code/pull/61091)).
 Use its route for both commit URL forms and keep the authority and mount on both.
 
+Nitro now compares cached PRs through the shared registry
+([#60253](https://github.com/pingdotgg/t3code/pull/60253)). Pass the original path
+to that lookup so a cached summary from a different mount cannot match.
+
 Drop this when upstream's Forgejo identity keeps the web port and the mount's
 case.

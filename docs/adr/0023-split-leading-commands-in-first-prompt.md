@@ -104,6 +104,11 @@ Upstream now offers slash commands after leading whitespace on all clients
 its `isTriggerAtPromptStart` check and also offer commands after earlier setup lines when
 the server supports splitting. Web passes that combined result to upstream's menu hook.
 
+**Implemented upstream for command recognition.** Upstream exports the same
+`SLASH_COMMAND_PATTERN` ([#60475](https://github.com/pingdotgg/t3code/pull/60475)).
+Use it to distinguish commands from paths and keep the fork’s context-link check
+and first-prompt split.
+
 Upstream lets fresh scheduled runs proceed after a provider failure
 ([#61154](https://github.com/pingdotgg/t3code/pull/61154)). Keep that exception only
 after preparation succeeds. Use upstream’s claim check for the first message
