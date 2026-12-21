@@ -3,7 +3,7 @@
 - Status: accepted
 - Date: 2026-09-19
 - Tracking: [Fryuni/t3code#27](https://github.com/Fryuni/t3code/issues/27)
-- Compared with upstream: `pingdotgg/t3code` at `cea5e0fc0d` (2026-12-19)
+- Compared with upstream: `pingdotgg/t3code` at `8a663f989d` (2026-12-21)
 
 Upstream already records Forgejo web URLs and pull-request authorities, but its
 repository comparisons lower-case the entire path and its canonical identity
@@ -170,6 +170,12 @@ Upstream moved PR list assignment to [client-runtime](../../packages/client-runt
 ([#58484](https://github.com/pingdotgg/t3code/pull/58484)). Keep `foldRepositoryKey` there
 so every client groups the same checkouts. Preserve upstream's credential scope lookup
 ([#21581](https://github.com/pingdotgg/t3code/pull/21581)) when routing a read to another repository.
+
+**Implemented upstream for created PRs.** Upstream now keys a newly linked PR by
+the parsed authority when present ([#60541](https://github.com/pingdotgg/t3code/pull/60541)).
+Keep that lookup and its port. The fallback still needs the fork’s case-sensitive mount.
+Upstream also recognizes commits under a PR ([#61091](https://github.com/pingdotgg/t3code/pull/61091)).
+Use its route for both commit URL forms and keep the authority and mount on both.
 
 Drop this when upstream's Forgejo identity keeps the web port and the mount's
 case.

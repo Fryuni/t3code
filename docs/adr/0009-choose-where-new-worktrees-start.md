@@ -3,7 +3,7 @@
 - Status: accepted
 - Date: 2026-10-04
 - Tracking: [Fryuni/t3code#21](https://github.com/Fryuni/t3code/pull/21), [#38](https://github.com/Fryuni/t3code/pull/38), [#49](https://github.com/Fryuni/t3code/pull/49)
-- Compared with upstream: `pingdotgg/t3code` at `cea5e0fc0d` (2026-12-19)
+- Compared with upstream: `pingdotgg/t3code` at `8a663f989d` (2026-12-21)
 
 Upstream bases a new worktree branch on the repository's default branch, or on
 the checked-out branch when no default is known. Repositories that integrate on
@@ -150,6 +150,10 @@ Two pieces of the original change are kept on top of upstream's fetch:
   [pingdotgg/t3code#50593](https://github.com/pingdotgg/t3code/pull/50593)); the partial
   matches after the exact ones use its `refSearchMatches` and its fast ASCII check
   ([#58900](https://github.com/pingdotgg/t3code/pull/58900)).
+
+Upstream pages cached ref segments ([#61577](https://github.com/pingdotgg/t3code/pull/61577)).
+Count exact names first across all segments, then page the remaining matches with
+the same cursor. Keep upstream’s fast path for unfiltered pages.
 
 Drop the default base branch when upstream lets a project choose the base branch for
 new worktrees, the fetch stage detail when upstream reports it again, and the exact-match

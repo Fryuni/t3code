@@ -3,7 +3,7 @@
 - Status: accepted
 - Date: 2026-10-04
 - Tracking: [Fryuni/t3code#47](https://github.com/Fryuni/t3code/pull/47)
-- Compared with upstream: `pingdotgg/t3code` at `cea5e0fc0d` (2026-12-19)
+- Compared with upstream: `pingdotgg/t3code` at `8a663f989d` (2026-12-21)
 
 **Operational rule.** This feature and any reset or sync onto upstream must land on
 `main` in the same push, and
@@ -198,6 +198,10 @@ Rejected alternatives:
   install that forgets it.
 - Fork channels or trains. One linear train needs no channel walk, and GitHub's latest
   release is the simplest policy. `--channel` is refused rather than silently ignored.
+
+Keep upstream’s preflight refusal for migrations that would outlast the launcher’s
+deadline ([#59972](https://github.com/pingdotgg/t3code/pull/59972)). Background staging
+remembers a refusal against the version resolved from the fork’s own releases.
 
 ## Ignoring the requested version
 
