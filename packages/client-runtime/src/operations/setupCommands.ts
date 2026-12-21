@@ -1,13 +1,10 @@
 import { MessageId } from "@t3tools/contracts";
 import { collectComposerContextReferences } from "@t3tools/shared/composerContextReferences";
-import { trimMessageText } from "@t3tools/shared/model";
-
-// A command name has no further slash, so a first line like `/src/app.ts is broken` stays prose.
-const LEADING_SLASH_COMMAND_PATTERN = /^\/[^\s/]+(?:\s|$)/;
+import { SLASH_COMMAND_PATTERN, trimMessageText } from "@t3tools/shared/model";
 
 // A context link stays with the prompt, which carries the context records.
 const isSetupCommandLine = (line: string) =>
-  LEADING_SLASH_COMMAND_PATTERN.test(line) && collectComposerContextReferences(line).length === 0;
+  SLASH_COMMAND_PATTERN.test(line) && collectComposerContextReferences(line).length === 0;
 
 /** Whether `offset` starts a line that is still inside a first prompt's leading commands. */
 export function startsLeadingSlashCommandLine(text: string, offset: number): boolean {

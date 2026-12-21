@@ -2,7 +2,7 @@
 
 - Status: accepted
 - Date: 2026-10-24
-- Compared with upstream: `pingdotgg/t3code` at `cea5e0fc0d` (2026-12-19)
+- Compared with upstream: `pingdotgg/t3code` at `b5005f643a` (2026-12-21)
 
 Many provider plugins turn on a mode with a slash command at the start of a
 session. In T3 Code the first prompt starts the session, so a user had to spend
@@ -103,6 +103,17 @@ Upstream now offers slash commands after leading whitespace on all clients
 ([pingdotgg/t3code#54329](https://github.com/pingdotgg/t3code/pull/54329)). Web and mobile keep
 its `isTriggerAtPromptStart` check and also offer commands after earlier setup lines when
 the server supports splitting. Web passes that combined result to upstream's menu hook.
+
+**Implemented upstream for command recognition.** Upstream exports the same
+`SLASH_COMMAND_PATTERN` ([#60475](https://github.com/pingdotgg/t3code/pull/60475)).
+Use it to distinguish commands from paths and keep the fork’s context-link check
+and first-prompt split.
+
+Upstream lets fresh scheduled runs proceed after a provider failure
+([#61154](https://github.com/pingdotgg/t3code/pull/61154)). Keep that exception only
+after preparation succeeds. Use upstream’s claim check for the first message
+([#59541](https://github.com/pingdotgg/t3code/pull/59541)). When a setup command
+comes first, the prompt’s attachments belong to its later dispatch.
 
 When updating from upstream, preserve the launch-time dispatch order, the
 preparation-failure queue hold, and the capability gate. Remove this if upstream adds an equivalent way to run setup

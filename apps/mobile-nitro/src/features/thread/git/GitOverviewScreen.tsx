@@ -1,3 +1,4 @@
+import { resolveCheckoutBranch } from "@t3tools/client-runtime/checkout-branch";
 import { AuthFilesystemReadScope, type EnvironmentId, type ThreadId } from "@t3tools/contracts";
 import { AsyncResult } from "effect/reactivity";
 import { filesystemEnvironment } from "../../../state/filesystem.ts";
@@ -148,7 +149,7 @@ export function GitOverviewScreen(props?: { readonly inspector?: GitOverviewInsp
     <View layout={{ flex: 1 }} style={{ background: theme.screen }}>
       <NavigationBar
         title={{
-          text: status?.refName ?? git.shell?.branch ?? m(msg("Detached HEAD")),
+          text: resolveCheckoutBranch(status, git.shell?.branch ?? null) ?? m(msg("Detached HEAD")),
           subtitle: git.operationLabel ?? statusSummary(status, m),
         }}
         actions={{
