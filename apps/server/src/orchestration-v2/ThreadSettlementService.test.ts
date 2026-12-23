@@ -8,6 +8,7 @@ import {
 } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
 
+import { threadPullRequestKeyOf } from "../sourceControl/threadPullRequests.ts";
 import type * as ProjectionStore from "./ProjectionStore.ts";
 import * as ThreadSettlementService from "./ThreadSettlementService.ts";
 
@@ -207,6 +208,29 @@ describe("resolveAutoSettlementAt", () => {
         thread: { ...thread, branchPullRequest },
       }),
     ).toEqual(thread.latestRunCompletedAt);
+  });
+
+  it("does not let a cached close bypass disabled merge settlement after a PR reopens and merges", () => {
+    const link = { ...persistedLink("merged", at(-5 * 60_000)), source: "agent" as const };
+    const input = {
+      thread: shell({ branch: "feature", pullRequests: [link], latestRunCompletedAt: at(-100) }),
+      pullRequest: {
+        state: "closed" as const,
+        closedAt: DateTime.formatIso(at(-60_000)),
+        explicitlyLinkedKey: threadPullRequestKeyOf(link),
+      },
+      nowMs: NOW_MS,
+      autoSettleAfterDays: 7,
+      autoSettleOnMerge: false,
+    };
+    expect(ThreadSettlementService.resolveAutoSettlementAt(input)).toBeNull();
+    expect(
+      ThreadSettlementService.resolveAutoSettlementAt({
+        ...input,
+        autoSettleOnMerge: true,
+        thread: { ...input.thread, latestResumingMessageAt: at(-30_000) },
+      }),
+    ).toEqual(input.thread.latestRunCompletedAt);
   });
 
   it("keeps threads with a PR from inactivity settlement only when asked", () => {
