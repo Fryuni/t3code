@@ -1,5 +1,6 @@
 import { assert, it } from "@effect/vitest";
 import {
+  CommandId,
   EventId,
   MessageId,
   NodeId,
@@ -16,13 +17,24 @@ import {
   TurnItemId,
 } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
+import * as TestClock from "effect/testing/TestClock";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as Layer from "effect/Layer";
 import * as Tracer from "effect/Tracer";
 import * as SqlClient from "effect/sql/SqlClient";
 
+import { makeMcpTestBaseLayer } from "../../testkit/McpToolkitSupport.ts";
+import {
+  gitManagerTestLayer,
+  pullRequestServiceTestLayer,
+} from "../../testkit/PullRequestFixtures.ts";
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
+import * as ProjectService from "../project/ProjectService.ts";
+import * as PendingSettleScripts from "./PendingSettleScripts.ts";
+import * as ThreadSettlementService from "./ThreadSettlementService.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
 import { isAutoSettlementCandidate, resolveAutoSettlementAt } from "./ThreadSettlementService.ts";
 
@@ -364,6 +376,112 @@ const pullRequestLink = (number: number) => ({
   snapshot: null,
   stack: null,
 });
+
+it.effect("a shared branch lookup settles only threads that linked the PR before merge", () =>
+  Effect.gen(function* () {
+    yield* TestClock.setTime(DateTime.toEpochMillis(now));
+    const lookedUp = yield* Deferred.make<void>();
+    const mergedAt = DateTime.formatIso(DateTime.subtract(now, { hours: 2 }));
+    const link = {
+      ...pullRequestLink(42),
+      source: "agent" as const,
+      snapshot: {
+        state: "merged" as const,
+        title: "Branch change",
+        headBranch: "feature",
+        baseBranch: "main",
+        isDraft: false,
+        updatedAt: mergedAt,
+        syncedAt: mergedAt,
+        mergedAt,
+      },
+    };
+    const dependencies = Layer.mergeAll(
+      PendingSettleScripts.layer,
+      pullRequestServiceTestLayer(),
+      gitManagerTestLayer({
+        branchPullRequest: () =>
+          Deferred.succeed(lookedUp, undefined).pipe(
+            Effect.as({
+              number: link.number,
+              url: link.url,
+              repositoryKey: `${link.host}/${link.repository}`,
+              title: link.snapshot.title,
+              headRef: "feature",
+              baseRef: "main",
+              state: "merged" as const,
+              updatedAt: mergedAt,
+              mergedAt,
+            }),
+          ),
+      }),
+    ).pipe(
+      Layer.provideMerge(
+        makeMcpTestBaseLayer({
+          settings: {
+            sidebarAutoSettleAfterDays: null,
+            sidebarAutoSettleKeepPullRequests: true,
+          },
+        }),
+      ),
+    );
+    yield* Effect.gen(function* () {
+      const projects = yield* ProjectService.ProjectService;
+      const store = yield* ProjectionStore.ProjectionStoreV2;
+      const fs = yield* FileSystem.FileSystem;
+      yield* projects.create({
+        projectId: ProjectId.make("project:settlement"),
+        commandId: CommandId.make("settlement:project"),
+        title: "Fork",
+        workspaceRoot: yield* fs.makeTempDirectoryScoped(),
+      });
+      const unlinked = yield* createThread("unlinked");
+      const owner = yield* createThread("owner", { pullRequests: [link] });
+      const missingTime = yield* createThread("missing-time", {
+        pullRequests: [{ ...link, snapshot: { ...link.snapshot, mergedAt: null } }],
+      });
+      const late = yield* createThread("late", {
+        pullRequests: [{ ...link, linkedAt: DateTime.formatIso(now) }],
+      });
+      const other = yield* createThread("other", {
+        pullRequests: [
+          {
+            ...link,
+            repository: "other/repository",
+            url: "https://github.com/other/repository/pull/42",
+          },
+        ],
+      });
+      const stack = yield* createThread("stack", {
+        settledOverride: "active",
+        snoozedAt: DateTime.subtract(now, { hours: 1 }),
+        snoozedUntil: DateTime.add(now, { hours: 1 }),
+        pullRequests: [
+          link,
+          {
+            ...pullRequestLink(43),
+            source: "stack",
+            snapshot: {
+              ...link.snapshot,
+              headBranch: "next",
+              baseBranch: "feature",
+              mergedAt: DateTime.formatIso(now),
+            },
+          },
+        ],
+      });
+      const service = yield* ThreadSettlementService.make;
+      yield* service.start();
+      yield* Deferred.await(lookedUp);
+      yield* service.drain;
+      const ids = [unlinked, owner, missingTime, late, other, stack];
+      const settled = yield* Effect.filter(ids, (id) =>
+        store.getThread(id).pipe(Effect.map((thread) => thread.settledAt !== null)),
+      );
+      assert.deepEqual(settled, [owner, missingTime, stack]);
+    }).pipe(Effect.provide(dependencies));
+  }),
+);
 
 it.effect("sql: lists only active threads with pull request links, oldest first", () =>
   Effect.gen(function* () {
