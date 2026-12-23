@@ -305,17 +305,20 @@ export function resolveAutoSettlementAt(input: {
     const index = savedLinks.findIndex((link) => threadPullRequestKeyOf(link) === key);
     const link = savedLinks[index];
     if (!link?.snapshot || link.snapshot.state === "open") return null;
-    const { state, mergedAt, closedAt } = pullRequest;
-    branchLink = {
-      ...link,
-      snapshot: {
-        ...link.snapshot,
-        state,
-        mergedAt: mergedAt ?? link.snapshot.mergedAt,
-        closedAt: closedAt ?? link.snapshot.closedAt,
-      },
-    };
-    savedLinks = savedLinks.with(index, branchLink);
+    // A cached close can predate a reopen and merge. A merge is final.
+    branchLink = link;
+    if (link.snapshot.state !== "merged" || pullRequest.state === "merged") {
+      branchLink = {
+        ...link,
+        snapshot: {
+          ...link.snapshot,
+          state: pullRequest.state,
+          mergedAt: pullRequest.mergedAt ?? link.snapshot.mergedAt,
+          closedAt: pullRequest.closedAt ?? link.snapshot.closedAt,
+        },
+      };
+      savedLinks = savedLinks.with(index, branchLink);
+    }
   }
   const links = settlementPullRequestLinks(savedLinks);
   if (branchLink && !links.includes(branchLink)) return null;
