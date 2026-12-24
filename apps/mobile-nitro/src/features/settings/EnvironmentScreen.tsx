@@ -1,4 +1,3 @@
-import { useAtomValue } from "@effect/atom-react";
 import {
   addLinkedMachinesLabel,
   type LinkedConnectionResult,
@@ -7,14 +6,23 @@ import {
 import { offersLinkedEnvironments } from "@t3tools/client-runtime/link-request";
 import { linkedEnvironmentsToConnect } from "@t3tools/client-runtime/state/peerLinks";
 import * as DateTime from "effect/DateTime";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { useAppForeground, useIsFocused } from "../../lib/screenState.ts";
+import { appAtomRegistry } from "../../state/registry.ts";
+import {
+  peerLinkEnvironment,
+  usePeerLinks,
+  useLinkedEnvironmentConnector,
+} from "../../state/peerLinks.ts";
+import { useNowMinuteMs } from "../usage/UsageLimits.tsx";
+import { useAtomValue } from "@effect/atom-react";
 import {
   AuthAccessReadScope,
   AuthEnvironmentMaintainScope,
-  type EnvironmentId,
   sessionGrantsScope,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/auth";
 import { sessionPermissionsUnavailableMessage } from "@t3tools/shared/authScopeOptions";
-import { AsyncResult } from "effect/reactivity";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { msg } from "gt-i18n";
 import { useEffect, useState } from "react";
 import { useNavigation, useRoute } from "nitro-ui-navigation";
@@ -24,16 +32,8 @@ import { View } from "nitro-ui-renderer";
 import { useMessages } from "../../i18n/messages.ts";
 import type { SettingsRoutes } from "../../routes.ts";
 import { environmentPresentations } from "../../state/environments.ts";
-import { useAppForeground, useIsFocused } from "../../lib/screenState.ts";
-import { appAtomRegistry } from "../../state/registry.ts";
-import {
-  peerLinkEnvironment,
-  usePeerLinks,
-  useLinkedEnvironmentConnector,
-} from "../../state/peerLinks.ts";
-import { useNowMinuteMs } from "../usage/UsageLimits.tsx";
-import { environmentSession, sessionHasScope } from "../../state/server.ts";
-import { GroupedSection } from "../../ui/Grouped.tsx";
+import { sessionHasScope, environmentSession } from "../../state/server.ts";
+import { GroupedRow, GroupedSection } from "../../ui/Grouped.tsx";
 import { useTheme } from "../../ui/theme.ts";
 import { ActionRow, Note, SettingsPage, ToggleRow } from "./controls.tsx";
 import { ProvidersSection, RoutesSection, ServerUpdateSection } from "./EnvironmentSections.tsx";
@@ -108,6 +108,15 @@ export function EnvironmentScreen() {
       sessionHasScope(sessionResult, AuthAccessReadScope) ? (
         <AddLinkedMachines environmentId={environmentId} />
       ) : null}
+      <GroupedSection>
+        <GroupedRow
+          icon="person.2"
+          title={m(msg("Sharing & access"))}
+          subtitle={m(msg("Pairing links and the clients that can connect."))}
+          chevron
+          onPress={() => navigation.push("AccessEnvironment", { environmentId })}
+        />
+      </GroupedSection>
       {outdated ? (
         <ServerUpdateSection environmentId={environmentId} connected={connected} outdated />
       ) : null}

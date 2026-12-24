@@ -2,7 +2,7 @@
 
 - Status: accepted
 - Date: 2026-12-19
-- Compared with upstream: `pingdotgg/t3code` at `b5005f643a` (2026-12-21)
+- Compared with upstream: `pingdotgg/t3code` at `fa1b6d7fcf` (2026-12-24)
 
 An owner or repository rule can select a different GitHub login from the
 host default. Using the default for artifacts can make a private pull request

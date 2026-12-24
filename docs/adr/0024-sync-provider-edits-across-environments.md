@@ -2,7 +2,7 @@
 
 - Status: accepted
 - Date: 2026-10-24
-- Compared with upstream: `pingdotgg/t3code` at `b5005f643a` (2026-12-21)
+- Compared with upstream: `pingdotgg/t3code` at `fa1b6d7fcf` (2026-12-24)
 
 Most server settings can be edited once for **All environments**, but
 **Settings → Providers** always showed one environment. Users who run the same
@@ -38,7 +38,12 @@ install binaries, sign in accounts, or remove machine state. Upstream's
 shown environment too, like usage sources, because generators are not provider
 instances. A project scope
 still picks one environment, because project provider overrides are stored per
-environment. Mobile has no provider config editor, so it is unchanged.
+environment. Upstream shares the provider editor’s save and reset logic with mobile
+([#62888](https://github.com/pingdotgg/t3code/pull/62888)). Keep those operations.
+The web layers menu can copy individual settings
+([#63539](https://github.com/pingdotgg/t3code/pull/63539)), but provider instance
+edits still need the field-level merge. Only ordinary edits in the web and
+desktop All environments scope trigger that merge. Setup stays local.
 
 Upstream's `updateInstance` now returns the source write's result, so the instance card keeps a
 custom model draft until it saves

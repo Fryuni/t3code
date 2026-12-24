@@ -3,7 +3,7 @@
 - Status: accepted
 - Date: 2026-10-04
 - Tracking: [Fryuni/t3code#7](https://github.com/Fryuni/t3code/pull/7)
-- Compared with upstream: `pingdotgg/t3code` at `b5005f643a` (2026-12-21)
+- Compared with upstream: `pingdotgg/t3code` at `fa1b6d7fcf` (2026-12-24)
 
 Upstream works out whether a server is reachable from other machines by looking
 only at the address it binds. Its remote routes are binding a LAN or tailnet
@@ -90,7 +90,7 @@ the bare legacy `t3_session` cookie, as remote web servers do, so a user who ran
 `--host 0.0.0.0` behind the same proxy before upstream's per-instance names is not
 signed out by moving to loopback plus `--public-url`.
 
-[`withPublicUrlEndpoint`](../../apps/web/src/components/settings/pairingUrls.ts)
+[`withPublicUrlEndpoint`](../../packages/client-runtime/src/environmentAccess.ts)
 builds the Settings endpoint with the shared `createAdvertisedEndpoint`. Its
 reachability label is a guess from the host name, using the shared
 `hostClassification` helpers: loopback (including any `127.` name), tailnet
@@ -158,7 +158,10 @@ on the server's machine.
 There is no settings UI or desktop IPC for it. The public URL is a fact about the
 deployment, owned by whoever runs the proxy, so it is configured where the server
 starts, in line with the "Change network exposure where the server starts" copy.
-Mobile only consumes pairing URLs and shared client-runtime helpers (`linkableMachines`), so it needs no mobile-specific change. The T3 Connect relay is
+Upstream added mobile pairing links and shared the URL builders
+([#62881](https://github.com/pingdotgg/t3code/pull/62881)). Keep those builders and
+their address classification. Both mobile clients pass the configured public URL
+first through the shared filter that excludes loopback and duplicate origins. The T3 Connect relay is
 unaffected: `publicUrl` is part of server config, which clients read over the
 WebSocket, not of the environment descriptor the relay serves.
 [`scripts/dev-runner.ts`](../../scripts/dev-runner.ts) removes `T3CODE_PUBLIC_URL`

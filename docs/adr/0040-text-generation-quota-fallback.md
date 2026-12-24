@@ -2,7 +2,7 @@
 
 - Status: accepted
 - Date: 2026-12-14
-- Compared with upstream: `pingdotgg/t3code` at `b5005f643a` (2026-12-21)
+- Compared with upstream: `pingdotgg/t3code` at `fa1b6d7fcf` (2026-12-24)
 
 A small text generation model can share the new-thread model's quota. The thread fallback does not select a model for background tasks, and automatic selection can miss the user's second subscription or pick a more expensive model.
 

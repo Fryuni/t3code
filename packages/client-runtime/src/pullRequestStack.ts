@@ -1,4 +1,6 @@
-import type { PullRequestRef, PullRequestStack, ThreadPullRequestLink } from "@t3tools/contracts";
+import { normalizeSourceControlRepository } from "@t3tools/shared/sourceControl";
+import type { PullRequestRef, PullRequestStack } from "@t3tools/contracts/pullRequest";
+import type { ThreadPullRequestLink } from "@t3tools/contracts/threadPullRequest";
 import { mSource, msg, part, plural, type M } from "gt-i18n";
 
 /** Why a stack cannot merge through a layer; each client words it. */
@@ -38,8 +40,10 @@ export function savedPullRequestStack(
 ): PullRequestStack | null {
   const matches = links.filter(
     (link) =>
+      link.source !== "stack-dismissed" &&
       link.host.toLowerCase() === reference.host?.toLowerCase() &&
-      link.repository.toLowerCase() === reference.repository.toLowerCase(),
+      normalizeSourceControlRepository(link.repository) ===
+        normalizeSourceControlRepository(reference.repository),
   );
   const candidates = matches.filter(
     (link) =>

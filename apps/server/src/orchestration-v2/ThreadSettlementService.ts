@@ -7,16 +7,14 @@ import { resolveProjectScripts, settleProjectScript } from "@t3tools/shared/proj
 import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
 import { normalizeSourceControlRepository } from "@t3tools/shared/sourceControl";
 import { visibleThreadPullRequests } from "@t3tools/shared/threadPullRequests";
+import { CommandId, type RunId, type ThreadId } from "@t3tools/contracts/baseSchemas";
 import {
-  CommandId,
   isDelegatedAppThread,
   isOrchestrationV2WorkActive,
-  type RunId,
-  type ThreadId,
-  type ThreadPullRequestSnapshot,
   type OrchestrationV2DomainEvent,
   type OrchestrationV2ThreadShell,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/orchestrationV2";
+import type { ThreadPullRequestSnapshot } from "@t3tools/contracts/threadPullRequest";
 import { makeDrainableWorker } from "@t3tools/shared/DrainableWorker";
 import * as Cause from "effect/Cause";
 import * as Context from "effect/Context";
@@ -130,12 +128,15 @@ type SettlementPullRequestLink = NonNullable<
   ProjectionStore.ProjectionSettlementCandidate["pullRequests"]
 >[number];
 
-/** When the linked pull request merged or closed, or -Infinity if it has not. */
-function linkTerminalAtMs(link: SettlementPullRequestLink): number {
-  const snapshot = link.snapshot;
-  const value = snapshot?.state === "merged" ? snapshot.mergedAt : snapshot?.closedAt;
-  const timestamp = Date.parse(value ?? "");
+function terminalTimeMs(value: string | null | undefined): number {
+  if (value == null) return Number.NEGATIVE_INFINITY;
+  const timestamp = Date.parse(value);
   return Number.isNaN(timestamp) ? Number.NEGATIVE_INFINITY : timestamp;
+}
+
+/** When the linked pull request merged or closed, or -Infinity if it has not. */
+function linkTerminalAtMs({ snapshot }: SettlementPullRequestLink): number {
+  return terminalTimeMs(snapshot?.state === "merged" ? snapshot.mergedAt : snapshot?.closedAt);
 }
 
 /** Exclude links added after merge or close; they record completed work rather than outcomes this thread awaits. */
@@ -151,9 +152,13 @@ function settlementPullRequestLinks(
 
 // Agents also link PRs they handle from another checkout. A branch name alone
 // can match a different repository or a fork.
-function threadOwnsPullRequest(thread: ProjectionStore.ProjectionSettlementCandidate) {
+function threadOwnsPullRequest(
+  thread: ProjectionStore.ProjectionSettlementCandidate,
+  branchLink?: SettlementPullRequestLink,
+) {
   const branch = thread.branchPullRequest && legacyThreadPullRequestKey(thread.branchPullRequest);
   return (link: SettlementPullRequestLink) =>
+    link === branchLink ||
     link.source === "created" ||
     link.source === "manual" ||
     link.reviewTarget === true ||
@@ -165,8 +170,7 @@ function latestOwnedPullRequest(
   links: ReadonlyArray<SettlementPullRequestLink>,
   branchLink: SettlementPullRequestLink | undefined,
 ) {
-  const saved = threadOwnsPullRequest(thread);
-  const owns = (link: SettlementPullRequestLink) => link === branchLink || saved(link);
+  const owns = threadOwnsPullRequest(thread, branchLink);
   if (!links.some(owns)) return null;
   const candidates = links.every(owns)
     ? links
@@ -305,20 +309,21 @@ export function resolveAutoSettlementAt(input: {
     const index = savedLinks.findIndex((link) => threadPullRequestKeyOf(link) === key);
     const link = savedLinks[index];
     if (!link?.snapshot || link.snapshot.state === "open") return null;
-    // A cached close can predate a reopen and merge. A merge is final.
-    branchLink = link;
-    if (link.snapshot.state !== "merged" || pullRequest.state === "merged") {
-      branchLink = {
-        ...link,
-        snapshot: {
-          ...link.snapshot,
-          state: pullRequest.state,
-          mergedAt: pullRequest.mergedAt ?? link.snapshot.mergedAt,
-          closedAt: pullRequest.closedAt ?? link.snapshot.closedAt,
-        },
-      };
-      savedLinks = savedLinks.with(index, branchLink);
-    }
+    // Either read can predate a reopen. A merge is final; otherwise use the latest close.
+    const { snapshot } = link;
+    branchLink = {
+      ...link,
+      snapshot: {
+        ...snapshot,
+        state: snapshot.state === "merged" ? "merged" : pullRequest.state,
+        mergedAt: snapshot.mergedAt ?? pullRequest.mergedAt,
+        closedAt:
+          terminalTimeMs(snapshot.closedAt) > terminalTimeMs(pullRequest.closedAt)
+            ? snapshot.closedAt
+            : pullRequest.closedAt,
+      },
+    };
+    savedLinks = savedLinks.with(index, branchLink);
   }
   const links = settlementPullRequestLinks(savedLinks);
   if (branchLink && !links.includes(branchLink)) return null;
@@ -364,7 +369,9 @@ class ThreadSettlementServiceV2 extends Context.Service<
   }
 >()("t3/orchestration-v2/ThreadSettlementService/ThreadSettlementServiceV2") {}
 
-function autoSettlementConfigured(settings: import("@t3tools/contracts").ServerSettings): boolean {
+function autoSettlementConfigured(
+  settings: import("@t3tools/contracts/settings").ServerSettings,
+): boolean {
   if (settings.sidebarAutoSettleOnMerge || settings.sidebarAutoSettleAfterDays !== null) {
     return true;
   }
@@ -375,7 +382,9 @@ function autoSettlementConfigured(settings: import("@t3tools/contracts").ServerS
   );
 }
 
-function autoSettlementSettingsKey(settings: import("@t3tools/contracts").ServerSettings): string {
+function autoSettlementSettingsKey(
+  settings: import("@t3tools/contracts/settings").ServerSettings,
+): string {
   return JSON.stringify([
     settings.sidebarAutoSettleOnMerge,
     settings.sidebarAutoSettleAfterDays,

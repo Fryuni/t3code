@@ -1,12 +1,13 @@
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { PeerLinkSummary } from "@t3tools/contracts/peerLink";
+import * as Atom from "effect/reactivity/Atom";
 import { RegistryContext, useAtom } from "@effect/atom-react";
 import {
   addLinkedMachinesLabel,
   linkedConnectionSummary,
 } from "@t3tools/client-runtime/link-batch";
 import { linkedEnvironmentsToConnect } from "@t3tools/client-runtime/state/peerLinks";
-import type { EnvironmentId, PeerLinkSummary } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
-import { Atom } from "effect/reactivity";
 import { useGT, useMessages } from "gt-react";
 import { PlusIcon } from "lucide-react";
 import { useContext } from "react";

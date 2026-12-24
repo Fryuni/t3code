@@ -2,7 +2,7 @@
 
 - Status: accepted
 - Date: 2026-12-17
-- Compared with upstream: `pingdotgg/t3code` at `b5005f643a` (2026-12-21)
+- Compared with upstream: `pingdotgg/t3code` at `fa1b6d7fcf` (2026-12-24)
 
 Setting up another device used to require fetching a code from each machine, even when a server the device already trusted could request those codes. Let the user add that server’s eligible machines in one action.
 

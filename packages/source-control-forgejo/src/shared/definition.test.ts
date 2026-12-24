@@ -1,5 +1,7 @@
-import type { ChangeRequestProjectIdentity } from "@t3tools/source-control-core/shared/definition";
-import { recognizeRemoteWith } from "@t3tools/source-control-core/shared/definition";
+import {
+  type ChangeRequestProjectIdentity,
+  recognizeRemoteWith,
+} from "@t3tools/source-control-core/shared/definition";
 import { describe, expect, it } from "vite-plus/test";
 
 import { definition } from "./definition.ts";

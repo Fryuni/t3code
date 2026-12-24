@@ -1,13 +1,14 @@
+import { normalizeSourceControlRepository } from "@t3tools/shared/sourceControl";
 import type {
   PullRequestInvolvement,
   PullRequestListFilters,
   PullRequestListResult,
-} from "@t3tools/contracts";
-import { normalizeSourceControlRepository } from "@t3tools/shared/sourceControl";
+} from "@t3tools/contracts/pullRequest";
 import {
   sortPullRequestsByRecency,
   type EnvironmentPullRequestEntry,
 } from "@t3tools/client-runtime/pull-request-list-merge";
+import { matchesPullRequestQuery } from "@t3tools/shared/pullRequestComposerTrigger";
 
 import type { PullRequestTabStatusSeed } from "~/components/RightPanelTabs";
 import { pullRequestSurfaceId } from "~/rightPanelStore";
@@ -15,7 +16,6 @@ import {
   filterPullRequestsByInvolvement,
   groupPullRequestsByInvolvement,
   matchesPullRequestFilters,
-  matchesPullRequestQuery,
   partitionPullRequestsWithPriority,
   pullRequestEntryKey,
   pullRequestEntryViewer,

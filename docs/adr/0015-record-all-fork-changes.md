@@ -10,3 +10,8 @@ changes. [AGENTS.md](../../AGENTS.md#documentation) makes ADR coverage a complet
 requirement; each record explains the reason for the change and what to preserve,
 adapt, or remove during upstream updates. Keep this requirement when syncing
 upstream's documentation guidance, and mark superseded fork decisions accordingly.
+
+Upstream removed the contracts barrel and switched Effect imports to module
+namespaces ([#64050](https://github.com/pingdotgg/t3code/pull/64050),
+[#64051](https://github.com/pingdotgg/t3code/pull/64051)). Use the same subpaths
+in the fork’s extensions and tests so they load with upstream packages.

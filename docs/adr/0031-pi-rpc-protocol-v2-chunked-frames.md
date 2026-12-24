@@ -2,7 +2,7 @@
 
 - Status: accepted
 - Date: 2026-11-20
-- Compared with upstream: `pingdotgg/t3code` at `b5005f643a` (2026-12-21)
+- Compared with upstream: `pingdotgg/t3code` at `fa1b6d7fcf` (2026-12-24)
 
 OhMyPi (`omp` v19+) enforces a 1 MiB (`maxFrameBytes: 1048576`) single-frame limit on RPC protocol
 v1. Environments with large model catalogs (for example when `OPENROUTER_API_KEY` exposes hundreds
@@ -16,6 +16,10 @@ and reassembles incoming `rpc_chunk` frames (base64 UTF-8 slices up to 64 MiB) b
 Requests queued after `ready` wait for negotiation to settle; a request sent before `ready` that
 fails with `"RPC response exceeded the transport limit"` retries once after v2 negotiation succeeds.
 Plain Pi never emits `ready` with protocol v2, so its transport behavior is unchanged.
+
+Upstream now fails the pending request for an oversized single record
+([#62323](https://github.com/pingdotgg/t3code/pull/62323)). Use its error routing
+for negotiation too. Chunked v2 replies still need reassembly.
 
 Preserve when updating from upstream unless upstream adds Pi/OhMyPi RPC protocol v2 negotiation and
 `rpc_chunk` reassembly itself, in which case drop this fork change in favor of upstream's

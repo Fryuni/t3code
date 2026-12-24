@@ -2,7 +2,7 @@
 
 - Status: accepted
 - Date: 2026-12-21
-- Compared with upstream: `pingdotgg/t3code` at `b5005f643a` (2026-12-21)
+- Compared with upstream: `pingdotgg/t3code` at `fa1b6d7fcf` (2026-12-24)
 
 The server can include speaker and tool activity from earlier turns even
 when a user leaves conversation text off. Keep the privacy policy clear

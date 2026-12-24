@@ -3,7 +3,7 @@
 - Status: accepted
 - Date: 2026-09-19
 - Tracking: [Fryuni/t3code#27](https://github.com/Fryuni/t3code/issues/27)
-- Compared with upstream: `pingdotgg/t3code` at `b5005f643a` (2026-12-21)
+- Compared with upstream: `pingdotgg/t3code` at `fa1b6d7fcf` (2026-12-24)
 
 Upstream already records Forgejo web URLs and pull-request authorities, but its
 repository comparisons lower-case the entire path and its canonical identity
@@ -180,6 +180,13 @@ Use its route for both commit URL forms and keep the authority and mount on both
 Nitro now compares cached PRs through the shared registry
 ([#60253](https://github.com/pingdotgg/t3code/pull/60253)). Pass the original path
 to that lookup so a cached summary from a different mount cannot match.
+
+Use upstream’s resolved web URL for a project's own PRs
+([#64339](https://github.com/pingdotgg/t3code/pull/64339)). It preserves the
+repository spelling in links. Compare canonical keys before borrowing the URL
+and use only its origin for a different Forgejo repository. Upstream moved saved
+stack lookup to client-runtime ([#62097](https://github.com/pingdotgg/t3code/pull/62097)).
+Keep its dismissal checks and apply the same mount comparison there.
 
 Drop this when upstream's Forgejo identity keeps the web port and the mount's
 case.

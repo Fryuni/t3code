@@ -3,7 +3,7 @@
 - Status: accepted
 - Date: 2026-10-04
 - Tracking: [Fryuni/t3code#47](https://github.com/Fryuni/t3code/pull/47)
-- Compared with upstream: `pingdotgg/t3code` at `b5005f643a` (2026-12-21)
+- Compared with upstream: `pingdotgg/t3code` at `fa1b6d7fcf` (2026-12-24)
 
 **Operational rule.** This feature and any reset or sync onto upstream must land on
 `main` in the same push, and
@@ -202,6 +202,12 @@ Rejected alternatives:
 Keep upstream’s preflight refusal for migrations that would outlast the launcher’s
 deadline ([#59972](https://github.com/pingdotgg/t3code/pull/59972)). Background staging
 remembers a refusal against the version resolved from the fork’s own releases.
+
+Keep upstream’s uptime check before background downloads
+([#62756](https://github.com/pingdotgg/t3code/pull/62756)) and its launcher
+rollback safety check ([#60715](https://github.com/pingdotgg/t3code/pull/60715)).
+Both apply to fork builds too. The upstream Windows audio signing workflow needs
+release credentials and stays out of the Linux fork.
 
 ## Ignoring the requested version
 

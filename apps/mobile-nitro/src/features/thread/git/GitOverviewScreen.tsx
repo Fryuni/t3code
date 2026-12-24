@@ -1,9 +1,10 @@
-import { resolveCheckoutBranch } from "@t3tools/client-runtime/checkout-branch";
-import { AuthFilesystemReadScope, type EnvironmentId, type ThreadId } from "@t3tools/contracts";
-import { AsyncResult } from "effect/reactivity";
+import { AuthFilesystemReadScope } from "@t3tools/contracts/auth";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { filesystemEnvironment } from "../../../state/filesystem.ts";
 import { useOptionalAtomValue } from "../../../state/optionalAtom.ts";
 import { useEnvironmentScope } from "../../../state/server.ts";
+import { resolveCheckoutBranch } from "@t3tools/client-runtime/checkout-branch";
+import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import {
   buildMenuItems,
   type GitActionMenuItem,
