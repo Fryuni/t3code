@@ -1903,6 +1903,34 @@ describe("AntigravityAdapter work after the prompt ends", () => {
     }).pipe(Effect.provide(layerSession)),
   );
 
+  it.effect("reports quota exhaustion on a background wake after the prompt settled", () =>
+    Effect.gen(function* () {
+      const profile = yield* makeAgyProfile("t3-agy-quota-");
+      const agy = yield* openRunningCommand(
+        { IsDaemon: true, WaitMsBeforeAsync: 500 },
+        { profileDirectory: profile.dir },
+      );
+      assert.equal((yield* agy.thread.turn("chart")).terminal.status, "completed");
+      yield* agy.send(u.cmdDone(agy.command));
+      yield* agy.offers[0]!.dispatchIfCurrent!(Effect.void);
+      const cont = yield* agy.thread.startTurn("chart", agy.continuation);
+      const notice =
+        "Individual quota reached. Please upgrade your subscription to increase your limits. Resets in 55m29s.";
+      const reset = DateTime.add(yield* DateTime.now, { minutes: 55, seconds: 29 });
+      yield* profile.appendStep(17, 3, `RESOURCE_EXHAUSTED (code 429): ${notice}`);
+      yield* agy.send({
+        sessionUpdate: "agent_message_chunk",
+        messageId: "step-1",
+        content: { type: "text", text: `\n⚠ ${notice}\n` },
+      });
+      yield* TestClock.adjust("2 minutes");
+      const terminal = yield* cont.awaitTerminal();
+      assert.equal(terminal.status, "failed");
+      assert.equal(terminal.failure?.class, "usage_limit");
+      assert.equal(terminal.failure?.resetAt, DateTime.formatIso(reset));
+    }).pipe(Effect.provide(layerSession)),
+  );
+
   it.effect("settles a silent background command after the post-settle hold timeout", () =>
     Effect.gen(function* () {
       const agy = yield* openRunningCommand({ WaitMsBeforeAsync: 10000 });
