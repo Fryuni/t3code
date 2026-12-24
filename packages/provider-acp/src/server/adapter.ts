@@ -3359,6 +3359,7 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
           readonly providerThreadId: ProviderThreadId;
         } | null>(null);
         const wakeBuffer = yield* Ref.make<Array<EffectAcpSchema.SessionNotification>>([]);
+        const wakeReceivedAt = new WeakMap<EffectAcpSchema.SessionNotification, DateTime.Utc>();
         const noWakeReports = {
           reports: new Map<string, BackgroundWorkReport>(),
           offered: new Set<string>(),
@@ -4535,6 +4536,7 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
           context: ActiveAcpTurn,
           kind: "user" | "assistant" | "reasoning",
           sourceMessageId: string | null,
+          receivedAt?: DateTime.Utc,
         ) {
           const stream = textStreamFor(context, kind);
           const closed =
@@ -4547,7 +4549,7 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
                     sourceMessageId === null
                       ? `${context.nativeTurnId}:${kind}:${stream.nextSegment}`
                       : `${context.nativeTurnId}:${kind}:message:${sourceMessageId}`,
-                  startedAt: yield* DateTime.now,
+                  startedAt: receivedAt ?? (yield* DateTime.now),
                   sourceMessageId,
                   text: "",
                   emitted: false,
@@ -4564,6 +4566,7 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
           kind: "user" | "assistant" | "reasoning",
           text: string,
           messageId?: string | null,
+          receivedAt?: DateTime.Utc,
         ) {
           if (text.length === 0) return;
           for (const other of ["user", "reasoning", "assistant"] as const) {
@@ -4581,7 +4584,7 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
           }
           let segment = stream.current;
           if (segment === null) {
-            segment = yield* openTextSegment(context, kind, sourceMessageId);
+            segment = yield* openTextSegment(context, kind, sourceMessageId, receivedAt);
           } else if (segment.sourceMessageId === null && sourceMessageId !== null) {
             // Agents may omit the first messageId; retain projected identity until the first later id.
             segment.sourceMessageId = sourceMessageId;
@@ -4595,6 +4598,7 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
           kind: "user" | "assistant" | "reasoning",
           text: string,
           messageId: string,
+          receivedAt?: DateTime.Utc,
         ) {
           for (const other of ["user", "reasoning", "assistant"] as const) {
             if (other !== kind) yield* closeTextStream(context, other);
@@ -4602,7 +4606,7 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
           let segment = textStreamFor(context, kind).current;
           if (segment?.sourceMessageId !== messageId) {
             yield* closeTextStream(context, kind);
-            segment = yield* openTextSegment(context, kind, messageId);
+            segment = yield* openTextSegment(context, kind, messageId, receivedAt);
           }
           segment.text = text;
           yield* publishTextSegment(context, kind);
@@ -7388,6 +7392,14 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
             };
           }
           if (!projectedDetachedUnawaitedTool) {
+            // A relative reset starts when the reply arrives, not when a queued wake attaches.
+            if (
+              flavor.deferredReplyFailure &&
+              (notification.update.sessionUpdate === "agent_message_chunk" ||
+                notification.update.sessionUpdate === "agent_message")
+            ) {
+              wakeReceivedAt.set(notification, yield* DateTime.now);
+            }
             yield* Ref.update(wakeBuffer, (current) => [...current, notification]);
           }
           return {
@@ -7966,7 +7978,13 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
             case "agent_message_chunk": {
               const text = acpContentBlockDisplayText(update.content);
               if (text !== undefined) {
-                yield* appendText(context, "assistant", text, update.messageId);
+                yield* appendText(
+                  context,
+                  "assistant",
+                  text,
+                  update.messageId,
+                  wakeReceivedAt.get(notification),
+                );
               }
               break;
             }
@@ -8003,6 +8021,7 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
                     : "reasoning",
                 text,
                 update.messageId,
+                wakeReceivedAt.get(notification),
               );
               break;
             }
@@ -10729,6 +10748,7 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
               if (!stillCurrent()) return;
               if (failure !== undefined) {
                 yield* requireRuntimeRestart;
+                yield* terminalizeOpenForegroundTools(context, "failed");
                 yield* finalizeTurn(context, "failed", failure, {
                   childTurnsContinue: hasSurvivingBackgroundWork(context),
                 });

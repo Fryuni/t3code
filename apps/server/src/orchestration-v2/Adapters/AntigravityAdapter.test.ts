@@ -1912,8 +1912,13 @@ describe("AntigravityAdapter work after the prompt ends", () => {
       );
       assert.equal((yield* agy.thread.turn("chart")).terminal.status, "completed");
       yield* agy.send(u.cmdDone(agy.command));
-      yield* agy.offers[0]!.dispatchIfCurrent!(Effect.void);
-      const cont = yield* agy.thread.startTurn("chart", agy.continuation);
+      yield* agy.send({
+        sessionUpdate: "tool_call",
+        kind: "read",
+        toolCallId: "call_read",
+        title: "Read chart",
+        status: "in_progress",
+      });
       const notice =
         "Individual quota reached. Please upgrade your subscription to increase your limits. Resets in 1m29s.";
       const reset = DateTime.add(yield* DateTime.now, { minutes: 1, seconds: 29 });
@@ -1923,6 +1928,9 @@ describe("AntigravityAdapter work after the prompt ends", () => {
         messageId: "step-1",
         content: { type: "text", text: `\n⚠ ${notice}\n` },
       });
+      yield* TestClock.adjust("10 seconds");
+      yield* agy.offers[0]!.dispatchIfCurrent!(Effect.void);
+      const cont = yield* agy.thread.startTurn("chart", agy.continuation);
       // Recovery rejects a reset that has already passed when the run fails.
       yield* TestClock.adjust("1 minute");
       const terminal = yield* cont.awaitTerminal();
@@ -1930,6 +1938,17 @@ describe("AntigravityAdapter work after the prompt ends", () => {
       assert.equal(terminal.status, "failed");
       assert.equal(terminal.failure?.class, "usage_limit");
       assert.equal(terminal.failure?.resetAt, DateTime.formatIso(reset));
+      const events = agy.harness.events();
+      assert.isTrue(
+        events
+          .slice(0, events.indexOf(terminal))
+          .some(
+            (event) =>
+              event.type === "turn_item.updated" &&
+              event.turnItem.nativeItemRef?.nativeId === "call_read" &&
+              event.turnItem.status === "failed",
+          ),
+      );
     }).pipe(Effect.provide(layerSession)),
   );
 
