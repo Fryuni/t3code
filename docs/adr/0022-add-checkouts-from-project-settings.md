@@ -2,7 +2,7 @@
 
 - Status: accepted
 - Date: 2026-10-18
-- Compared with upstream: `pingdotgg/t3code` at `fa1b6d7fcf` (2026-12-24)
+- Compared with upstream: `pingdotgg/t3code` at `bba2261476` (2026-12-24)
 
 The **Checkouts** section in a project's settings appeared only when the project
 already had more than one checkout. A project checked out on one machine gave no

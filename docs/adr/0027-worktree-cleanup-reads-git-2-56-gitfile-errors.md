@@ -2,7 +2,7 @@
 
 - Status: superseded by upstream
 - Date: 2026-10-29
-- Compared with upstream: `pingdotgg/t3code` at `fa1b6d7fcf` (2026-12-24)
+- Compared with upstream: `pingdotgg/t3code` at `bba2261476` (2026-12-24)
 
 **Superseded.** Upstream added the same recognition in
 [pingdotgg/t3code#33423](https://github.com/pingdotgg/t3code/pull/33423) (`301999c32`):

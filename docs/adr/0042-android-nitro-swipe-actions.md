@@ -2,7 +2,7 @@
 
 - Status: accepted
 - Date: 2026-12-19
-- Compared with upstream: `pingdotgg/t3code` at `fa1b6d7fcf` (2026-12-24)
+- Compared with upstream: `pingdotgg/t3code` at `bba2261476` (2026-12-24)
 
 Android can recycle a thread row between finger release and the end of its
 dismiss animation. Dispatch the committed action once on release so cancelling

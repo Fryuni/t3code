@@ -3,7 +3,7 @@
 - Status: accepted
 - Date: 2026-10-04
 - Tracking: [Fryuni/t3code#47](https://github.com/Fryuni/t3code/pull/47)
-- Compared with upstream: `pingdotgg/t3code` at `fa1b6d7fcf` (2026-12-24)
+- Compared with upstream: `pingdotgg/t3code` at `bba2261476` (2026-12-24)
 
 **Operational rule.** This feature and any reset or sync onto upstream must land on
 `main` in the same push, and

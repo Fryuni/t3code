@@ -1,7 +1,7 @@
 # ADR 0046: Check branch PR ownership per thread
 
 - Status: superseded by upstream
-- Compared with upstream: `pingdotgg/t3code` at `fa1b6d7fcf` (2026-12-24)
+- Compared with upstream: `pingdotgg/t3code` at `bba2261476` (2026-12-24)
 
 **Implemented upstream.** [#64140](https://github.com/pingdotgg/t3code/pull/64140)
 checks ownership per thread, gives a merge precedence over a stale close and

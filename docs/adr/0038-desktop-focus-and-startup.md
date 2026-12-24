@@ -2,7 +2,7 @@
 
 - Status: accepted
 - Date: 2026-12-14
-- Compared with upstream: `pingdotgg/t3code` at `fa1b6d7fcf` (2026-12-24)
+- Compared with upstream: `pingdotgg/t3code` at `bba2261476` (2026-12-24)
 
 The fork publishes a server only ([ADR 0011](0011-fork-release-source.md)), but
 contributors also run desktop builds from source. Keep these corrections to

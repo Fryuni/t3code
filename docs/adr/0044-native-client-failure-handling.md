@@ -2,7 +2,7 @@
 
 - Status: accepted
 - Date: 2026-12-21
-- Compared with upstream: `pingdotgg/t3code` at `fa1b6d7fcf` (2026-12-24)
+- Compared with upstream: `pingdotgg/t3code` at `bba2261476` (2026-12-24)
 
 Keep upstream's native integrations and drop each correction independently
 when upstream provides the same behavior.
