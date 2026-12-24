@@ -187,6 +187,8 @@ repository spelling in links. Compare canonical keys before borrowing the URL
 and use only its origin for a different Forgejo repository. Upstream moved saved
 stack lookup to client-runtime ([#62097](https://github.com/pingdotgg/t3code/pull/62097)).
 Keep its dismissal checks and apply the same mount comparison there.
+Upstream now remembers every unlink, including a PR outside a stack. Dismissing
+a PR on one mount must leave the same number on another mount visible.
 
 Drop this when upstream's Forgejo identity keeps the web port and the mount's
 case.

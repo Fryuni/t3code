@@ -5740,42 +5740,12 @@ it.layer(Layer.fresh(layerSharedApplicationDataPlaneTest))("PR link events", (it
         { repository: "forge/acme/web", number: 1, source: "manual" },
         { repository: "forge/acme/web", number: 2, source: "manual" },
       ]);
-      yield* orchestrator.dispatch({
-        type: "thread.pull-request-link.sync",
-        commandId: CommandId.make("forgejo-paths-stack"),
-        threadId,
-        host,
-        repository: "Forge/acme/web",
-        number: 1,
-        snapshot: {
-          state: "open",
-          title: "Stack base",
-          headBranch: "stack-1",
-          baseBranch: "main",
-          isDraft: false,
-          updatedAt: null,
-          syncedAt: "2026-09-01T00:00:00.000Z",
-        },
-        stack: {
-          kind: "native",
-          id: "stack",
-          number: 1,
-          url: `https://${host}/Forge/acme/web/pulls/1`,
-          base: "main",
-          layers: [1, 2].map((number) => ({
-            number,
-            headBranch: `stack-${number}`,
-            state: "open" as const,
-          })),
-        },
-      });
-      // Only the stack's own instance path tombstones its member.
       yield* unlink("Forge", 2);
-      yield* unlink("forge", 2);
       assert.deepEqual(yield* links, [
         { repository: "Forge/acme/web", number: 1, source: "manual" },
         { repository: "Forge/acme/web", number: 2, source: "stack-dismissed" },
         { repository: "forge/acme/web", number: 1, source: "manual" },
+        { repository: "forge/acme/web", number: 2, source: "manual" },
       ]);
     }),
   );
