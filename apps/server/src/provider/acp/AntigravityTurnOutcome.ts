@@ -298,7 +298,7 @@ function isInvalidMedia(text: string, httpStatus: string, message: string, statu
 
 function turnFailure(
   stopReason: EffectAcpSchema.StopReason,
-  step: LastStep | undefined,
+  step: Pick<LastStep, "type" | "payload" | "reachedModel"> | undefined,
   now: DateTime.Utc | undefined,
 ):
   | {
@@ -415,6 +415,42 @@ function turnFailure(
 }
 
 const conversationSegments = ["antigravity-acp", "conversations"];
+
+// A wake can finish before its continuation attaches. Match the reply's native step, not
+// a prompt baseline or warning text that a normal planner response could quote.
+export const antigravityDeferredReplyFailure = Effect.fn("AntigravityTurnOutcome.deferredReply")(
+  function* (
+    profileDirectory: string,
+    sessionId: string,
+    messageId: string,
+    startedAt: DateTime.Utc,
+  ) {
+    const index = Number(/^step-(\d+)$/.exec(messageId)?.[1]);
+    if (!NATIVE_SESSION_ID.test(sessionId) || !Number.isSafeInteger(index)) return undefined;
+    const root = yield* Effect.promise(() => antigravityProfileRoot(profileDirectory));
+    if (root === undefined) return undefined;
+    const file = yield* Effect.promise(() =>
+      antigravityManagedPath(root, [...conversationSegments, `${sessionId}.db`], "file"),
+    );
+    if (file === undefined) return undefined;
+    const payload = yield* readSteps(
+      file.path,
+      (database) =>
+        database
+          .prepare(
+            "SELECT substr(step_payload, 1, ?) AS payload FROM steps WHERE idx = ? AND step_type = ?",
+          )
+          .get(MAX_ERROR_PAYLOAD_BYTES, index, ERROR_STEP_TYPE)?.payload,
+    ).pipe(Effect.orElseSucceed(() => undefined));
+    if (!(payload instanceof Uint8Array)) return undefined;
+    const outcome = turnFailure(
+      "end_turn",
+      { type: ERROR_STEP_TYPE, payload, reachedModel: false },
+      startedAt,
+    );
+    return outcome?.failure.class === "usage_limit" ? outcome.failure : undefined;
+  },
+);
 
 type PromptOutcomeCheck = (
   result: EffectAcpSchema.PromptResponse,
