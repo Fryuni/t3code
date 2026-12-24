@@ -11,12 +11,9 @@ import {
   staleLinkChoices,
   linkRequestFailureMessage,
 } from "@t3tools/client-runtime/link-request";
-import {
-  AuthAccessWriteScope,
-  type AuthMcpClientAccess,
-  type EnvironmentId,
-  type PeerLinkSummary,
-} from "@t3tools/contracts";
+import { AuthAccessWriteScope, type AuthMcpClientAccess } from "@t3tools/contracts/auth";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { PeerLinkSummary } from "@t3tools/contracts/peerLink";
 import {
   isAtomCommandInterrupted,
   atomCommandFailureMessage,
@@ -32,7 +29,6 @@ import { type ReactNode, useId, useRef, useState } from "react";
 import { textDirection } from "../../textDirection";
 
 import { requestConfirmDialog } from "~/confirmDialog";
-import { useEnvironment } from "~/state/environments";
 import { mintPairingCodeOn } from "~/state/peerPairingCode";
 import {
   peerLinkEnvironment,
@@ -40,7 +36,7 @@ import {
   useLinkBackOffers,
   useLinkThroughRoutes,
 } from "~/state/peerLinks";
-import { useEnvironments } from "~/state/environments";
+import { useEnvironment, useEnvironments } from "~/state/environments";
 import { useEnvironmentQuery } from "~/state/query";
 import {
   useEnvironmentScope,

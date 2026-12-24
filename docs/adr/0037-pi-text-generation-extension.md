@@ -2,7 +2,7 @@
 
 - Status: accepted
 - Date: 2026-12-14
-- Compared with upstream: `pingdotgg/t3code` at `b5005f643a` (2026-12-21)
+- Compared with upstream: `pingdotgg/t3code` at `bba2261476` (2026-12-24)
 
 Pi can get its entire model catalog from an extension. Upstream's `--no-extensions` probe then finds no models and hides Pi from text generation even though threads work. Removing the filter would only move the failure to generation, and enabling automatic discovery would run unrelated extension code without approval.
 

@@ -1,9 +1,10 @@
+import * as Deferred from "effect/Deferred";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, describe, it } from "@effect/vitest";
 import { ConnectionCatalogDocument } from "@t3tools/client-runtime/platform";
-import { EnvironmentId, type PersistedSavedEnvironmentRecord } from "@t3tools/contracts";
-import * as Deferred from "effect/Deferred";
+import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { PersistedSavedEnvironmentRecord } from "@t3tools/contracts/ipc";
 import * as Effect from "effect/Effect";
 import * as Base64 from "effect/encoding/Base64";
 import * as Fiber from "effect/Fiber";

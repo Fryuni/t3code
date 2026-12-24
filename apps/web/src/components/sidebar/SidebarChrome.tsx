@@ -1,7 +1,6 @@
 import { ArrowLeftIcon, ArrowRightIcon, ChartNoAxesColumnIcon, SettingsIcon } from "lucide-react";
-import type { ReactNode } from "react";
 import { T, useGT } from "gt-react";
-import { memo } from "react";
+import { type ReactNode, memo } from "react";
 import { Link, useLocation, useNavigate, useRouter } from "@tanstack/react-router";
 
 import { useAtomValue } from "@effect/atom-react";
@@ -231,7 +230,7 @@ function SidebarUtilityItem({
     </SidebarMenuButton>
   );
   return (
-    <SidebarMenuItem className="shrink-0">
+    <SidebarMenuItem className="min-w-0 *:max-w-full">
       {disabled && description ? (
         <SharedTooltipTrigger
           render={<span className="inline-flex" tabIndex={0} role="group" aria-label={label} />}
@@ -348,8 +347,8 @@ export const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
         </>
       )}
       <SidebarThreadUndoNotice />
-      <SidebarUpdatePill />
       <SidebarHostPressureWarning />
+      <SidebarUpdatePill />
     </SidebarMenu>
   );
 });

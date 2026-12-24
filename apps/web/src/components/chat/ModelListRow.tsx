@@ -1,5 +1,5 @@
-import { type ProviderDriverKind, type ProviderInstanceId } from "@t3tools/contracts";
 import { getModelProviderLabel } from "@t3tools/shared/model";
+import type { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import { T, useGT } from "gt-react";
 import { memo } from "react";
 import { CheckIcon, StarIcon } from "lucide-react";

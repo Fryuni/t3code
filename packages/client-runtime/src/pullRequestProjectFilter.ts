@@ -1,5 +1,5 @@
-import type { EnvironmentId, ProjectId } from "@t3tools/contracts";
 import { foldRepositoryKey } from "@t3tools/shared/sourceControl";
+import type { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
 
 interface FilterProject {
   readonly id: ProjectId;

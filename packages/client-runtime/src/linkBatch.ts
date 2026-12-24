@@ -1,14 +1,13 @@
+import type { AuthMcpClientAccess } from "@t3tools/contracts/auth";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import {
-  type AuthMcpClientAccess,
-  type EnvironmentId,
   type PeerLinkCreateInput,
   type PeerLinkFailureKind,
   type PeerLinkSummary,
   peerLinkFailureKind,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/peerLink";
 import * as Result from "effect/Result";
-import { mSource, msg, part, plural } from "gt-i18n";
-import type { M } from "gt-i18n";
+import { mSource, msg, part, plural, type M } from "gt-i18n";
 
 import type { LinkedEnvironmentConnection } from "./linkedThread.ts";
 import type { LinkableMachine } from "./linkRequest.ts";

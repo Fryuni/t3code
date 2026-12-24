@@ -3,7 +3,7 @@
 - Status: accepted
 - Date: 2026-10-04
 - Tracking: [Fryuni/t3code#8](https://github.com/Fryuni/t3code/pull/8), [Fryuni/t3code#14](https://github.com/Fryuni/t3code/pull/14), [Fryuni/t3code#85](https://github.com/Fryuni/t3code/pull/85)
-- Compared with upstream: `pingdotgg/t3code` at `b5005f643a` (2026-12-21)
+- Compared with upstream: `pingdotgg/t3code` at `bba2261476` (2026-12-24)
 
 Upstream's **New worktree** mode always creates a branch: the selected ref is
 only a base, and the thread works on a fresh temporary branch that is renamed
@@ -215,6 +215,11 @@ it twice. The fork dropped its own palette row and its test at `6c62554d0` and k
 Upstream's sidebar right-click entry went when upstream trimmed that menu
 ([pingdotgg/t3code#53110](https://github.com/pingdotgg/t3code/pull/53110)); the chat header title
 menu, the palette and a long-press on mobile still offer it.
+
+Upstream limits stale worktree cleanup to the requested path and branch
+([#63885](https://github.com/pingdotgg/t3code/pull/63885)). An existing-branch
+launch knows only the local branch before checkout. Use upstream’s branch lookup
+alone so a missing worktree on another drive keeps its registration.
 
 Drop **Check out in worktree** when upstream can start a worktree thread on an
 existing local or remote branch.

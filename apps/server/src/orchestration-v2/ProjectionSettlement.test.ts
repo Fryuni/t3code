@@ -4,18 +4,19 @@ import {
   EventId,
   MessageId,
   NodeId,
-  type OrchestrationV2AppThread,
-  type OrchestrationV2Run,
   ProjectId,
-  ProviderDriverKind,
-  ProviderInstanceId,
   ProviderThreadId,
   RunId,
   RuntimeRequestId,
   ScheduledTaskId,
   ThreadId,
   TurnItemId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/baseSchemas";
+import type {
+  OrchestrationV2AppThread,
+  OrchestrationV2Run,
+} from "@t3tools/contracts/orchestrationV2";
+import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
@@ -33,10 +34,10 @@ import {
 } from "../../testkit/PullRequestFixtures.ts";
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import * as ProjectService from "../project/ProjectService.ts";
+import * as ServerSettings from "../serverSettings.ts";
 import * as PendingSettleScripts from "./PendingSettleScripts.ts";
-import * as ThreadSettlementService from "./ThreadSettlementService.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
-import { isAutoSettlementCandidate, resolveAutoSettlementAt } from "./ThreadSettlementService.ts";
+import * as ThreadSettlementService from "./ThreadSettlementService.ts";
 
 const layerSql = ProjectionStore.layer.pipe(
   Layer.provide(NodeCrypto.layerDigest),
@@ -300,7 +301,7 @@ it.effect(
       const candidates = yield* store.getSettlementCandidates();
       const shell = yield* store.getShellSnapshot({ location: "active" });
       const eligible = candidates.filter((thread) =>
-        isAutoSettlementCandidate(thread, DateTime.toEpochMillis(now)),
+        ThreadSettlementService.isAutoSettlementCandidate(thread, DateTime.toEpochMillis(now)),
       );
       assert.deepEqual(
         new Set(eligible.map((thread) => thread.id)),
@@ -324,7 +325,12 @@ it.effect(
         new Set(eligible.map((thread) => thread.id)),
         new Set(
           shell.threads
-            .filter((thread) => isAutoSettlementCandidate(thread, DateTime.toEpochMillis(now)))
+            .filter((thread) =>
+              ThreadSettlementService.isAutoSettlementCandidate(
+                thread,
+                DateTime.toEpochMillis(now),
+              ),
+            )
             .map((thread) => thread.id),
         ),
       );
@@ -345,8 +351,8 @@ it.effect(
           autoSettleOnMerge: false,
         };
         assert.deepEqual(
-          resolveAutoSettlementAt({ ...settings, thread: candidate }),
-          resolveAutoSettlementAt({
+          ThreadSettlementService.resolveAutoSettlementAt({ ...settings, thread: candidate }),
+          ThreadSettlementService.resolveAutoSettlementAt({
             ...settings,
             thread: {
               ...expected,
@@ -380,7 +386,9 @@ const pullRequestLink = (number: number) => ({
 it.effect("a shared branch lookup settles only threads that linked the PR before merge", () =>
   Effect.gen(function* () {
     yield* TestClock.setTime(DateTime.toEpochMillis(now));
-    const lookedUp = yield* Deferred.make<void>();
+    const staleLookup = yield* Deferred.make<void>();
+    const mergedLookup = yield* Deferred.make<void>();
+    let stale = true;
     const mergedAt = DateTime.formatIso(DateTime.subtract(now, { hours: 2 }));
     const link = {
       ...pullRequestLink(42),
@@ -401,7 +409,7 @@ it.effect("a shared branch lookup settles only threads that linked the PR before
       pullRequestServiceTestLayer(),
       gitManagerTestLayer({
         branchPullRequest: () =>
-          Deferred.succeed(lookedUp, undefined).pipe(
+          Deferred.succeed(stale ? staleLookup : mergedLookup, undefined).pipe(
             Effect.as({
               number: link.number,
               url: link.url,
@@ -409,9 +417,13 @@ it.effect("a shared branch lookup settles only threads that linked the PR before
               title: link.snapshot.title,
               headRef: "feature",
               baseRef: "main",
-              state: "merged" as const,
               updatedAt: mergedAt,
-              mergedAt,
+              ...(stale
+                ? {
+                    state: "closed" as const,
+                    closedAt: DateTime.formatIso(DateTime.subtract(now, { hours: 3 })),
+                  }
+                : { state: "merged" as const, mergedAt }),
             }),
           ),
       }),
@@ -419,7 +431,8 @@ it.effect("a shared branch lookup settles only threads that linked the PR before
       Layer.provideMerge(
         makeMcpTestBaseLayer({
           settings: {
-            sidebarAutoSettleAfterDays: null,
+            sidebarAutoSettleOnMerge: false,
+            sidebarAutoSettleAfterDays: 30,
             sidebarAutoSettleKeepPullRequests: true,
           },
         }),
@@ -452,6 +465,9 @@ it.effect("a shared branch lookup settles only threads that linked the PR before
           },
         ],
       });
+      const unfinished = yield* createThread("unfinished", {
+        pullRequests: [link, pullRequestLink(43)],
+      });
       const stack = yield* createThread("stack", {
         settledOverride: "active",
         snoozedAt: DateTime.subtract(now, { hours: 1 }),
@@ -472,9 +488,17 @@ it.effect("a shared branch lookup settles only threads that linked the PR before
       });
       const service = yield* ThreadSettlementService.make;
       yield* service.start();
-      yield* Deferred.await(lookedUp);
+      yield* Deferred.await(staleLookup);
       yield* service.drain;
-      const ids = [unlinked, owner, missingTime, late, other, stack];
+      // A cached close before a reopen and merge must not bypass the merge setting.
+      assert.isNull((yield* store.getThread(owner)).settledAt);
+
+      stale = false;
+      const settings = yield* ServerSettings.ServerSettingsService;
+      yield* settings.updateSettings({ sidebarAutoSettleOnMerge: true });
+      yield* Deferred.await(mergedLookup);
+      yield* service.drain;
+      const ids = [unlinked, owner, missingTime, late, other, unfinished, stack];
       const settled = yield* Effect.filter(ids, (id) =>
         store.getThread(id).pipe(Effect.map((thread) => thread.settledAt !== null)),
       );

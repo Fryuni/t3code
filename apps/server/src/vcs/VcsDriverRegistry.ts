@@ -1,3 +1,5 @@
+import { isSameOrInsideProjectPath } from "@t3tools/shared/path";
+import { TaskFolderStore } from "../workspace/TaskFolderStore.ts";
 import * as Cache from "effect/Cache";
 import * as Context from "effect/Context";
 import * as Duration from "effect/Duration";
@@ -8,10 +10,13 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 
-import type { VcsDriverKind, VcsError, VcsRepositoryIdentity } from "@t3tools/contracts";
-import { VcsRepositoryDetectionError, VcsUnsupportedOperationError } from "@t3tools/contracts";
-import { isSameOrInsideProjectPath } from "@t3tools/shared/path";
-import { TaskFolderStore } from "../workspace/TaskFolderStore.ts";
+import {
+  VcsRepositoryDetectionError,
+  type VcsDriverKind,
+  type VcsError,
+  type VcsRepositoryIdentity,
+  VcsUnsupportedOperationError,
+} from "@t3tools/contracts/vcs";
 import * as GitVcsDriver from "./GitVcsDriver.ts";
 import * as VcsProjectConfig from "./VcsProjectConfig.ts";
 import * as VcsDriver from "./VcsDriver.ts";

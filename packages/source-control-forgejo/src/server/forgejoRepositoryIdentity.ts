@@ -1,4 +1,5 @@
-import { SourceControlProviderKind, type RepositoryIdentity } from "@t3tools/contracts";
+import { SourceControlProviderKind } from "@t3tools/contracts/sourceControl";
+import type { RepositoryIdentity } from "@t3tools/contracts/environment";
 import { foldRepositoryKey } from "@t3tools/shared/sourceControl";
 
 import { parseForgejoRemote } from "./ForgejoCli.ts";
