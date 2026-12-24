@@ -1915,16 +1915,18 @@ describe("AntigravityAdapter work after the prompt ends", () => {
       yield* agy.offers[0]!.dispatchIfCurrent!(Effect.void);
       const cont = yield* agy.thread.startTurn("chart", agy.continuation);
       const notice =
-        "Individual quota reached. Please upgrade your subscription to increase your limits. Resets in 55m29s.";
-      const reset = DateTime.add(yield* DateTime.now, { minutes: 55, seconds: 29 });
+        "Individual quota reached. Please upgrade your subscription to increase your limits. Resets in 1m29s.";
+      const reset = DateTime.add(yield* DateTime.now, { minutes: 1, seconds: 29 });
       yield* profile.appendStep(17, 3, `RESOURCE_EXHAUSTED (code 429): ${notice}`);
       yield* agy.send({
         sessionUpdate: "agent_message_chunk",
         messageId: "step-1",
         content: { type: "text", text: `\n⚠ ${notice}\n` },
       });
-      yield* TestClock.adjust("2 minutes");
+      // Recovery rejects a reset that has already passed when the run fails.
+      yield* TestClock.adjust("1 minute");
       const terminal = yield* cont.awaitTerminal();
+      assert.isTrue(DateTime.isLessThan(yield* DateTime.now, reset));
       assert.equal(terminal.status, "failed");
       assert.equal(terminal.failure?.class, "usage_limit");
       assert.equal(terminal.failure?.resetAt, DateTime.formatIso(reset));

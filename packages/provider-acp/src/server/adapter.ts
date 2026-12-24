@@ -10710,24 +10710,14 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
           const replyOpen = context.replyOpen;
           const debounce = replyOpen ? ACP_OPEN_REPLY_QUIET_LIMIT : ACP_DEFERRED_FINALIZE_DEBOUNCE;
           yield* Effect.gen(function* () {
-            yield* Effect.sleep(debounce);
+            // Check for a native failure before the open-reply timeout can outlast a quota reset.
+            yield* Effect.sleep(ACP_DEFERRED_FINALIZE_DEBOUNCE);
             const stillCurrent = () =>
               !context.finalized &&
               !context.interrupted &&
               context.backgroundFinalizeGeneration === generation &&
               !hasDeferredBackgroundWork(context);
             if (!stillCurrent()) return;
-            const pendingReply =
-              !replyOpen && flavor.hasPendingReply !== undefined
-                ? yield* flavor.hasPendingReply(context.nativeThreadId)
-                : false;
-            if (!stillCurrent()) return;
-            if (pendingReply) {
-              context.replyOpen = true;
-              context.steerBoundary?.onReplyResumed?.();
-              yield* scheduleDeferredFinalize(context);
-              return;
-            }
             const status = context.promptSettledStatus ?? "completed";
             const reply = lastAssistantReply(context);
             if (status === "completed" && reply?.sourceMessageId && flavor.deferredReplyFailure) {
@@ -10742,6 +10732,24 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
                 yield* finalizeTurn(context, "failed", failure, {
                   childTurnsContinue: hasSurvivingBackgroundWork(context),
                 });
+                return;
+              }
+            }
+            if (replyOpen) {
+              yield* Effect.sleep(
+                Duration.subtract(
+                  Duration.fromInputUnsafe(ACP_OPEN_REPLY_QUIET_LIMIT),
+                  Duration.fromInputUnsafe(ACP_DEFERRED_FINALIZE_DEBOUNCE),
+                ),
+              );
+              if (!stillCurrent()) return;
+            } else if (flavor.hasPendingReply !== undefined) {
+              const pendingReply = yield* flavor.hasPendingReply(context.nativeThreadId);
+              if (!stillCurrent()) return;
+              if (pendingReply) {
+                context.replyOpen = true;
+                context.steerBoundary?.onReplyResumed?.();
+                yield* scheduleDeferredFinalize(context);
                 return;
               }
             }
