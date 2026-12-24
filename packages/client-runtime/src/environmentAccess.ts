@@ -582,7 +582,7 @@ export function withPublicUrlEndpoint(
 ): ReadonlyArray<AdvertisedEndpoint> {
   const url = publicUrl && parseUrl(publicUrl);
   if (!url || (url.protocol !== "http:" && url.protocol !== "https:")) return endpoints;
-  const kind = url.hostname.startsWith("127.") ? "loopback" : directAddressKind(url.hostname);
+  const kind = namesThisMachineElsewhere(url) ? directAddressKind(url.hostname) : "loopback";
   const label = resolve(msg("Public URL"));
   return [
     createAdvertisedEndpoint({
@@ -661,6 +661,8 @@ function namesThisMachineElsewhere(url: URL): boolean {
   // The packaged desktop window loads from t3code://app, which no other device can open.
   if (
     (url.protocol !== "http:" && url.protocol !== "https:") ||
+    // A name like 127.0.0.1.nip.io can point back at the scanning device.
+    url.hostname.startsWith("127.") ||
     isLocalLoopbackHost(url.hostname) ||
     isWildcardHost(url.hostname)
   ) {

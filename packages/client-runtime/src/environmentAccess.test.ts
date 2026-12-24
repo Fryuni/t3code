@@ -151,7 +151,6 @@ describe("withPublicUrlEndpoint", () => {
     ["https://server.home.arpa.example.com", "public"],
     ["http://[fd00::1]:8080", "lan"],
     ["http://127.0.0.2:8080", "loopback"],
-    // The server's auth check treats any `127.` host as loopback.
     ["https://127.0.0.1.nip.io", "loopback"],
     ["http://localhost:3773", "loopback"],
     // 172.32 is outside the private 172.16/12 block.
@@ -233,6 +232,7 @@ describe("connectedPairingEndpoints", () => {
     expect(
       share({
         entry: { ...saved, enabled: true },
+        publicUrl: "https://127.0.0.1.nip.io",
         directEndpoints: undefined,
         prepared: { target: saved.target, httpBaseUrl: "http://127.0.0.1:3773/" },
         connectHttpBaseUrl: undefined,

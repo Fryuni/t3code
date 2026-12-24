@@ -480,6 +480,7 @@ function ConnectionsSettingsContent({
     DesktopServerExposureState["mode"] | null
   >(null);
   const primaryServerConfig = primaryEnvironment?.serverConfig ?? null;
+  const accessServerConfig = accessEnvironment?.serverConfig ?? null;
   // Turning remote access off stays possible; only the way in is managed.
   const remoteClientsDenial = managedCapabilityDenial(
     primaryServerConfig?.managedPolicy,
@@ -550,7 +551,7 @@ function ConnectionsSettingsContent({
     ? desktopServerExposureState?.mode === "network-accessible"
     : isServerNetworkAccessible({
         authPolicy: currentAuthPolicy,
-        directEndpoints: accessEnvironment?.serverConfig?.directEndpoints,
+        directEndpoints: accessServerConfig?.directEndpoints,
       });
   const trimmedTailscaleServePortInput = tailscaleServePortInput.trim();
   const parsedTailscaleServePort = Number(trimmedTailscaleServePortInput);
@@ -784,7 +785,7 @@ This forgets its pairing, credentials, and cached threads here. Switch it off in
         { onSaved: () => resolve(true), onFailed: () => resolve(false) },
       ),
     );
-  const approvalRequired = accessEnvironment?.serverConfig?.settings.requireConnectDeviceApproval;
+  const approvalRequired = accessServerConfig?.settings.requireConnectDeviceApproval;
   /** Undefined on older servers, which have no such setting. */
   const offerApproval = (signsBackIn: boolean) =>
     signsBackIn && approvalRequired === false && canWriteAccess
@@ -851,7 +852,7 @@ This forgets its pairing, credentials, and cached threads here. Switch it off in
     isLocalBackendNetworkAccessible
       ? desktopAdvertisedEndpoints.filter((endpoint) => !isTailscaleHttpsEndpoint(endpoint))
       : [],
-    primaryServerConfig?.publicUrl,
+    accessServerConfig?.publicUrl,
     m,
   );
   const visibleDesktopAdvertisedEndpoints = tailscaleHttpsEndpoint
@@ -1288,7 +1289,6 @@ This forgets its pairing, credentials, and cached threads here. Switch it off in
     />
   );
 
-  const accessServerConfig = accessEnvironment?.serverConfig ?? null;
   const renameDialog = renameEnvironment ? (
     <RenameEnvironmentDialog
       open

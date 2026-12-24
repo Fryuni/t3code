@@ -161,7 +161,11 @@ starts, in line with the "Change network exposure where the server starts" copy.
 Upstream added mobile pairing links and shared the URL builders
 ([#62881](https://github.com/pingdotgg/t3code/pull/62881)). Keep those builders and
 their address classification. Both mobile clients pass the configured public URL
-first through the shared filter that excludes loopback and duplicate origins. The T3 Connect relay is
+first through the shared filter that excludes loopback and duplicate origins.
+Use the same loopback check for the Settings label and pairing links so a name
+like `127.0.0.1.nip.io` cannot point a scanning device at itself.
+Use the selected environment’s public URL in Access so the pairing code and
+its destination always belong to the same server. The T3 Connect relay is
 unaffected: `publicUrl` is part of server config, which clients read over the
 WebSocket, not of the environment descriptor the relay serves.
 [`scripts/dev-runner.ts`](../../scripts/dev-runner.ts) removes `T3CODE_PUBLIC_URL`

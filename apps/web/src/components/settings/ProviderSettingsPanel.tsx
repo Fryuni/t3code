@@ -884,7 +884,7 @@ export function EnvironmentProviderSettings({
       instanceId: ProviderInstanceId,
       previous: ProviderInstanceConfig,
       next: ProviderInstanceConfig,
-      sync = false,
+      source: "setup" | "edit",
     ) => {
       const { patch, providerInstanceMutation } = planProviderInstanceUpdate({
         settings,
@@ -894,7 +894,7 @@ export function EnvironmentProviderSettings({
         next,
         canWriteSettings: readEnvironmentScope(environmentId, AuthSettingsWriteScope),
       });
-      if (sync) void syncInstance(instanceId, previous, next);
+      if (source === "edit") void syncInstance(instanceId, previous, next);
       const save = settleProviderInstanceSave(
         await persistProviderInstance(providerInstanceMutation, patch),
         providerInstanceMutation,
@@ -1288,7 +1288,7 @@ interface ProviderInstanceRowActions {
     instanceId: ProviderInstanceId,
     previous: ProviderInstanceConfig,
     next: ProviderInstanceConfig,
-    sync?: boolean,
+    source: "setup" | "edit",
   ) => Promise<boolean>;
   readonly removeInstance: (row: ProviderInstanceRowModel) => Promise<void>;
   readonly writeProjectOverride: (
@@ -1429,7 +1429,12 @@ function ProviderInstanceRow({
             enabled={resolveProviderInstanceEnabled(instance)}
             readOnly={readOnly}
             onEnable={() =>
-              actions.updateInstance(instanceId, instance, withProviderEnabled(instance, true))
+              actions.updateInstance(
+                instanceId,
+                instance,
+                withProviderEnabled(instance, true),
+                "setup",
+              )
             }
             displayName={driverOption?.label ?? "Antigravity"}
             managedRuntime
@@ -1443,7 +1448,12 @@ function ProviderInstanceRow({
             enabled={resolveProviderInstanceEnabled(instance)}
             readOnly={readOnly}
             onModeChange={(setupMode) =>
-              actions.updateInstance(instanceId, instance, withCodexSetupMode(instance, setupMode))
+              actions.updateInstance(
+                instanceId,
+                instance,
+                withCodexSetupMode(instance, setupMode),
+                "setup",
+              )
             }
           />
         ) : mode === "editor" && !readOnly && liveProvider?.setup?.canInstall ? (
@@ -1456,7 +1466,12 @@ function ProviderInstanceRow({
             enabled={resolveProviderInstanceEnabled(instance)}
             readOnly={readOnly}
             onEnable={() =>
-              actions.updateInstance(instanceId, instance, withProviderEnabled(instance, true))
+              actions.updateInstance(
+                instanceId,
+                instance,
+                withProviderEnabled(instance, true),
+                "setup",
+              )
             }
             displayName={driverOption?.label ?? liveProvider.displayName ?? String(driver)}
           />
@@ -1482,7 +1497,7 @@ function ProviderInstanceRow({
           />
         ) : null
       }
-      onUpdate={(next) => actions.updateInstance(instanceId, instance, next, true)}
+      onUpdate={(next) => actions.updateInstance(instanceId, instance, next, "edit")}
       onDelete={mode === "editor" && !isDefault ? () => actions.removeInstance(row) : undefined}
       headerAction={
         mode === "editor" && isDefault && explicitInstance !== undefined ? (
