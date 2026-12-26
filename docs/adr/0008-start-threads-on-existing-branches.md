@@ -3,7 +3,7 @@
 - Status: accepted
 - Date: 2026-10-04
 - Tracking: [Fryuni/t3code#8](https://github.com/Fryuni/t3code/pull/8), [Fryuni/t3code#14](https://github.com/Fryuni/t3code/pull/14), [Fryuni/t3code#85](https://github.com/Fryuni/t3code/pull/85)
-- Compared with upstream: `pingdotgg/t3code` at `bba2261476` (2026-12-24)
+- Compared with upstream: `pingdotgg/t3code` at `41d71e9a92` (2026-12-26)
 
 Upstream's **New worktree** mode always creates a branch: the selected ref is
 only a base, and the thread works on a fresh temporary branch that is renamed
@@ -220,6 +220,11 @@ Upstream limits stale worktree cleanup to the requested path and branch
 ([#63885](https://github.com/pingdotgg/t3code/pull/63885)). An existing-branch
 launch knows only the local branch before checkout. Use upstream’s branch lookup
 alone so a missing worktree on another drive keeps its registration.
+
+Upstream can prepare a new worktree while the user types
+([#56559](https://github.com/pingdotgg/t3code/pull/56559)). Skip that request
+when checking out an existing branch. Only a new branch uses the selected ref
+as a starting point for a speculative checkout.
 
 Drop **Check out in worktree** when upstream can start a worktree thread on an
 existing local or remote branch.

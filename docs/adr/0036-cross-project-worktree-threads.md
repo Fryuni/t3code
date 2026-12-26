@@ -2,7 +2,7 @@
 
 - Status: accepted
 - Date: 2026-12-13
-- Compared with upstream: `pingdotgg/t3code` at `bba2261476` (2026-12-24)
+- Compared with upstream: `pingdotgg/t3code` at `41d71e9a92` (2026-12-26)
 
 A one-off change across projects should leave project settings and future drafts alone.
 The starting project owns the thread, its permissions and its cleanup policy. The draft
@@ -56,6 +56,13 @@ Keep upstream’s stored base branch for repositories added later
 ([#60870](https://github.com/pingdotgg/t3code/pull/60870)). It is independent of the
 layout anchor. Siblings use that normalized base, while the owning checkout uses
 the project’s resolved starting ref even when it sits under a plain parent.
+
+Upstream can leave out an unreadable discovery during creation
+([#64953](https://github.com/pingdotgg/t3code/pull/64953)) and forget deleted
+or recloned discoveries on restore ([#64975](https://github.com/pingdotgg/t3code/pull/64975)).
+Keep both for ordinary task folders. Each checkout in a cross-project thread
+was selected explicitly, so restore every missing checkout even if the
+owning project does not track it.
 
 When updating from upstream, preserve the single owner, opt-in selection and whole-folder
 cleanup and restore. Drop this layout if upstream provides equivalent per-thread selection.

@@ -1390,7 +1390,6 @@ export const layer = Layer.effect(
       effect.pipe(Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner));
 
     const recheckAvailability = makeIsAvailable(environment.platform, windir).pipe(
-      Effect.provideService(WslServiceRegistry, yield* WslServiceRegistry),
       Effect.provideService(FileSystem.FileSystem, fileSystem),
       Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
       Effect.provideService(Path.Path, environment.path),
@@ -1398,6 +1397,8 @@ export const layer = Layer.effect(
         DesktopManagedPolicy.DesktopManagedPolicy,
         yield* DesktopManagedPolicy.DesktopManagedPolicy,
       ),
+      // A Reference left uncaptured type-checks, and later callers would get its default.
+      Effect.provideService(WslServiceRegistry, yield* WslServiceRegistry),
       Effect.withSpan("desktop.wsl.isAvailable"),
     );
     // Cache availability so synchronous IPC bootstrap can read it without yielding to filesystem I/O.

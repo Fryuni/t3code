@@ -3,7 +3,7 @@
 - Status: accepted
 - Date: 2026-09-19
 - Tracking: [Fryuni/t3code#27](https://github.com/Fryuni/t3code/issues/27)
-- Compared with upstream: `pingdotgg/t3code` at `bba2261476` (2026-12-24)
+- Compared with upstream: `pingdotgg/t3code` at `41d71e9a92` (2026-12-26)
 
 Upstream already records Forgejo web URLs and pull-request authorities, but its
 repository comparisons lower-case the entire path and its canonical identity
@@ -189,6 +189,10 @@ stack lookup to client-runtime ([#62097](https://github.com/pingdotgg/t3code/pul
 Keep its dismissal checks and apply the same mount comparison there.
 Upstream now remembers every unlink, including a PR outside a stack. Dismissing
 a PR on one mount must leave the same number on another mount visible.
+
+Upstream split PR snapshot storage out of the web detail panel
+([#65990](https://github.com/pingdotgg/t3code/pull/65990)). Keep the mount's
+case in both the storage key and the check before displaying a cached PR.
 
 Drop this when upstream's Forgejo identity keeps the web port and the mount's
 case.

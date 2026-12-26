@@ -2,7 +2,7 @@
 
 - Status: accepted
 - Date: 2026-10-14
-- Compared with upstream: `pingdotgg/t3code` at `bba2261476` (2026-12-24)
+- Compared with upstream: `pingdotgg/t3code` at `41d71e9a92` (2026-12-26)
 
 The composer's selection-surround shortcut treated every nonempty text-input
 replacement range as selected text. Dead keys also replace provisional text when
@@ -41,6 +41,10 @@ for a selection inside one code block
 took that guard too. Upstream then turned selection wrapping off in the plain-text composer
 ([pingdotgg/t3code#30170](https://github.com/pingdotgg/t3code/pull/30170)), so the editor
 calls the shared handler only when rich text is on.
+
+Use upstream's Select All handling ([#65328](https://github.com/pingdotgg/t3code/pull/65328)).
+Accept either the document range or its text range, then wrap only the text.
+The composition metadata check applies to both ranges.
 
 When updating from upstream, preserve the selection, composing, and transaction
 metadata guards. Keep regressions for both collapsed carets and selected text,
