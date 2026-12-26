@@ -138,10 +138,13 @@ export const make = Effect.gen(function* () {
         ),
       );
       const rejected = selection;
-      const primary = resolveProjectSettings(settings, projectId ?? null).settings
-        .textGenerationModelSelection;
+      const primary =
+        exhausted && settings.textGenerationFallbackModelSelection
+          ? resolveProjectSettings(settings, projectId ?? null).settings
+              .textGenerationModelSelection
+          : null;
       const preferred =
-        exhausted && primary.instanceId === rejected.instanceId && primary.model === rejected.model
+        primary?.instanceId === rejected.instanceId && primary.model === rejected.model
           ? settings.textGenerationFallbackModelSelection
           : null;
       const usableModel = (instanceId: ProviderInstanceId, model: string) => {
@@ -202,7 +205,8 @@ export const make = Effect.gen(function* () {
         preferred && preferredModel !== null
           ? { ...preferred, model: preferredModel }
           : (fallbackWhere(false) ?? fallbackWhere(true));
-      if (cannotInvestigate && (fallback === null || fallback.instanceId === rejected.instanceId)) {
+      selection = fallback ?? rejected;
+      if (cannotInvestigate && selection.instanceId === rejected.instanceId) {
         return yield* new TextGenerationError({
           operation,
           detail:
@@ -216,7 +220,6 @@ export const make = Effect.gen(function* () {
             "No text generation provider is available. Enable a provider that can generate text in Settings → Providers.",
         });
       }
-      selection = fallback ?? rejected;
     }
     return yield* installationGate.execute(
       selection.instanceId,

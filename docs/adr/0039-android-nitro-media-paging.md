@@ -1,9 +1,5 @@
 # ADR 0039: Android Nitro pages through supported media only
 
-- Status: accepted
-- Date: 2026-12-14
-- Compared with upstream: `pingdotgg/t3code` at `41d71e9a92` (2026-12-26)
-
 The composer passes every draft attachment to the native preview, including
 documents. Android's inline viewer can play recordings and videos and display
 images. Paging from a recording to a PDF sent the PDF to the image decoder

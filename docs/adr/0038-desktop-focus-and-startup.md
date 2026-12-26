@@ -1,9 +1,5 @@
 # ADR 0038: Desktop focus and startup across process boundaries
 
-- Status: accepted
-- Date: 2026-12-14
-- Compared with upstream: `pingdotgg/t3code` at `41d71e9a92` (2026-12-26)
-
 The fork publishes a server only ([ADR 0011](0011-fork-release-source.md)), but
 contributors also run desktop builds from source. Keep these corrections to
 the desktop behavior imported from upstream.
@@ -27,10 +23,8 @@ the desktop behavior imported from upstream.
   selected from its login shell. A mounted server has no staged CLI. Disable
   installation but keep Remove available for any launcher bearing the app's
   marker, including one installed for a previous home. Never
-  let a failed WSL check redirect a CLI change to Windows. **Implemented upstream for availability checks.**
-  Upstream retains the native registry reader across rechecks
-  ([#65777](https://github.com/pingdotgg/t3code/pull/65777)). Keep its implementation
-  and test. The CLI still needs the running backend's distro and runtime path.
+  let a failed WSL check redirect a CLI change to Windows. Use upstream's
+  availability checks.
 - Upstream separated hold and double-press quit gestures. Only double-press
   mode should ask for another press. Settings and the overlay must agree
   with the active shortcut.

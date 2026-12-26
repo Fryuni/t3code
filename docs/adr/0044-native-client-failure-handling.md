@@ -1,9 +1,5 @@
 # ADR 0044: Protect native client operations during upstream sync
 
-- Status: accepted
-- Date: 2026-12-21
-- Compared with upstream: `pingdotgg/t3code` at `41d71e9a92` (2026-12-26)
-
 Keep upstream's native integrations and drop each correction independently
 when upstream provides the same behavior.
 

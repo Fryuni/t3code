@@ -34,6 +34,13 @@ import {
   startProviderInstanceSave,
   trackProviderInstance,
 } from "@t3tools/client-runtime/provider-instance-saves";
+import {
+  isPendingProviderSyncCurrent,
+  type PendingProviderSync,
+  planProviderInstanceSync,
+  sendPendingProviderSync,
+  settlePendingProviderSync,
+} from "@t3tools/client-runtime/provider-instance-sync";
 import { applyServerSettingsPatch } from "@t3tools/shared/serverSettings";
 import { providerAccountStatus } from "@t3tools/client-runtime/provider-sign-in";
 import { useEnvironmentScope, readEnvironmentScope } from "../../state/session";
@@ -103,7 +110,6 @@ import {
 import { useEnvironmentSessionState } from "../../state/session";
 import { useProjects } from "../../state/entities";
 import { useAtomCommand } from "../../state/use-atom-command";
-import { appAtomRegistry } from "~/rpc/atomRegistry";
 import { useRelativeTimeState } from "../../hooks/useRelativeTimeState";
 import { ProviderUpdatesAction } from "../ProviderUpdatesAction";
 import { Alert, AlertDescription, AlertTitle } from "../ui/alert";
@@ -134,15 +140,7 @@ import { CodexSetupSection, CodexManagedRuntimeFields } from "./CodexSetupSectio
 import { providerClients } from "./providerDriverMeta";
 import { useSearchableSetting } from "./settingsSearch";
 import { CompactIdleThreadsRow } from "./SettingsPanels";
-import {
-  durationToSeconds,
-  isPendingProviderSyncCurrent,
-  type PendingProviderSync,
-  planProviderInstanceSync,
-  PROVIDER_HEALTH_INTERVAL_STEP_SECONDS,
-  sendPendingProviderSync,
-  settlePendingProviderSync,
-} from "./SettingsPanels.logic";
+import { durationToSeconds, PROVIDER_HEALTH_INTERVAL_STEP_SECONDS } from "./SettingsPanels.logic";
 import { useOptionalSettingsScope } from "./SettingsScopeContext";
 import {
   PolicyTooltip,
@@ -519,7 +517,7 @@ export function EnvironmentProviderSettings({
     )
       return;
     refreshingModelInstanceIdsRef.current.add(instanceId);
-    setRefreshingModelInstanceIds((previous) => new Set(previous).add(instanceId));
+    setRefreshingModelInstanceIds(new Set(refreshingModelInstanceIdsRef.current));
     const result = await refreshServerProviders({
       environmentId,
       input: { instanceId, refreshModels: true },
@@ -544,14 +542,7 @@ export function EnvironmentProviderSettings({
       );
     }
     refreshingModelInstanceIdsRef.current.delete(instanceId);
-    setRefreshingModelInstanceIds((previous) => {
-      if (!previous.has(instanceId)) {
-        return previous;
-      }
-      const next = new Set(previous);
-      next.delete(instanceId);
-      return next;
-    });
+    setRefreshingModelInstanceIds(new Set(refreshingModelInstanceIdsRef.current));
   });
 
   const runProviderUpdate = useStableCallback(
@@ -610,7 +601,7 @@ export function EnvironmentProviderSettings({
   ) => {
     const pendingKey = (targetId: EnvironmentId) => JSON.stringify([targetId, instanceId]);
     const latestSettings = (targetId: EnvironmentId) =>
-      appAtomRegistry.get(serverEnvironment.settingsValueAtom(targetId));
+      registry.get(serverEnvironment.settingsValueAtom(targetId));
     const planned = planProviderInstanceSync({
       instanceId,
       previous,

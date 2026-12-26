@@ -1,5 +1,4 @@
 import { SourceControlProviderKind } from "@t3tools/contracts/sourceControl";
-import { canonicalRepositoryPath } from "@t3tools/shared/git";
 import { normalizeSourceControlRepository } from "@t3tools/shared/sourceControl";
 import {
   buildCommitUrl,
@@ -52,16 +51,16 @@ const mountOf = (path: string) => trimSlashes(path).split("/").slice(0, -2).join
 
 /** Forgejo folds owner and name, but a mount belongs to the proxy, so `/Forge` and `/forge` differ. */
 function sameRepositoryPath(left: string, right: string): boolean {
-  const ownerAndName = (path: string) => trimSlashes(path).split("/").slice(-2).join("/");
   return (
-    mountOf(left) === mountOf(right) &&
-    canonicalRepositoryPath(ownerAndName(left)) === canonicalRepositoryPath(ownerAndName(right))
+    normalizeSourceControlRepository(trimSlashes(left), KIND) ===
+    normalizeSourceControlRepository(trimSlashes(right), KIND)
   );
 }
 
 function httpUrl(value: string | undefined): URL | null {
+  if (!value) return null;
   try {
-    const url = new URL(value ?? "");
+    const url = new URL(value);
     return url.protocol === "http:" || url.protocol === "https:" ? url : null;
   } catch {
     return null;
@@ -186,7 +185,7 @@ export const definition = defineSourceControl({
   isChangeRequestInRepository: (identity, link) => {
     const web = httpUrl(identity.webUrl);
     const repository = web
-      ? trimSlashes(web.pathname)
+      ? web.pathname
       : (identity.displayName ??
         (identity.owner && identity.name ? `${identity.owner}/${identity.name}` : null));
     return (

@@ -3,8 +3,8 @@ import * as Result from "effect/Result";
 import type * as Electron from "electron";
 
 // `*://` matches only http and https, so WebSocket schemes are listed separately.
-const REMOTE_REQUEST_URL_PATTERNS = ["http://*/*", "https://*/*", "ws://*/*", "wss://*/*"];
 const REMOTE_HTTP_URL_PATTERNS = ["http://*/*", "https://*/*"];
+const REMOTE_REQUEST_URL_PATTERNS = [...REMOTE_HTTP_URL_PATTERNS, "ws://*/*", "wss://*/*"];
 
 export interface MainWindowRequestHeaderPolicy {
   readonly desktopOrigin: string;
@@ -118,10 +118,6 @@ export function stripDesktopOriginHeaders(
   return nextHeaders;
 }
 
-function isHttpProtocol(protocol: string): boolean {
-  return protocol === "http:" || protocol === "https:";
-}
-
 function getRequestHeaderValue(
   requestHeaders: Record<string, string>,
   lowerName: string,
@@ -132,49 +128,16 @@ function getRequestHeaderValue(
   return undefined;
 }
 
-function getResponseHeaderValues(headers: Record<string, string[]>, lowerName: string): string[] {
-  const values: string[] = [];
-  for (const [name, entry] of Object.entries(headers)) {
-    if (name.toLowerCase() === lowerName) {
-      values.push(...entry);
-    }
-  }
-  return values;
-}
-
-function setResponseHeader(
-  headers: Record<string, string[]>,
-  name: string,
-  values: string[],
-): Record<string, string[]> {
-  const lowerName = name.toLowerCase();
-  const nextHeaders: Record<string, string[]> = {};
-  for (const [key, value] of Object.entries(headers)) {
-    if (key.toLowerCase() === lowerName) continue;
-    nextHeaders[key] = value;
-  }
-  nextHeaders[name] = values;
-  return nextHeaders;
-}
-
-function mergeHeaderTokens(existingValues: readonly string[], requested: string): string {
-  const tokens: string[] = [];
-  const seen = new Set<string>();
-  const addTokens = (raw: string) => {
+function mergeHeaderTokens(values: readonly string[]): string {
+  const tokens = new Map<string, string>();
+  for (const raw of values) {
     for (const part of raw.split(",")) {
       const token = part.trim();
-      if (token.length === 0) continue;
       const key = token.toLowerCase();
-      if (seen.has(key)) continue;
-      seen.add(key);
-      tokens.push(token);
+      if (token && !tokens.has(key)) tokens.set(key, token);
     }
-  };
-  for (const value of existingValues) {
-    addTokens(value);
   }
-  addTokens(requested);
-  return tokens.join(", ");
+  return [...tokens.values()].join(", ");
 }
 
 /**
@@ -189,31 +152,26 @@ export function reconcileStrippedOriginResponseHeaders(
 ): Record<string, string[]> | undefined {
   if (responseHeaders === undefined) return undefined;
 
-  let nextHeaders = setResponseHeader(responseHeaders, "Access-Control-Allow-Origin", [
-    policy.desktopOrigin,
-  ]);
-  nextHeaders = setResponseHeader(nextHeaders, "Access-Control-Allow-Credentials", ["true"]);
-
-  if (strippedRequest.accessControlRequestMethod !== undefined) {
-    const mergedMethods = mergeHeaderTokens(
-      getResponseHeaderValues(nextHeaders, "access-control-allow-methods"),
-      strippedRequest.accessControlRequestMethod,
-    );
-    if (mergedMethods.length > 0) {
-      nextHeaders = setResponseHeader(nextHeaders, "Access-Control-Allow-Methods", [mergedMethods]);
-    }
+  const nextHeaders = { ...responseHeaders };
+  const replace = (name: string, value: string, merge = false) => {
+    const lowerName = name.toLowerCase();
+    const keys = Object.keys(responseHeaders).filter((key) => key.toLowerCase() === lowerName);
+    const result = merge
+      ? mergeHeaderTokens([...keys.flatMap((key) => responseHeaders[key] ?? []), value])
+      : value;
+    if (merge && !result) return;
+    for (const key of keys) delete nextHeaders[key];
+    nextHeaders[name] = [result];
+  };
+  replace("Access-Control-Allow-Origin", policy.desktopOrigin);
+  replace("Access-Control-Allow-Credentials", "true");
+  const { accessControlRequestMethod, accessControlRequestHeaders } = strippedRequest;
+  if (accessControlRequestMethod !== undefined) {
+    replace("Access-Control-Allow-Methods", accessControlRequestMethod, true);
   }
-
-  if (strippedRequest.accessControlRequestHeaders !== undefined) {
-    const mergedHeaders = mergeHeaderTokens(
-      getResponseHeaderValues(nextHeaders, "access-control-allow-headers"),
-      strippedRequest.accessControlRequestHeaders,
-    );
-    if (mergedHeaders.length > 0) {
-      nextHeaders = setResponseHeader(nextHeaders, "Access-Control-Allow-Headers", [mergedHeaders]);
-    }
+  if (accessControlRequestHeaders !== undefined) {
+    replace("Access-Control-Allow-Headers", accessControlRequestHeaders, true);
   }
-
   return nextHeaders;
 }
 
@@ -234,7 +192,7 @@ export function installMainWindowRemoteRequestHeaderPolicy(
       }
 
       const parsedUrl = URL.parse(details.url);
-      if (parsedUrl !== null && isHttpProtocol(parsedUrl.protocol)) {
+      if (parsedUrl?.protocol === "http:" || parsedUrl?.protocol === "https:") {
         const accessControlRequestMethod =
           details.method.toUpperCase() === "OPTIONS"
             ? getRequestHeaderValue(details.requestHeaders, "access-control-request-method")

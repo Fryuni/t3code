@@ -24,6 +24,7 @@ import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
+import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
 
@@ -526,6 +527,22 @@ export const make = Effect.gen(function* () {
     }),
   );
 
+  const persistMigration = Effect.fn("desktop.connectionCatalogStore.persistMigration")(function* (
+    catalog: string,
+  ) {
+    yield* writeCatalog(catalog).pipe(
+      Effect.mapError(
+        (cause) =>
+          new DesktopConnectionCatalogStoreMigrationError({
+            operation: "persist-catalog",
+            catalogPath,
+            cause,
+          }),
+      ),
+    );
+    return Option.some(catalog);
+  });
+
   const migrateLegacyCatalog = Effect.gen(function* () {
     if (!(yield* encryptionAvailable)) {
       return Option.none<string>();
@@ -554,20 +571,10 @@ export const make = Effect.gen(function* () {
           }),
       ),
     );
-    yield* writeCatalog(encoded).pipe(
-      Effect.mapError(
-        (cause) =>
-          new DesktopConnectionCatalogStoreMigrationError({
-            operation: "persist-catalog",
-            catalogPath,
-            cause,
-          }),
-      ),
-    );
-    return Option.some(encoded);
+    return yield* persistMigration(encoded);
   });
 
-  const findLegacyCatalog = Effect.fn("desktop.connectionCatalogStore.findLegacyCatalog")(
+  const recoverLegacyCatalog = Effect.fn("desktop.connectionCatalogStore.recoverLegacyCatalog")(
     function* (encryptedCatalog: Uint8Array) {
       const legacy = yield* safeStorage
         .decryptLegacyString(encryptedCatalog, isRuntimeConnectionCatalogDocumentJson)
@@ -592,26 +599,11 @@ export const make = Effect.gen(function* () {
             }),
         ),
       );
-      return legacy;
-    },
-  );
-
-  const persistLegacyCatalog = Effect.fn("desktop.connectionCatalogStore.persistLegacyCatalog")(
-    function* (catalog: string) {
-      yield* writeCatalog(catalog).pipe(
-        Effect.mapError(
-          (cause) =>
-            new DesktopConnectionCatalogStoreMigrationError({
-              operation: "persist-catalog",
-              catalogPath,
-              cause,
-            }),
-        ),
-      );
+      yield* persistMigration(legacy.value);
       yield* Effect.logInfo(
         "Migrated the desktop connection catalog from a legacy encryption key.",
       );
-      return Option.some(catalog);
+      return legacy;
     },
   );
 
@@ -630,13 +622,15 @@ export const make = Effect.gen(function* () {
       );
       // AES-CBC with the wrong key passes padding about 1 in 256 times, so plaintext that is not a
       // catalog gets the same legacy-key lookup as a failed decryption.
-      const current = yield* safeStorage.decryptString(encryptedCatalog).pipe(Effect.option);
-      if (Option.isSome(current) && isRuntimeConnectionCatalogDocumentJson(current.value)) {
-        return current;
+      const current = yield* safeStorage.decryptString(encryptedCatalog).pipe(Effect.result);
+      if (Result.isSuccess(current) && isRuntimeConnectionCatalogDocumentJson(current.success)) {
+        return Option.some(current.success);
       }
-      const legacy = yield* findLegacyCatalog(encryptedCatalog);
-      if (Option.isSome(legacy)) return yield* persistLegacyCatalog(legacy.value);
-      return yield* decryptDocument(document.value);
+      const legacy = yield* recoverLegacyCatalog(encryptedCatalog);
+      if (Option.isSome(legacy)) return legacy;
+      if (Result.isSuccess(current)) return Option.some(current.success);
+      yield* preserveUndecryptableCatalog(document.value.raw, encryptedCatalog, current.failure);
+      return Option.none<string>();
     }).pipe(mutex.withPermits(1), Effect.withSpan("desktop.connectionCatalogStore.get")),
     set: Effect.fn("desktop.connectionCatalogStore.set")(function* (catalog) {
       if (!(yield* encryptionAvailable)) {

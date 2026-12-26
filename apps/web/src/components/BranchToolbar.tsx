@@ -54,7 +54,6 @@ import {
   resolveCurrentWorkspaceLabel,
   resolveEnvModeLabel,
   resolveLockedWorkspaceLabel,
-  resolveNewWorkspaceLabel,
   resolvePreviousWorktreeLabel,
   resolvePreviousWorktreeSeed,
   resolveWorkspaceChoice,
@@ -294,7 +293,7 @@ const RunContextSelector = memo(function RunContextSelector({
     : envModeLocked
       ? resolveLockedWorkspaceLabel(activeWorktreePath, workspaceChoice, m)
       : effectiveEnvMode === "worktree"
-        ? resolveNewWorkspaceLabel(workspaceChoice, m)
+        ? resolveEnvModeLabel(workspaceChoice, m)
         : resolveCurrentWorkspaceLabel(activeWorktreePath, m);
   const isPanel = mode !== "toolbar";
   const showMachineMenu = mode !== "workspace" && (showEnvironmentPicker || addTargets.length > 0);
@@ -576,7 +575,7 @@ const RunContextSelector = memo(function RunContextSelector({
                   <span className="flex min-w-0 items-center gap-1.5">
                     <FolderGit2Icon className="size-3" />
                     <span className="min-w-0 truncate">
-                      {resolveNewWorkspaceLabel("checkout-worktree", m)}
+                      {resolveEnvModeLabel("checkout-worktree", m)}
                     </span>
                   </span>
                 </MenuRadioItem>

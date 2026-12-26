@@ -8,7 +8,6 @@ import {
   resolveCurrentWorkspaceLabel,
   resolveEnvModeLabel,
   resolveLockedWorkspaceLabel,
-  resolveNewWorkspaceLabel,
   resolveWorkspaceChoice,
   type EnvMode,
   type WorkspaceChoice,
@@ -72,7 +71,7 @@ export const BranchToolbarEnvModeSelector = memo(function BranchToolbarEnvModeSe
     },
     { value: "worktree", label: resolveEnvModeLabel("worktree", m) },
     ...(canCheckoutWorktree
-      ? [{ value: "checkout-worktree", label: resolveNewWorkspaceLabel("checkout-worktree", m) }]
+      ? [{ value: "checkout-worktree", label: resolveEnvModeLabel("checkout-worktree", m) }]
       : []),
     ...(showPreviousWorktree && previousWorktreeLabel
       ? [{ value: PREVIOUS_WORKTREE_SELECT_VALUE, label: previousWorktreeLabel }]
@@ -151,7 +150,7 @@ export const BranchToolbarEnvModeSelector = memo(function BranchToolbarEnvModeSe
         label={
           <>
             {effectiveEnvMode === "worktree"
-              ? resolveNewWorkspaceLabel(workspaceChoice, m)
+              ? resolveEnvModeLabel(workspaceChoice, m)
               : resolveCurrentWorkspaceLabel(activeWorktreePath, m)}
             {shortcutLabel ? ` · ${shortcutLabel}` : null}
           </>
@@ -197,7 +196,7 @@ export const BranchToolbarEnvModeSelector = memo(function BranchToolbarEnvModeSe
             <SelectItem value="checkout-worktree">
               <span className="inline-flex items-center gap-1.5">
                 <FolderGit2Icon className="size-3" />
-                {resolveNewWorkspaceLabel("checkout-worktree", m)}
+                {resolveEnvModeLabel("checkout-worktree", m)}
               </span>
             </SelectItem>
           ) : null}

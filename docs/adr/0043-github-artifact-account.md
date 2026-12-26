@@ -1,9 +1,5 @@
 # ADR 0043: Read GitHub artifacts with the pull request's account
 
-- Status: accepted
-- Date: 2026-12-19
-- Compared with upstream: `pingdotgg/t3code` at `41d71e9a92` (2026-12-26)
-
 An owner or repository rule can select a different GitHub login from the
 host default. Using the default for artifacts can make a private pull request
 appear to have no artifacts even when its details load correctly.

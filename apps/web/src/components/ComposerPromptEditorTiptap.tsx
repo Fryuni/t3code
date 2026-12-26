@@ -91,7 +91,10 @@ import {
   inlineMarkdownUnitMarks,
   MARKDOWN_SOURCE_MARK,
 } from "@t3tools/client-runtime/composer-editor/rich-text";
-import { collectComposerPromptInlineTokens } from "@t3tools/client-runtime/composer-editor/mentions";
+import {
+  collectComposerPromptInlineTokens,
+  selectionTouchesMentionBoundary,
+} from "@t3tools/client-runtime/composer-editor/mentions";
 import {
   buildDocJson,
   ComposerBlockExtensions,
@@ -115,6 +118,7 @@ import {
   serializeSelection,
   skillChipReplacements,
   splitOrLiftListItem,
+  surroundSelectionWithMark,
   stepCaretAcrossStyledEdge,
   type IsKnownModel,
   type RichDocMap,
@@ -137,7 +141,6 @@ import {
   markAsCompositionReplace,
 } from "@t3tools/client-runtime/composer-editor/undo-grouping";
 import { collectInlineContextIds } from "@t3tools/client-runtime/composer-editor/inline-context-references";
-import { surroundComposerSelection } from "~/composer-selection-surround";
 import { resolveDiffThemeName } from "~/lib/diffRendering";
 import { isElementOfAnyWindow } from "~/lib/ownerWindow";
 import { isRichTextFormattingShortcut } from "~/keybindings";
@@ -353,6 +356,20 @@ function resolveAssistantCitationOccurrence(
 }
 
 const RichComposerSkillsContext = createContext<ReadonlyArray<ServerProviderSkill>>([]);
+
+const SURROUND_CLOSE: Record<string, string> = {
+  "(": ")",
+  "[": "]",
+  "{": "}",
+  "'": "'",
+  '"': '"',
+  "“": "”",
+  "`": "`",
+  "<": ">",
+  "«": "»",
+  "*": "*",
+  _: "_",
+};
 
 function resolvedThemeFromDocument(): "light" | "dark" {
   return document.documentElement.classList.contains("dark") ? "dark" : "light";
@@ -2068,8 +2085,58 @@ function ComposerPromptEditorTiptapInner(
           }
           return handled;
         },
-        handleTextInput: (view, from, to, text, defaultTransaction) => {
-          return richText && surroundComposerSelection(view, from, to, text, defaultTransaction);
+        handleTextInput: (view, inputFrom, inputTo, text, defaultTransaction) => {
+          if (!richText || view.composing || text.length !== 1) return false;
+          const closer = SURROUND_CLOSE[text];
+          const { selection } = view.state;
+          const textSelection =
+            selection instanceof AllSelection
+              ? TextSelection.between(selection.$from, selection.$to)
+              : selection;
+          // Compose preedit updates replace a range even without a user selection.
+          // After Select All, a key press reports the document's range and a DOM edit the text's.
+          if (
+            !closer ||
+            !(textSelection instanceof TextSelection) ||
+            textSelection.empty ||
+            ![selection, textSelection].some(
+              (range) => range.from === inputFrom && range.to === inputTo,
+            )
+          ) {
+            return false;
+          }
+          // A final DOM replacement can retain the pre-composition selection after compositionend.
+          if (defaultTransaction().getMeta("composition") != null) return false;
+          const { from, to } = textSelection;
+          // Do not wrap chips, atoms, or styled text; default replacement preserves marks.
+          // Shown Markdown source is plain text, so typed delimiters wrap it.
+          let touchesSpecial = false;
+          view.state.doc.nodesBetween(from, to, (node) => {
+            if (
+              (node.isAtom && node.isInline && !node.isText) ||
+              (node.isText && node.marks.some((mark) => mark.type.name !== MARKDOWN_SOURCE_MARK))
+            ) {
+              touchesSpecial = true;
+              return false;
+            }
+            return true;
+          });
+          if (touchesSpecial) return false;
+          if (!selectionInOneCodeBlock({ selection: textSelection })) {
+            const map = serializeEditorDoc(view.state.doc);
+            const startMd = flatToMarkdown(map, pmToFlat(map, from));
+            const endMd = flatToMarkdown(map, pmToFlat(map, to));
+            if (selectionTouchesMentionBoundary(map.value, startMd, endMd)) return false;
+          }
+          const markTr = surroundSelectionWithMark(view.state, from, to, text);
+          if (markTr) {
+            view.dispatch(markTr);
+            return true;
+          }
+          const tr = view.state.tr.insertText(closer, to).insertText(text, from);
+          tr.setSelection(TextSelection.create(tr.doc, from + text.length, to + text.length));
+          view.dispatch(tr);
+          return true;
         },
         handlePaste: (view, event) => {
           const clipboardData = event.clipboardData;

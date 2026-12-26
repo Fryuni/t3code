@@ -126,17 +126,6 @@ export function parseOmpModelSelector(
   return { provider: model.slice(0, separator), modelId: model.slice(separator + 1), thinking };
 }
 
-/** The level a preset starts at: the `default` selector's suffix wins over `defaultThinkingLevel`. */
-function ompPresetThinkingLevel(
-  preset: OmpModelPreset,
-  knownModels: ReadonlySet<string>,
-): string | undefined {
-  const selector = preset.modelRoles.default;
-  const fromSelector =
-    selector === undefined ? undefined : parseOmpModelSelector(selector, knownModels)?.thinking;
-  return fromSelector ?? preset.defaultThinkingLevel;
-}
-
 /**
  * `--config` overlay content for a preset. Roles the preset leaves out are written as `null`
  * tombstones so global roles do not leak in, matching omp's own `/modelpreset switch`.
@@ -179,6 +168,7 @@ export function ompPresetModels(
   presets: ReadonlyArray<OmpModelPreset>,
   modelInventory: unknown,
 ): ReadonlyArray<ServerProviderModel> {
+  if (presets.length === 0) return [];
   const inventory = isStringRecord(modelInventory) ? modelInventory.models : undefined;
   const rawModels: ReadonlyArray<unknown> = Array.isArray(inventory) ? inventory : [];
   const knownModels = piModelInventorySlugs(modelInventory);
@@ -202,7 +192,7 @@ export function ompPresetModels(
       capabilities:
         rawModel === undefined
           ? EMPTY_PI_MODEL_CAPABILITIES
-          : presetThinkingCapabilities(rawModel, ompPresetThinkingLevel(preset, knownModels)),
+          : presetThinkingCapabilities(rawModel, parsed?.thinking ?? preset.defaultThinkingLevel),
     };
   });
 }

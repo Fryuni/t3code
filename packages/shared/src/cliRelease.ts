@@ -22,20 +22,11 @@ export function cliReleasesPageUrl(repository: string): string {
 }
 export const CLI_RELEASES_PAGE_URL = cliReleasesPageUrl(CLI_RELEASE_REPOSITORY);
 
-/**
- * GitHub's latest release for a repository, which excludes drafts and
- * prereleases. It is the whole update policy of a fork: forks publish no
- * channel trains to walk.
- */
-function cliReleaseLatestUrl(repository: string): string {
-  return `https://api.github.com/repos/${repository}/releases/latest`;
-}
-
-/** Set only in fork builds. */
+/** Forks publish one release train, not separate channels. */
 export const CLI_RELEASE_LATEST_URL =
   CLI_RELEASE_FORK_REPOSITORY === undefined
     ? undefined
-    : cliReleaseLatestUrl(CLI_RELEASE_FORK_REPOSITORY);
+    : `https://api.github.com/repos/${CLI_RELEASE_FORK_REPOSITORY}/releases/latest`;
 
 export const CLI_RELEASE_CHECKSUMS_FILE = "SHA256SUMS";
 export const CLI_RELEASE_BASE_URL_ENV = "T3CODE_RELEASE_BASE_URL";

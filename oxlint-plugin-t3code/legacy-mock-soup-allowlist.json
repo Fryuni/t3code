@@ -356,7 +356,6 @@
   "apps/web/src/lib/imageCompression.test.ts",
   "apps/web/src/lib/moveDraftToProject.test.ts",
   "apps/web/src/lib/openIssueLink.test.ts",
-  "apps/web/src/lib/openPullRequestLink.behavior.browser.test.tsx",
   "apps/web/src/lib/openPullRequestLink.browser.test.tsx",
   "apps/web/src/lib/t3ProjectFileDefaults.logic.test.ts",
   "apps/web/src/lib/terminalCloseConfirm.test.ts",

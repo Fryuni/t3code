@@ -98,29 +98,19 @@ export function makeThreadPullRequests(
 ) {
   const parse = (url: string) => registry.parseChangeRequestUrl(url)?.link ?? null;
 
-  /**
-   * A URL naming the same change request decides the fold: its host is known from its shape, so
-   * a Forgejo path keeps its mount case and web port. Otherwise only owner/name fold.
-   */
   function normalizeThreadPullRequestKey(key: ThreadPullRequestKeySource): ThreadPullRequestKey {
     const candidate = key.url === undefined ? null : parse(key.url);
-    // The repository check ignores case, mount included; the URL's own spelling then wins.
+    const repository = key.repository.trim();
+    // A matching URL recovers mount case lost in older keys, as well as the web port.
     const parsed =
       candidate !== null &&
       candidate.number === key.number &&
-      canonicalRepositoryPath(candidate.repository) ===
-        canonicalRepositoryPath(key.repository.trim())
+      canonicalRepositoryPath(candidate.repository) === canonicalRepositoryPath(repository)
         ? candidate
         : null;
     const host = (key.authority ?? parsed?.authority ?? key.host).trim().toLowerCase();
-    const folded = `${host}/${canonicalRepositoryPath(key.repository.trim())}`;
-    // A host with several spellings of one key, as Azure has, folds the whole path.
     const canonical = registry.canonicalRepositoryKey(
-      parsed !== null
-        ? `${host}/${parsed.repository}`
-        : registry.findByRepositoryKey(folded) !== undefined
-          ? folded
-          : `${host}/${normalizeSourceControlRepository(key.repository)}`,
+      `${host}/${parsed?.repository ?? repository}`,
     );
     const separator = canonical.indexOf("/");
     return {
@@ -175,13 +165,14 @@ export function makeThreadPullRequests(
     const cached = visibleByLinks.get(links);
     if (cached !== undefined) return cached;
     const visible = visibleThreadPullRequests(links);
-    const canonical = visible.map((link) => {
+    let canonical: ThreadPullRequestLink[] | undefined;
+    for (const [index, link] of visible.entries()) {
       const key = normalizedKeyOf(link);
-      return key.host === link.host && key.repository === link.repository
-        ? link
-        : { ...link, ...key };
-    });
-    const result = canonical.every((link, index) => link === visible[index]) ? visible : canonical;
+      if (key.host === link.host && key.repository === link.repository) continue;
+      canonical ??= visible.slice();
+      canonical[index] = { ...link, ...key };
+    }
+    const result = canonical ?? visible;
     visibleByLinks.set(links, result);
     return result;
   }

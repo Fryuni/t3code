@@ -108,7 +108,7 @@ import {
   PI_T3_PREPARED_COMPACTION_COMMAND,
   PI_T3_SERVICE_TIER_COMMAND,
 } from "./mcpExtensionSource.ts";
-import { PI_STANDARD_SERVICE_TIER } from "./modelCapabilities.ts";
+import { isPiThinkingLevel, PI_STANDARD_SERVICE_TIER } from "./modelCapabilities.ts";
 import {
   parseOmpModelSelector,
   encodeOmpConfigOverlay,
@@ -271,8 +271,6 @@ function providerRef(
 ): OrchestrationV2ProviderRef {
   return { driver: PI_PROVIDER, nativeId, strength };
 }
-
-const PI_THINKING_LEVELS = new Set(["off", "minimal", "low", "medium", "high", "xhigh", "max"]);
 
 interface PiStreamItemState {
   readonly nativeItemId: string;
@@ -740,11 +738,11 @@ export const makePiAdapter = Effect.fn("makePiAdapter")(function* (options: PiAd
       let overlayPreset: string | null = null;
       // Preset slug -> main model slug, so context lookups work before a preset's first turn.
       let presetMainModels: Map<string, string> | null = null;
-      let appliedPreset: {
-        readonly slug: string;
+      type AppliedPreset = {
         readonly mainModel: string;
         readonly thinking: string | undefined;
-      } | null = null;
+      };
+      let appliedPreset: AppliedPreset | null = null;
       let appliedThinking: string | null = null;
       // Pi reloads extensions (resetting the tier) on paths the adapter cannot see, so a chosen tier
       // is resent every turn; Standard sends a clear only when an earlier tier may still be set.
@@ -4153,25 +4151,27 @@ export const makePiAdapter = Effect.fn("makePiAdapter")(function* (options: PiAd
           ),
       );
 
-      const applyServiceTier = Effect.fnUntraced(function* (modelSelection: ModelSelection) {
-        const requestedTier = getModelSelectionStringOptionValue(modelSelection, "serviceTier");
-        const serviceTier =
-          requestedTier === undefined || requestedTier === PI_STANDARD_SERVICE_TIER
-            ? null
-            : requestedTier;
-        if (serviceTier !== null || serviceTierMayBeSet) {
-          serviceTierMayBeSet = true;
-          const result = yield* request({
-            type: "prompt",
-            message: `/${PI_T3_SERVICE_TIER_COMMAND} ${serviceTier ?? ""}`.trimEnd(),
-          });
-          // Pi before 0.99 acknowledges a handled extension command without a disposition.
-          const disposition = recordString(result, "disposition");
-          if (disposition !== undefined && disposition !== "handled") {
-            return yield* protocolError("T3 Code's Pi extension did not apply the service tier");
-          }
-          serviceTierMayBeSet = serviceTier !== null;
-        }
+      const setModel = Effect.fnUntraced(function* (
+        slug: string,
+        { provider, modelId }: { provider: string; modelId: string },
+        preset?: AppliedPreset,
+      ) {
+        // set_model awaits extension model_select hooks and resets thinking to the model default.
+        const selected = yield* request(
+          { type: "set_model", provider, modelId },
+          PI_SESSION_TIMEOUT_MS,
+        );
+        appliedThinking = null;
+        contextWindow = rememberModelContextWindow(selected);
+        appliedModel = slug === PI_INHERIT_MODEL_SLUG ? null : slug;
+        appliedPreset = preset ?? null;
+        if (preset) presetMainModels?.set(slug, preset.mainModel);
+        sessionEntity = { ...sessionEntity, model: slug, updatedAt: yield* DateTime.now };
+        yield* emit({
+          type: "provider_session.updated",
+          driver: PI_PROVIDER,
+          providerSession: sessionEntity,
+        });
       });
 
       const writeSessionOverlay = (overlay: Record<string, unknown>) =>
@@ -4206,57 +4206,26 @@ export const makePiAdapter = Effect.fn("makePiAdapter")(function* (options: PiAd
           // signal if omp ever exposes one.
           yield* writeSessionOverlay(resolved.overlay);
           overlayPreset = presetName;
-          // set_model awaits extension model_select hooks, which can be as slow as session hooks.
-          const selectedModel = yield* request(
-            { type: "set_model", provider: parsed.provider, modelId: parsed.modelId },
-            PI_SESSION_TIMEOUT_MS,
-          );
-          contextWindow = rememberModelContextWindow(selectedModel);
-          presetMainModels?.set(modelSelection.model, `${parsed.provider}/${parsed.modelId}`);
-          appliedPreset = {
-            slug: modelSelection.model,
+          yield* setModel(modelSelection.model, parsed, {
             mainModel: `${parsed.provider}/${parsed.modelId}`,
             // Like omp, a preset without a level falls back to the configured one.
             thinking:
               parsed.thinking ??
               resolved.preset.defaultThinkingLevel ??
               resolved.configuredThinkingLevel,
-          };
-          // Pi resets thinking to the target model's configured default on set_model.
-          appliedThinking = null;
-          appliedModel = modelSelection.model;
-          const updatedAt = yield* DateTime.now;
-          sessionEntity = { ...sessionEntity, model: modelSelection.model, updatedAt };
-          yield* emit({
-            type: "provider_session.updated",
-            driver: PI_PROVIDER,
-            providerSession: sessionEntity,
           });
-        }
-        const thinking =
-          getModelSelectionStringOptionValue(modelSelection, "thinking") ?? appliedPreset?.thinking;
-        if (
-          thinking !== undefined &&
-          thinking !== appliedThinking &&
-          (PI_THINKING_LEVELS.has(thinking) || thinking === OMP_AUTO_THINKING)
-        ) {
-          yield* request({ type: "set_thinking_level", level: thinking });
-          appliedThinking = thinking;
         }
       });
 
-      const applySelection = Effect.fnUntraced(function* (modelSelection: ModelSelection) {
-        const selectedPreset = piPresetNameFromSlug(modelSelection.model);
-        if (selectedPreset !== undefined) {
-          yield* applyPresetSelection(modelSelection, selectedPreset);
-          return yield* applyServiceTier(modelSelection);
-        }
+      const applyPlainSelection = Effect.fnUntraced(function* (
+        modelSelection: ModelSelection,
+        thinking: string | undefined,
+      ) {
         if (overlayPreset !== null) {
           yield* writeSessionOverlay({});
           overlayPreset = null;
           appliedPreset = null;
         }
-        const thinking = getModelSelectionStringOptionValue(modelSelection, "thinking");
         // pi.setModel and /preset can change the model without an RPC event.
         // Confirm cached selections against Pi before skipping them.
         const modelCached =
@@ -4271,21 +4240,7 @@ export const makePiAdapter = Effect.fn("makePiAdapter")(function* (options: PiAd
         }
         if (modelSelection.model === PI_INHERIT_MODEL_SLUG) {
           if (appliedModel !== null && baselineModel !== null) {
-            // set_model awaits extension model_select hooks, which can be as slow as session hooks.
-            const restoredModel = yield* request(
-              { type: "set_model", ...baselineModel },
-              PI_SESSION_TIMEOUT_MS,
-            );
-            appliedThinking = null;
-            contextWindow = rememberModelContextWindow(restoredModel);
-            appliedModel = null;
-            const updatedAt = yield* DateTime.now;
-            sessionEntity = { ...sessionEntity, model: PI_INHERIT_MODEL_SLUG, updatedAt };
-            yield* emit({
-              type: "provider_session.updated",
-              driver: PI_PROVIDER,
-              providerSession: sessionEntity,
-            });
+            yield* setModel(PI_INHERIT_MODEL_SLUG, baselineModel);
           }
           if (
             thinking === undefined &&
@@ -4306,31 +4261,45 @@ export const makePiAdapter = Effect.fn("makePiAdapter")(function* (options: PiAd
               `Pi model '${modelSelection.model}' must use provider/model format`,
             );
           }
-          const selectedModel = yield* request(
-            { type: "set_model", provider: parsed.provider, modelId: parsed.modelId },
-            PI_SESSION_TIMEOUT_MS,
-          );
-          // Pi resets thinking to the target model's configured default on set_model.
-          appliedThinking = null;
-          contextWindow = rememberModelContextWindow(selectedModel);
-          appliedModel = modelSelection.model;
-          const updatedAt = yield* DateTime.now;
-          sessionEntity = { ...sessionEntity, model: modelSelection.model, updatedAt };
-          yield* emit({
-            type: "provider_session.updated",
-            driver: PI_PROVIDER,
-            providerSession: sessionEntity,
-          });
+          yield* setModel(modelSelection.model, parsed);
+        }
+      });
+
+      const applySelection = Effect.fnUntraced(function* (modelSelection: ModelSelection) {
+        const preset = piPresetNameFromSlug(modelSelection.model);
+        let thinking = getModelSelectionStringOptionValue(modelSelection, "thinking");
+        if (preset === undefined) {
+          yield* applyPlainSelection(modelSelection, thinking);
+        } else {
+          yield* applyPresetSelection(modelSelection, preset);
+          thinking ??= appliedPreset?.thinking;
         }
         if (
           thinking !== undefined &&
           thinking !== appliedThinking &&
-          PI_THINKING_LEVELS.has(thinking)
+          (isPiThinkingLevel(thinking) || (preset !== undefined && thinking === OMP_AUTO_THINKING))
         ) {
           yield* request({ type: "set_thinking_level", level: thinking });
           appliedThinking = thinking;
         }
-        yield* applyServiceTier(modelSelection);
+        const requestedTier = getModelSelectionStringOptionValue(modelSelection, "serviceTier");
+        const serviceTier =
+          requestedTier === undefined || requestedTier === PI_STANDARD_SERVICE_TIER
+            ? null
+            : requestedTier;
+        if (serviceTier !== null || serviceTierMayBeSet) {
+          serviceTierMayBeSet = true;
+          const result = yield* request({
+            type: "prompt",
+            message: `/${PI_T3_SERVICE_TIER_COMMAND} ${serviceTier ?? ""}`.trimEnd(),
+          });
+          // Pi before 0.99 acknowledges a handled extension command without a disposition.
+          const disposition = recordString(result, "disposition");
+          if (disposition !== undefined && disposition !== "handled") {
+            return yield* protocolError("T3 Code's Pi extension did not apply the service tier");
+          }
+          serviceTierMayBeSet = serviceTier !== null;
+        }
       });
 
       // Before every turn; cleanup runs on wakes too. Best effort: without it Pi compacts as before.
@@ -4417,7 +4386,7 @@ export const makePiAdapter = Effect.fn("makePiAdapter")(function* (options: PiAd
                 ? undefined
                 : `${baselineModel.provider}/${baselineModel.modelId}`
               : piPresetNameFromSlug(selection.model) !== undefined
-                ? appliedPreset?.slug === selection.model
+                ? appliedPreset !== null && appliedModel === selection.model
                   ? appliedPreset.mainModel
                   : presetMainModels?.get(selection.model)
                 : selection.model;
