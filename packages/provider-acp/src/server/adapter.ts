@@ -198,6 +198,8 @@ export const ACP_PROTOCOL = "acp.ndjson-jsonrpc" as const;
 const ACP_DEFERRED_FINALIZE_DEBOUNCE: Duration.Input = "3000 millis";
 // A model can stay silent this long before the first token of a reply the agent started itself.
 const ACP_OPEN_REPLY_QUIET_LIMIT: Duration.Input = "2 minutes";
+const ACP_OPEN_REPLY_REMAINING_MS =
+  Duration.toMillis(ACP_OPEN_REPLY_QUIET_LIMIT) - Duration.toMillis(ACP_DEFERRED_FINALIZE_DEBOUNCE);
 // An agent shutting down can answer its prompt `cancelled` just before its process exits.
 const ACP_UNREQUESTED_CANCEL_EXIT_GRACE: Duration.Input = "3 seconds";
 const ACP_BUSY_PROMPT_RETRY_INTERVAL: Duration.Input = "1 second";
@@ -11377,12 +11379,7 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
               }
             }
             if (replyOpen) {
-              yield* Effect.sleep(
-                Duration.subtract(
-                  Duration.fromInputUnsafe(ACP_OPEN_REPLY_QUIET_LIMIT),
-                  Duration.fromInputUnsafe(ACP_DEFERRED_FINALIZE_DEBOUNCE),
-                ),
-              );
+              yield* Effect.sleep(ACP_OPEN_REPLY_REMAINING_MS);
               if (!stillCurrent()) return;
             } else if (flavor.hasPendingReply !== undefined) {
               const pendingReply = yield* flavor.hasPendingReply(context.nativeThreadId);

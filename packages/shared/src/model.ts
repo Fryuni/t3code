@@ -435,17 +435,12 @@ export function getModelProviderLabel(model: {
     qualifiers.push(dotQualifier);
   }
 
-  const qualifier = qualifiers.join("/") || undefined;
-  const missingQualifier =
-    qualifier && subProvider && normalizeName(subProvider) === normalizeName(qualifier)
-      ? undefined
-      : qualifier;
-
-  return (
-    [subProvider, missingQualifier]
-      .filter((value): value is string => Boolean(value))
-      .join(" · ") || undefined
-  );
+  const qualifier = qualifiers.join("/");
+  if (!qualifier) return subProvider;
+  if (!subProvider) return qualifier;
+  return normalizeName(subProvider) === normalizeName(qualifier)
+    ? subProvider
+    : `${subProvider} · ${qualifier}`;
 }
 
 export function formatModelSlugName(slug: string): string {

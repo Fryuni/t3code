@@ -110,10 +110,6 @@ export function resolveContextStripLabelsCompact(input: {
     : input.neededWidth > input.availableWidth;
 }
 
-export function resolveEnvModeLabel(mode: EnvMode, resolve: MessageResolver = mSource): string {
-  return mode === "worktree" ? resolve(msg("New worktree")) : resolve(msg("Current checkout"));
-}
-
 /** Checking out an existing branch is its own Workspace choice beside New worktree. */
 export type WorkspaceChoice = EnvMode | "checkout-worktree";
 
@@ -121,13 +117,12 @@ export function resolveWorkspaceChoice(mode: EnvMode, createNewBranch: boolean):
   return mode === "worktree" && !createNewBranch ? "checkout-worktree" : mode;
 }
 
-export function resolveNewWorkspaceLabel(
-  choice: WorkspaceChoice,
+export function resolveEnvModeLabel(
+  mode: WorkspaceChoice,
   resolve: MessageResolver = mSource,
 ): string {
-  return choice === "checkout-worktree"
-    ? resolve(msg("Check out in worktree"))
-    : resolveEnvModeLabel(choice, resolve);
+  if (mode === "checkout-worktree") return resolve(msg("Check out in worktree"));
+  return mode === "worktree" ? resolve(msg("New worktree")) : resolve(msg("Current checkout"));
 }
 
 export const WORKTREE_SUBMODULES_LABELS: Record<WorktreeSubmodules, string> = {
@@ -152,9 +147,7 @@ export function resolveLockedWorkspaceLabel(
 ): string {
   if (activeWorktreePath)
     return activeWorktreePath.split(/[\\/]/).findLast(Boolean) ?? resolve(msg("Worktree"));
-  return choice === "local"
-    ? resolve(msg("Local checkout"))
-    : resolveNewWorkspaceLabel(choice, resolve);
+  return choice === "local" ? resolve(msg("Local checkout")) : resolveEnvModeLabel(choice, resolve);
 }
 
 export interface PreviousWorktreeSeed {

@@ -1,3 +1,8 @@
+import { rebaseProviderInstance } from "@t3tools/client-runtime/provider-instance-saves";
+import {
+  withProviderConfig,
+  withProviderEnvironment,
+} from "@t3tools/client-runtime/provider-instance-settings";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import {
   defaultInstanceIdForDriver,
@@ -248,38 +253,28 @@ function applyChangedVariables(
 }
 
 function applyChangedFields(
-  target: Record<string, unknown>,
-  previous: Record<string, unknown>,
-  next: Record<string, unknown>,
-): Record<string, unknown> {
-  const result = { ...target };
-  for (const key of new Set([...Object.keys(previous), ...Object.keys(next)])) {
-    const before = previous[key];
-    const after = next[key];
-    if (Equal.equals(before, after)) continue;
-    const current = result[key];
-    let merged: unknown = after;
-    // The form omits `config` once its last field is cleared; that clears
-    // those fields, not the target's own.
-    if (
-      key === "config" &&
-      (after === undefined || isPlainObject(after)) &&
-      (before === undefined || isPlainObject(before))
-    ) {
-      merged = applyChangedFields(isPlainObject(current) ? current : {}, before ?? {}, after ?? {});
-      if (Object.keys(merged as object).length === 0) merged = undefined;
-    } else if (key === "environment") {
-      merged = applyChangedVariables(
-        (current ?? []) as EnvironmentVariables,
-        (before ?? []) as EnvironmentVariables,
-        (after ?? []) as EnvironmentVariables,
-      );
-      if ((merged as EnvironmentVariables).length === 0) merged = undefined;
-    }
-    if (merged === undefined) delete result[key];
-    else result[key] = merged;
+  target: ProviderInstanceConfig,
+  previous: ProviderInstanceConfig,
+  next: ProviderInstanceConfig,
+): ProviderInstanceConfig {
+  // Rebase the same way as a queued local edit, but keep the target's variable order.
+  const { environment: before, ...base } = previous;
+  const { environment: after, ...edited } = next;
+  let instance = rebaseProviderInstance(base, edited, target);
+  if (!Equal.equals(before, after)) {
+    instance = withProviderEnvironment(
+      instance,
+      applyChangedVariables(target.environment ?? [], before ?? [], after ?? []),
+    );
   }
-  return result;
+  if (
+    !Equal.equals(previous.config, next.config) &&
+    isPlainObject(instance.config) &&
+    Object.keys(instance.config).length === 0
+  ) {
+    return withProviderConfig(instance, undefined);
+  }
+  return instance;
 }
 
 /**
@@ -307,7 +302,7 @@ export function planProviderInstanceSync(input: {
         ? { driver: next.driver }
         : undefined;
     if (current?.driver !== next.driver) return [];
-    const instance = applyChangedFields(current, previous, next) as ProviderInstanceConfig;
+    const instance = applyChangedFields(current, previous, next);
     if (Equal.equals(instance, current)) return [];
     const disables =
       resolveProviderInstanceEnabled(current) && !resolveProviderInstanceEnabled(instance);

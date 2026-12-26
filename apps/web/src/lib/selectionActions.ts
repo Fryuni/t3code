@@ -129,11 +129,11 @@ export function observeSelectionActions({
   let gestureActive = false;
   let dismissed = false;
   let restorable = false;
-  let touch = false;
   let restoreOnFocus = false;
   let release: SelectionPoint | null = null;
   let timer: number | null = null;
   let frame: number | null = null;
+  let touch = false;
 
   const isActionTarget = (target: EventTarget | null) =>
     target !== null && (getActionElement?.()?.contains(target as Node) ?? false);

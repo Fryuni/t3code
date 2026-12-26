@@ -13,7 +13,7 @@ import {
   type ScheduledTaskId,
 } from "@t3tools/contracts/baseSchemas";
 import type { ChatAttachment } from "@t3tools/contracts/chatAttachment";
-import type { VcsListRefsResult, GitCommandError } from "@t3tools/contracts/git";
+import type { GitCommandError } from "@t3tools/contracts/git";
 import type { ModelSelection } from "@t3tools/contracts/modelSelection";
 import type {
   OrchestrationV2Command,
@@ -502,22 +502,16 @@ const make = Effect.gen(function* () {
     name: string,
     refKind: "local" | "remote",
   ) {
-    let cursor: number | null = 0;
-    while (cursor !== null) {
-      const page: VcsListRefsResult = yield* git.listRefs({
-        cwd,
-        query: name,
-        refKind,
-        // listRefs hides origin refs that have a same-named local branch by default.
-        includeMatchingRemoteRefs: true,
-        refresh: cursor === 0,
-        cursor,
-      });
-      const match = page.refs.find((ref) => ref.name === name);
-      if (match !== undefined) return match;
-      cursor = page.nextCursor;
-    }
-    return null;
+    // Git lists exact names before partial matches, even across cached ref segments.
+    const { refs } = yield* git.listRefs({
+      cwd,
+      query: name,
+      refKind,
+      includeMatchingRemoteRefs: true,
+      refresh: true,
+      limit: 1,
+    });
+    return refs[0]?.name === name ? refs[0] : null;
   });
 
   // A remote ref such as `origin/feature` checks out the local `feature` that tracks it,

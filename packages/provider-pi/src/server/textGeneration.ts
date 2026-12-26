@@ -139,25 +139,22 @@ export const makePiTextGeneration = Effect.fn("makePiTextGeneration")(function* 
         rejectInteractiveRequests: true,
       }).pipe(Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner));
 
-      // Text generation runs one prompt with no subagents, so a preset only contributes its main model.
-      const presetName = piPresetNameFromSlug(modelSelection.model);
-      const inventory =
-        presetName === undefined && modelSelection.model === "default"
-          ? undefined
-          : yield* connection
-              .request({ type: "get_available_models" })
-              .pipe(Effect.orElseSucceed(() => undefined));
-      const model =
-        presetName === undefined
-          ? modelSelection.model
-          : yield* resolvePresetMainModel(
-              operation,
-              cwd,
-              resolvedLaunchArgs.args,
-              presetName,
-              inventory,
-            );
-      if (model !== "default") {
+      if (modelSelection.model !== "default") {
+        const inventory = yield* connection
+          .request({ type: "get_available_models" })
+          .pipe(Effect.orElseSucceed(() => undefined));
+        // Text generation has no subagents, so a preset only contributes its main model.
+        const presetName = piPresetNameFromSlug(modelSelection.model);
+        const model =
+          presetName === undefined
+            ? modelSelection.model
+            : yield* resolvePresetMainModel(
+                operation,
+                cwd,
+                resolvedLaunchArgs.args,
+                presetName,
+                inventory,
+              );
         // Reject unusable custom slugs; silently using Pi's default would misreport the requested model.
         const parsed = resolvePiModelSlug(model, piRecordField(inventory, "models"));
         if (parsed === null) {

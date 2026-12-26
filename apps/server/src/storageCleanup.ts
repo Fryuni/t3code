@@ -307,6 +307,18 @@ function worktreeOwner<T extends Pick<OrchestrationV2ThreadShell, "id" | "lineag
   return owner;
 }
 
+// Without a single owner every thread must settle, and the last settlement starts the clock.
+function lastSharedSettlement(group: ReadonlyArray<OrchestrationV2ThreadShell>) {
+  let latest: OrchestrationV2ThreadShell | undefined;
+  for (const member of group) {
+    if (member.settledAt === null) return undefined;
+    if (latest?.settledAt == null || DateTime.isGreaterThan(member.settledAt, latest.settledAt)) {
+      latest = member;
+    }
+  }
+  return latest;
+}
+
 function worktreeSettlementChain(
   thread: OrchestrationV2ThreadShell,
   byId: ReadonlyMap<ThreadId, OrchestrationV2ThreadShell>,
@@ -2031,18 +2043,8 @@ const make = Effect.gen(function* () {
         ? []
         : worktreeSettlementChain(thread, threadsById, now, serverSettings);
       const members = deleted ? [thread, ...group] : group;
-      // Threads sharing a worktree with no single owner release it once all are settled;
-      // the latest settlement starts the clock.
       const shared = members.length > 1 && worktreeOwner(members) === undefined;
-      const settledThread = !shared
-        ? settlementChain.at(-1)
-        : group.some((member) => member.settledAt === null)
-          ? undefined
-          : group.reduce((latest, member) =>
-              DateTime.toEpochMillis(member.settledAt!) > DateTime.toEpochMillis(latest.settledAt!)
-                ? member
-                : latest,
-            );
+      const settledThread = shared ? lastSharedSettlement(group) : settlementChain.at(-1);
       const project = deleted
         ? { workspaceRoot: thread.workspaceRoot }
         : projectsById.get(thread.projectId);

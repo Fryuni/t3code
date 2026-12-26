@@ -1,69 +1,30 @@
-# ADR 0028: Worktree cleanup can discard local changes
+# ADR 0028: Worktree cleanup and shared ownership
 
-- Status: accepted
-- Date: 2026-11-10
-- Compared with upstream: `pingdotgg/t3code` at `41d71e9a92` (2026-12-26)
+Upstream already reclaims ignored output by default and recognizes Git 2.56's broken
+gitfile error (former ADRs 0012 and 0027). Keep its checks and removal through the
+owning repository. Two independent exceptions remain.
 
-Upstream's **Keep worktrees with local changes** setting (`worktreeKeepWhen`) always
-protects at least edited tracked files, so a settled worktree with stray edits is never
-removed. The fork owner wants T3-managed worktrees gone once their thread has settled
-for the configured days, whatever is in them.
+## Discard local changes
 
-The setting gains a **Never** choice. [Storage cleanup](../../apps/server/src/storageCleanup.ts)
-then skips its local-change checks and runs `git worktree remove --force`, which deletes
-tracked edits and untracked and ignored files, including in submodules. The other
-protections stay: only T3-managed worktrees, no active session, terminal, or worktree
-shared by unsettled threads
-([ADR 0034](0034-worktree-cleanup-removes-shared-worktrees-once-settled.md)), no branch
-or HEAD change since the check, no locked worktree, and no
-submodule commits missing from a remote. Branches and thread history are kept.
+**Never** under **Keep worktrees with local changes** lets eligible worktrees expire
+despite stray edits. It forces removal of tracked edits, untracked and ignored files,
+including submodule files, in single worktrees and task folders. Scratch files are
+untracked. Preserve branches, thread history and all other safeguards, including
+activity, locks, branch and HEAD checks, nested repositories and unpushed submodule
+commits. Skip worktrees removed elsewhere during inspection, not our own failures.
 
-Never is stored as a separate boolean, `worktreeDiscardLocalChanges`, not as a fourth
-`worktreeKeepWhen` value. The fork ships no desktop or mobile builds
-([ADR 0011](0011-fork-release-source.md)), so upstream clients connect to fork servers.
-Their schemas reject an unknown enum value, which would make the whole settings
-snapshot undecodable, but drop an unknown key. Upstream clients therefore keep working
-and show the underlying `worktreeKeepWhen`. Their writes omit the flag, so the
-[settings merge](../../packages/shared/src/serverSettings.ts) keeps the stored flag, unless
-the write picks a different keep level, which turns Never off. Upstream still shows the
-underlying keep level while Never is on; choosing another one there must turn Never off,
-and changing an unrelated setting must not. Servers advertise the
-`worktreeDiscardLocalChanges` capability, and the web client offers Never only when
-every selected server has it, since older servers drop the key. A managed policy that locks
-`storageCleanup.worktreeKeepWhen` also locks the flag off
-([managedSettings.ts](../../apps/server/src/policy/managedSettings.ts)), so Never cannot
-bypass an administrator's keep level; upstream policies need no change.
+Use a separate `worktreeDiscardLocalChanges` boolean and capability: an unknown enum
+value breaks upstream settings decoders. Offer it only when every selected server
+supports it. Older clients see the underlying keep level; preserve the flag on unrelated
+writes, clear it on a level change and disable it when policy locks the keep level.
 
-Upstream's cleanup now also removes idle No project folders under the scratch root, under
-the same setting ([pingdotgg/t3code#36369](https://github.com/pingdotgg/t3code/pull/36369)).
-Every file in them is untracked, so Never removes them as **Tracked changes** does.
-Upstream also keeps a worktree that holds a nested Git repository
-([pingdotgg/t3code#25241](https://github.com/pingdotgg/t3code/pull/25241)), and Never keeps
-it too: like a submodule's, its commits may exist nowhere else.
+## Shared checkout
 
-Other tools also remove worktrees. A worktree that is already gone when cleanup reaches
-it was always skipped. One removed while cleanup checks it is now skipped too, unless
-T3 Code had started removing it itself. Upstream's walk before removal (#25241) keeps a
-worktree it cannot finish walking, so cleanup first checks that the worktree still exists
-and skips one removed during the walk. Upstream now keeps a worktree whose `.git` file was
-removed as "not a linked worktree"
-([pingdotgg/t3code#34894](https://github.com/pingdotgg/t3code/pull/34894)), as the fork did;
-the fork keeps upstream's check and test.
+Reviews and follow-up threads can leave a worktree without a single owner. In that
+case require every thread to settle independently and count from the last settlement.
+Keep it if projects differ or another checkout in the task folder is in use. Recheck
+membership, activity and settlement before removal. Leave upstream's single-owner
+subagent and side-chat rules and settle scripts alone.
 
-Use upstream's removal through the owning repository for both single worktrees and
-task folders. Ordinary cleanup passes `allowUntracked` for **Tracked changes** so a
-blocked removal leaves files intact
-([pingdotgg/t3code#54304](https://github.com/pingdotgg/t3code/pull/54304)). Keep upstream's
-force rules for nested checkouts and submodules. Never forces removal in both layouts.
-
-Upstream now checks files inside uninitialized gitlinks
-([pingdotgg/t3code#54312](https://github.com/pingdotgg/t3code/pull/54312)) from the list
-collected during local-change checks. Never skips that collection but still checks
-submodule history.
-
-Keep upstream's protection for a missing branch ref
-([#58037](https://github.com/pingdotgg/t3code/pull/58037)). Never covers local
-changes only and must still leave a worktree with a missing branch in place.
-
-Drop the boolean and capability if upstream adds an equivalent choice; keep the
-vanished-worktree handling unless upstream does the same.
+On merge, retire each exception only when upstream covers it. In particular, waiting
+for the last open thread before running a settle script does not ensure cleanup.

@@ -32,7 +32,12 @@ vi.mock("../state/server", async (original) => {
   const { Atom } = await import("effect/reactivity");
   return {
     ...(await original<typeof import("../state/server")>()),
-    environmentServerConfigsAtom: Atom.make(new Map([["local", {}]])),
+    environmentServerConfigsAtom: Atom.make(
+      new Map([
+        ["local", {}],
+        ["remote", {}],
+      ]),
+    ),
   };
 });
 
@@ -41,7 +46,7 @@ import { __setClientSettingsForTests } from "../hooks/useSettings";
 import { AppAtomRegistryProvider } from "../rpc/atomRegistry";
 import { useRightPanelStore } from "../rightPanelStore";
 import { useDiffPanelStore } from "../diffPanelStore";
-import { useOpenChangeRequestLink } from "./openPullRequestLink";
+import { useOpenChangeRequestLink, useOpenPrLink } from "./openPullRequestLink";
 
 const environmentId = EnvironmentId.make("local");
 const threadRef = scopeThreadRef(environmentId, ThreadId.make("thread"));
@@ -122,6 +127,108 @@ it("opens an available commit in the closed Diff pane without the pane resetting
     }),
   );
 });
+
+const remote = EnvironmentId.make("remote");
+const remoteThread = scopeThreadRef(remote, threadRef.threadId);
+
+function RemotePrLink({ url, sidebar }: { url: string; sidebar: boolean }) {
+  const open = useOpenPrLink(sidebar ? undefined : remoteThread);
+  return (
+    <button onClick={(event) => open(event, url, sidebar ? remoteThread : undefined)}>
+      Open PR
+    </button>
+  );
+}
+
+it.each([
+  ["github", "https://github.com", "acme/repo", "pull/42"],
+  ["github", "https://github.acme.test", "acme/repo", "pull/42"],
+  ["gitlab", "https://gitlab.com", "acme/group/repo", "-/merge_requests/42"],
+  ["forgejo", "http://forge.test:3000", "Forge/acme/repo", "pulls/42"],
+  ["bitbucket", "https://bitbucket.org", "acme/repo", "pull-requests/42"],
+  ["azure-devops", "https://dev.azure.com", "acme/project/_git/repo", "pullrequest/42"],
+] as const)(
+  "opens %s PRs beside the thread's own checkout on %s",
+  async (provider, origin, repository, path) => {
+    setup();
+    const webUrl = `${origin}/${repository}`;
+    const own = {
+      ...project,
+      environmentId: remote,
+      repositoryIdentity: {
+        provider,
+        canonicalKey: `${new URL(origin).host}/${repository}`,
+        displayName: repository,
+        webUrl,
+        locator: { ...project.repositoryIdentity.locator, remoteUrl: `${webUrl}.git` },
+      },
+    };
+    state.projects = [{ ...own, environmentId }, { ...own, id: "other" }, own];
+    const url = `${webUrl}/${path}`;
+    await using screen = await render(
+      <AppAtomRegistryProvider>
+        <RemotePrLink url={url} sidebar={false} />
+      </AppAtomRegistryProvider>,
+    );
+    await screen.getByRole("button", { name: "Open PR" }).click();
+    const panel =
+      useRightPanelStore.getState().byThreadKey[scopedThreadKey(remoteThread)]?.surfaces[0];
+    expect(panel).toMatchObject({
+      kind: "pull-request",
+      projectId: own.id,
+      repository,
+      number: 42,
+      url,
+    });
+    expect(panel).not.toHaveProperty("environmentId");
+    expect(state.openLink).not.toHaveBeenCalled();
+  },
+);
+
+it.each(["own", "other", "external"])(
+  "keeps sidebar PR links in the thread environment: %s",
+  async (match) => {
+    setup();
+    const own = { ...project, environmentId: remote };
+    state.projects = [
+      project,
+      ...(match === "external" ? [] : [{ ...own, id: "other" }]),
+      {
+        ...own,
+        repositoryIdentity:
+          match === "own"
+            ? project.repositoryIdentity
+            : {
+                ...project.repositoryIdentity,
+                canonicalKey: "elsewhere.test/acme/other",
+                displayName: "acme/other",
+                locator: {
+                  ...project.repositoryIdentity.locator,
+                  remoteUrl: "https://elsewhere.test/acme/other.git",
+                },
+              },
+      },
+    ];
+    await using screen = await render(
+      <AppAtomRegistryProvider>
+        <RemotePrLink url={pullRequestUrl} sidebar />
+      </AppAtomRegistryProvider>,
+    );
+    await screen.getByRole("button", { name: "Open PR" }).click();
+    const panel =
+      useRightPanelStore.getState().byThreadKey[scopedThreadKey(remoteThread)]?.surfaces[0];
+    if (match === "external") {
+      expect(panel).toBeUndefined();
+      expect(state.openLink).toHaveBeenCalledWith(
+        pullRequestUrl,
+        expect.objectContaining({ threadRef: remoteThread }),
+      );
+    } else {
+      expect(panel).toMatchObject({ projectId: match === "own" ? project.id : "other" });
+      expect(panel).not.toHaveProperty("environmentId");
+    }
+  },
+);
 
 it("opens a thread's pull request beside it when its project is a folder with no remote", async () => {
   setup();

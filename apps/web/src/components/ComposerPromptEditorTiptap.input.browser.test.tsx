@@ -475,7 +475,41 @@ it.each([
   },
 );
 
+it("does not surround a provisional quote when the caret is collapsed", async () => {
+  await using screen = await mountEditor("'");
+  const { editor } = screen;
+  await act(async () => {
+    editor.commands.setTextSelection(2);
+    typeText(editor, 1, 2, "'");
+    typeText(editor, editor.state.selection.from, editor.state.selection.to, "x");
+  });
+  expect(editor.state.doc.textContent).toBe("'x");
+  expect(editor.state.selection.from).toBe(3);
+});
+
+it("replaces selected text when a dead key commits after compositionend", async () => {
+  await using screen = await mountEditor("word");
+  const { editor } = screen;
+  await act(async () => {
+    editor.view.focus();
+    editor.commands.setTextSelection({ from: 1, to: 5 });
+    const { dom } = editor.view;
+    dom.dispatchEvent(new CompositionEvent("compositionstart"));
+    const text = dom.querySelector("p")!.firstChild!;
+    text.nodeValue = "'";
+    window.getSelection()!.collapse(text, 1);
+    dom.dispatchEvent(new CompositionEvent("compositionend", { data: "'" }));
+    expect(editor.view.composing).toBe(false);
+    expect(editor.state.selection.empty).toBe(false);
+  });
+  await vi.waitFor(() => expect(editor.state.doc.textContent).toBe("'"));
+  expect(editor.state.selection.empty).toBe(true);
+  expect(editor.state.selection.from).toBe(2);
+});
+
 it.each([
+  { richText: true, composing: true, selectAll: false, text: "'", expected: "'" },
+  { richText: true, composing: false, selectAll: false, text: "'", expected: "'word'" },
   { richText: true, composing: false, selectAll: false, text: "*", expected: "*word*" },
   { richText: true, composing: false, selectAll: true, text: "(", expected: "(word)" },
 ])(

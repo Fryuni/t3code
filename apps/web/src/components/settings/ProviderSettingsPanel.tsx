@@ -103,7 +103,6 @@ import {
 import { useEnvironmentSessionState } from "../../state/session";
 import { useProjects } from "../../state/entities";
 import { useAtomCommand } from "../../state/use-atom-command";
-import { appAtomRegistry } from "~/rpc/atomRegistry";
 import { useRelativeTimeState } from "../../hooks/useRelativeTimeState";
 import { ProviderUpdatesAction } from "../ProviderUpdatesAction";
 import { Alert, AlertDescription, AlertTitle } from "../ui/alert";
@@ -519,7 +518,7 @@ export function EnvironmentProviderSettings({
     )
       return;
     refreshingModelInstanceIdsRef.current.add(instanceId);
-    setRefreshingModelInstanceIds((previous) => new Set(previous).add(instanceId));
+    setRefreshingModelInstanceIds(new Set(refreshingModelInstanceIdsRef.current));
     const result = await refreshServerProviders({
       environmentId,
       input: { instanceId, refreshModels: true },
@@ -544,14 +543,7 @@ export function EnvironmentProviderSettings({
       );
     }
     refreshingModelInstanceIdsRef.current.delete(instanceId);
-    setRefreshingModelInstanceIds((previous) => {
-      if (!previous.has(instanceId)) {
-        return previous;
-      }
-      const next = new Set(previous);
-      next.delete(instanceId);
-      return next;
-    });
+    setRefreshingModelInstanceIds(new Set(refreshingModelInstanceIdsRef.current));
   });
 
   const runProviderUpdate = useStableCallback(
@@ -610,7 +602,7 @@ export function EnvironmentProviderSettings({
   ) => {
     const pendingKey = (targetId: EnvironmentId) => JSON.stringify([targetId, instanceId]);
     const latestSettings = (targetId: EnvironmentId) =>
-      appAtomRegistry.get(serverEnvironment.settingsValueAtom(targetId));
+      registry.get(serverEnvironment.settingsValueAtom(targetId));
     const planned = planProviderInstanceSync({
       instanceId,
       previous,

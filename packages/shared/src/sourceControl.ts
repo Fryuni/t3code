@@ -26,14 +26,12 @@ export function isSshRemoteUrl(remoteUrl: string): boolean {
  * Without a kind, or one that may still be Forgejo, only the last two segments fold.
  */
 export function normalizeSourceControlRepository(repository: string, kind?: string | null): string {
+  const path = repository.trim();
   if (kind != null && kind !== "unknown" && kind !== "forgejo")
-    return canonicalRepositoryPath(repository.trim());
-  const segments = repository.trim().split("/");
-  return segments
-    .map((segment, index) =>
-      index >= segments.length - 2 ? canonicalRepositoryPath(segment) : segment,
-    )
-    .join("/");
+    return canonicalRepositoryPath(path);
+  const name = path.lastIndexOf("/");
+  const owner = name > 0 ? path.lastIndexOf("/", name - 1) + 1 : 0;
+  return path.slice(0, owner) + canonicalRepositoryPath(path.slice(owner));
 }
 
 /** The comparison form of a `host/repository` key: host folded, the path per its host's fold. */

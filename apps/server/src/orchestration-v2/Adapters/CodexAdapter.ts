@@ -3124,12 +3124,10 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
           sessionApprovals.set(nativeThreadId, { runtimeMode, kinds });
           return kinds;
         };
-        // Full access answers file, permission, and legacy approvals too, unless an explicit
-        // approval or sandbox policy overrides it, as upstream's command approval does.
-        const answersApprovalsItself = (context: ActiveCodexTurnContext) =>
-          context.input.runtimePolicy.runtimeMode === "full-access" &&
-          context.input.runtimePolicy.approvalPolicy === undefined &&
-          context.input.runtimePolicy.sandboxPolicy === undefined;
+        const answersApprovalsItself = ({ input: { runtimePolicy } }: ActiveCodexTurnContext) =>
+          runtimePolicy.runtimeMode === "full-access" &&
+          runtimePolicy.approvalPolicy === undefined &&
+          runtimePolicy.sandboxPolicy === undefined;
         /** Retain settled contexts while background commands run so late item events still project. */
         const settledTurns = yield* Ref.make(new Map<string, ActiveCodexTurnContext>());
         const runningCommandItemsByTurn = yield* Ref.make(
@@ -7505,9 +7503,7 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
             // T3's Full access policy is granular, under which Codex still asks before commands it
             // deems dangerous. Managed-network asks enforce the user's allowlist, so they still ask.
             if (
-              context.input.runtimePolicy.runtimeMode === "full-access" &&
-              context.input.runtimePolicy.approvalPolicy === undefined &&
-              context.input.runtimePolicy.sandboxPolicy === undefined &&
+              answersApprovalsItself(context) &&
               payload.networkApprovalContext == null &&
               (payload.proposedNetworkPolicyAmendments ?? []).length === 0
             ) {
