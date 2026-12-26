@@ -1,4 +1,4 @@
-import { TextSelection, type Transaction } from "@tiptap/pm/state";
+import { AllSelection, TextSelection, type Transaction } from "@tiptap/pm/state";
 import type { EditorView } from "@tiptap/pm/view";
 
 import { selectionInOneCodeBlock } from "@t3tools/client-runtime/composer-editor/code-block";
@@ -28,8 +28,8 @@ const SURROUND_CLOSE: Record<string, string> = {
 /** Surrounds selected plain text with a matching quote, bracket, or formatting marker. */
 export function surroundComposerSelection(
   view: Pick<EditorView, "state" | "dispatch" | "composing">,
-  from: number,
-  to: number,
+  inputFrom: number,
+  inputTo: number,
   text: string,
   defaultTransaction: () => Transaction,
 ) {
@@ -38,15 +38,21 @@ export function surroundComposerSelection(
   if (view.composing || text.length !== 1) return false;
   const closer = SURROUND_CLOSE[text];
   const { selection } = view.state;
+  const textSelection =
+    selection instanceof AllSelection
+      ? TextSelection.between(selection.$from, selection.$to)
+      : selection;
+  // Compose preedit updates replace a range even without a user selection.
+  // After Select All, a key press reports the document's range and a DOM edit the text's.
   if (
     !closer ||
-    !(selection instanceof TextSelection) ||
-    selection.empty ||
-    selection.from !== from ||
-    selection.to !== to
+    !(textSelection instanceof TextSelection) ||
+    textSelection.empty ||
+    ![selection, textSelection].some((range) => range.from === inputFrom && range.to === inputTo)
   ) {
     return false;
   }
+  const { from, to } = textSelection;
   // A final DOM replacement can retain the pre-composition selection after
   // compositionend. ProseMirror keeps its composition id on the default edit.
   if (defaultTransaction().getMeta("composition") != null) return false;
@@ -65,7 +71,7 @@ export function surroundComposerSelection(
     return true;
   });
   if (touchesSpecial) return false;
-  if (!selectionInOneCodeBlock(view.state)) {
+  if (!selectionInOneCodeBlock({ selection: textSelection })) {
     const map = serializeEditorDoc(view.state.doc);
     const startMd = flatToMarkdown(map, pmToFlat(map, from));
     const endMd = flatToMarkdown(map, pmToFlat(map, to));

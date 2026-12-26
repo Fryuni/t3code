@@ -2,7 +2,7 @@
 
 - Status: accepted
 - Date: 2026-11-20
-- Compared with upstream: `pingdotgg/t3code` at `bba2261476` (2026-12-24)
+- Compared with upstream: `pingdotgg/t3code` at `41d71e9a92` (2026-12-26)
 
 OhMyPi (`omp` v19+) enforces a 1 MiB (`maxFrameBytes: 1048576`) single-frame limit on RPC protocol
 v1. Environments with large model catalogs (for example when `OPENROUTER_API_KEY` exposes hundreds

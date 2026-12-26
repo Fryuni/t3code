@@ -2,7 +2,7 @@
 
 - Status: accepted
 - Date: 2026-10-24
-- Compared with upstream: `pingdotgg/t3code` at `bba2261476` (2026-12-24)
+- Compared with upstream: `pingdotgg/t3code` at `41d71e9a92` (2026-12-26)
 
 Most server settings can be edited once for **All environments**, but
 **Settings → Providers** always showed one environment. Users who run the same
@@ -50,6 +50,13 @@ custom model draft until it saves
 ([pingdotgg/t3code#35176](https://github.com/pingdotgg/t3code/pull/35176)). An earlier sync left
 the fork's sync call after that `return`, where it never ran; the handler now starts the sync
 and returns the source write's result, so the card's draft follows only the shown environment.
+
+Upstream serializes edits in the provider detail view and rebases them on the
+last saved instance ([#65586](https://github.com/pingdotgg/t3code/pull/65586)).
+Compare that instance with the rebased edit before copying fields. Switching
+Codex to an existing CLI and changing or clearing a sign-in key use the same
+save queue. Mark those writes as setup so they stay on the selected machine.
+Ordinary environment variable edits still sync by name.
 
 When updating from upstream, preserve the field-level copy and the same id and
 driver rule. Remove this if upstream adds its own cross-environment provider

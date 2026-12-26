@@ -2,7 +2,7 @@
 
 - Status: accepted
 - Date: 2026-10-09
-- Compared with upstream: `pingdotgg/t3code` at `bba2261476` (2026-12-24)
+- Compared with upstream: `pingdotgg/t3code` at `41d71e9a92` (2026-12-26)
 
 Upstream stores a scheduled task's full model selection, including provider
 options such as reasoning effort or fast mode, and passes it unchanged to the
@@ -130,6 +130,12 @@ both from the parent thread. The fork's resolver takes the caller's runtime mode
 delegation passes the parent thread's, as upstream does, and the schedule tools pass the caller's
 limits, which a task's runs use. A mode counts as held when the inherited selection, the caller
 thread's or the stored task's, already has it on the same instance.
+
+Upstream restores saved model options when delegation selects the project's
+default or fallback model ([#64766](https://github.com/pingdotgg/t3code/pull/64766)).
+Use that lookup for explicit schedule targets too, with the task's project.
+Matching inherited options still take precedence. Keep upstream's scheduling
+instructions and describe the override on the existing `target` field.
 
 When updating from upstream, preserve the resolver's inherited-selection and caller runtime
 mode inputs and the omitted-target short circuit. Retire this fork addition when upstream's

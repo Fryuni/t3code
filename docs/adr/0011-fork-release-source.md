@@ -3,7 +3,7 @@
 - Status: accepted
 - Date: 2026-10-04
 - Tracking: [Fryuni/t3code#47](https://github.com/Fryuni/t3code/pull/47)
-- Compared with upstream: `pingdotgg/t3code` at `bba2261476` (2026-12-24)
+- Compared with upstream: `pingdotgg/t3code` at `41d71e9a92` (2026-12-26)
 
 **Operational rule.** This feature and any reset or sync onto upstream must land on
 `main` in the same push, and
@@ -120,6 +120,11 @@ RUNPATH at it with `patchelf`
 [pingdotgg/t3code#26932](https://github.com/pingdotgg/t3code/pull/26932)). GitHub's
 `ubuntu-24.04` image ships `libatomic1` and `patchelf`, so the release workflow needs no
 install step; upstream's `release-desktop.yml` adds one for its own runners.
+
+Upstream split publishing and version selection into scripts and added
+a test reporting action for outside contributors. The fork uses its own
+release and CI workflows, so omit those helpers and their tests. Keep the
+shared dependency installer and change detection used by local checks.
 
 ## Decision
 

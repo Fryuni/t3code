@@ -24,10 +24,13 @@ import android.view.ViewGroup
 import android.view.ViewOutlineProvider
 import android.view.ViewTreeObserver
 import android.view.accessibility.AccessibilityEvent
-import android.view.accessibility.AccessibilityNodeInfo
 import android.view.animation.DecelerateInterpolator
 import android.view.animation.OvershootInterpolator
 import android.view.animation.PathInterpolator
+import androidx.core.view.AccessibilityDelegateCompat
+import androidx.core.view.ViewCompat
+import androidx.core.view.accessibility.AccessibilityNodeInfoCompat
+import androidx.core.view.accessibility.AccessibilityNodeInfoCompat.AccessibilityActionCompat
 import androidx.dynamicanimation.animation.FloatValueHolder
 import androidx.dynamicanimation.animation.SpringAnimation
 import androidx.dynamicanimation.animation.SpringForce
@@ -72,14 +75,14 @@ private constructor(
     set(value) {
       if (field == value) return
       field = value
-      hostView.actionsBackgroundColor = parseSwipeCssColor(value)
+      hostView.actionsBackgroundColor = parseCssColor(value)
     }
 
   override var labelColor: String = ""
     set(value) {
       if (field == value) return
       field = value
-      hostView.labelTextColor = parseSwipeCssColor(value) ?: 0xFF71717A.toInt()
+      hostView.labelTextColor = parseCssColor(value) ?: 0xFF71717A.toInt()
     }
 
   override var resetKey: String = ""
@@ -182,7 +185,6 @@ private class SwipeActionsHostView(context: Context) : NitroViewGroup(context) {
     // Archive refreshes its timestamps and actions even while the same row is being swiped.
     if (!dragging || !swipeEnabled) gestureActions = null
     accessibilityActions = emptyArray()
-    importantForAccessibility = if (swipeEnabled) IMPORTANT_FOR_ACCESSIBILITY_YES else IMPORTANT_FOR_ACCESSIBILITY_AUTO
     if (isAttachedToWindow) sendAccessibilityEvent(AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED)
   }
 
@@ -457,10 +459,10 @@ private class SwipeActionsHostView(context: Context) : NitroViewGroup(context) {
     val radius = pillRect.height() / 2f
     pillPath.reset()
     pillPath.addRoundRect(pillRect, radius, radius, Path.Direction.CW)
-    bgPaint.color = parseSwipeCssColor(action.fill) ?: 0xFF3F3F46.toInt()
+    bgPaint.color = parseCssColor(action.fill) ?: 0xFF3F3F46.toInt()
     canvas.drawPath(pillPath, bgPaint)
 
-    val iconColor = parseSwipeCssColor(action.iconColor) ?: Color.WHITE
+    val iconColor = parseCssColor(action.iconColor) ?: Color.WHITE
     val glyph = (if (compact) 20f else 24f) * density * iconScale
     val cx = pillRect.centerX()
     val cy = pillRect.centerY()
@@ -569,12 +571,7 @@ private class SwipeActionsHostView(context: Context) : NitroViewGroup(context) {
   private fun run(action: SwipeAction, direction: Float, velocity: Float) {
     if (action.menu.isNotEmpty()) {
       animateOffsetTo(0f)
-      T3Menu.show(
-        this,
-        contextMenuSections(action.menu.toList()),
-        title = action.menuTitle,
-        gravity = if (direction < 0f) Gravity.END else Gravity.START,
-      ) { id -> onAction?.callAndForget(id) }
+      showMenu(action, if (direction < 0f) Gravity.END else Gravity.START)
     } else if (action.fullSwipe == "dismiss") {
       flyOff(direction, velocity) {
         gone = true
@@ -589,30 +586,62 @@ private class SwipeActionsHostView(context: Context) : NitroViewGroup(context) {
     }
   }
 
-  // Swiping is the shortcut; TalkBack reaches the same actions from the row's action list.
-  override fun onInitializeAccessibilityNodeInfo(info: AccessibilityNodeInfo) {
-    super.onInitializeAccessibilityNodeInfo(info)
-    if (!swipeEnabled) return
-    accessibilityActions = resolveActions()
-    for ((index, id) in ACCESSIBILITY_IDS.withIndex()) {
-      val action = accessibilityActions.getOrNull(index) ?: break
-      val label = action.accessibilityLabel.ifEmpty { action.title }
-      info.addAction(AccessibilityNodeInfo.AccessibilityAction(id, label))
+  private fun showMenu(action: SwipeAction, gravity: Int) {
+    T3Menu.show(
+      this,
+      contextMenuSections(action.menu.toList()),
+      title = action.menuTitle,
+      gravity = gravity,
+    ) { id -> onAction?.callAndForget(id) }
+  }
+
+  // Swiping is the shortcut; TalkBack reaches the same actions from the row's action list. It reads
+  // that list from the view it focuses, the tappable row inside this one, not from this view.
+  private val rowAccessibility = object : AccessibilityDelegateCompat() {
+    override fun onInitializeAccessibilityNodeInfo(host: View, info: AccessibilityNodeInfoCompat) {
+      super.onInitializeAccessibilityNodeInfo(host, info)
+      if (!swipeEnabled) return
+      accessibilityActions = resolveActions()
+      for ((id, action) in accessibilityActionIds.zip(accessibilityActions)) {
+        info.addAction(AccessibilityActionCompat(id, action.accessibilityLabel.ifEmpty { action.title }))
+      }
+    }
+
+    override fun performAccessibilityAction(host: View, id: Int, args: Bundle?): Boolean {
+      val action = accessibilityActions.getOrNull(accessibilityActionIds.indexOf(id))
+      if (action == null || !swipeEnabled) return super.performAccessibilityAction(host, id, args)
+      if (action.menu.isNotEmpty()) showMenu(action, Gravity.END) else onAction?.callAndForget(action.id)
+      return true
     }
   }
 
-  override fun performAccessibilityAction(action: Int, arguments: Bundle?): Boolean {
-    val index = ACCESSIBILITY_IDS.indexOf(action)
-    if (index < 0) return super.performAccessibilityAction(action, arguments)
-    if (!swipeEnabled) return false
-    val selected = accessibilityActions.getOrNull(index) ?: return false
-    if (selected.menu.isNotEmpty()) run(selected, if (index == 0) -1f else 1f, 0f)
-    else onAction?.callAndForget(selected.id)
-    return true
+  private fun attachRowAccessibility() {
+    fun tappable(view: View): View? {
+      if (view.isClickable) return view
+      if (view !is ViewGroup) return null
+      return (0 until view.childCount).firstNotNullOfOrNull { tappable(view.getChildAt(it)) }
+    }
+    val row = (0 until childCount).firstNotNullOfOrNull { tappable(getChildAt(it)) } ?: return
+    if (ViewCompat.getAccessibilityDelegate(row) !== rowAccessibility) {
+      ViewCompat.setAccessibilityDelegate(row, rowAccessibility)
+    }
+  }
+
+  // Both run only while an accessibility service is on, before it reads the row: when it walks the
+  // tree, and when the row reports an event such as a finger exploring it.
+  override fun addChildrenForAccessibility(outChildren: ArrayList<View>) {
+    attachRowAccessibility()
+    super.addChildrenForAccessibility(outChildren)
+  }
+
+  override fun onRequestSendAccessibilityEvent(child: View, event: AccessibilityEvent): Boolean {
+    attachRowAccessibility()
+    return super.onRequestSendAccessibilityEvent(child, event)
   }
 
   private companion object {
-    val ACCESSIBILITY_IDS = intArrayOf(
+    // Custom actions need resource ids; one for each swipe direction.
+    val accessibilityActionIds = listOf(
       androidx.core.R.id.accessibility_custom_action_0,
       androidx.core.R.id.accessibility_custom_action_1,
     )
@@ -635,7 +664,7 @@ private class SwipeActionsHostView(context: Context) : NitroViewGroup(context) {
   }
 }
 
-private fun parseSwipeCssColor(raw: String?): Int? {
+internal fun parseCssColor(raw: String?): Int? {
   if (raw.isNullOrBlank()) return null
   val text = raw.trim()
   return try {
