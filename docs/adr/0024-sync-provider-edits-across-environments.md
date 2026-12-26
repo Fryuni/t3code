@@ -53,8 +53,10 @@ and returns the source write's result, so the card's draft follows only the show
 
 Upstream serializes edits in the provider detail view and rebases them on the
 last saved instance ([#65586](https://github.com/pingdotgg/t3code/pull/65586)).
-Compare that instance with the rebased edit before copying fields. The new
-setup controls manage the selected machine separately.
+Compare that instance with the rebased edit before copying fields. Switching
+Codex to an existing CLI and changing or clearing a sign-in key use the same
+save queue. Mark those writes as setup so they stay on the selected machine.
+Ordinary environment variable edits still sync by name.
 
 When updating from upstream, preserve the field-level copy and the same id and
 driver rule. Remove this if upstream adds its own cross-environment provider

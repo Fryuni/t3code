@@ -239,7 +239,7 @@ export function ProviderInstanceDetail({
   readonly modelOrder: ReadonlyArray<string>;
   /** This client asked for an update whose answer is still out. */
   readonly isUpdateDispatching: boolean;
-  readonly onUpdate: (next: ProviderInstanceConfig) => Promise<boolean>;
+  readonly onUpdate: (next: ProviderInstanceConfig, source?: "setup" | "edit") => Promise<boolean>;
   /** Undefined when there is nothing to remove: a built-in provider with no saved settings. */
   readonly onRemove: { readonly kind: "remove" | "reset"; readonly run: () => void } | undefined;
   /** Reinstalls or removes the provider's program. */
@@ -299,8 +299,8 @@ export function ProviderInstanceDetail({
     signInKey && readProviderEnvironmentVariable(instance.environment, signInKey.name);
   const [enteringKey, setEnteringKey] = useState(false);
   const environmentFieldNames = new Set(signInKey ? [signInKey.name] : []);
-  const updateEnvironment = (environment: ReadonlyArray<ProviderInstanceEnvironmentVariable>) =>
-    onUpdate(withProviderEnvironment(instance, environment));
+  const updateSignInKey = (environment: ReadonlyArray<ProviderInstanceEnvironmentVariable>) =>
+    onUpdate(withProviderEnvironment(instance, environment), "setup");
   const nameSave = useSaveFeedback();
   const usageSave = useSaveFeedback();
   const accountRows = account({
@@ -319,19 +319,19 @@ export function ProviderInstanceDetail({
           secretSources={secretSources}
           environmentId={environmentId}
           onChange={(value) =>
-            updateEnvironment(
+            updateSignInKey(
               nextProviderEnvironmentWithFieldValue(instance.environment, signInKey, value),
             )
           }
           onSecretChange={(secret) =>
-            updateEnvironment(
+            updateSignInKey(
               nextProviderEnvironmentWithFieldSecret(instance.environment, signInKey, secret),
             )
           }
           onClose={() => {
             setEnteringKey(false);
             if (keyVariable === undefined) return;
-            return updateEnvironment(
+            return updateSignInKey(
               providerEnvironmentWithoutNames(instance.environment, new Set([signInKey.name])),
             );
           }}

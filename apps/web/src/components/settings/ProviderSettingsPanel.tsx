@@ -703,6 +703,7 @@ export function EnvironmentProviderSettings({
       instanceId: ProviderInstanceId,
       previous: ProviderInstanceConfig,
       next: ProviderInstanceConfig,
+      source: "setup" | "edit",
     ) => {
       const { patch, providerInstanceMutation } = planProviderInstanceUpdate({
         settings,
@@ -712,7 +713,7 @@ export function EnvironmentProviderSettings({
         next,
         canWriteSettings: readEnvironmentScope(environmentId, AuthSettingsWriteScope),
       });
-      void syncInstance(instanceId, previous, next);
+      if (source === "edit") void syncInstance(instanceId, previous, next);
       const save = settleProviderInstanceSave(
         await persistProviderInstance(providerInstanceMutation, patch),
         providerInstanceMutation,
@@ -1117,6 +1118,7 @@ interface ProviderInstanceRowActions {
     instanceId: ProviderInstanceId,
     previous: ProviderInstanceConfig,
     next: ProviderInstanceConfig,
+    source: "setup" | "edit",
   ) => Promise<ProviderInstanceSave>;
   readonly removeInstance: (row: ProviderInstanceRowModel) => Promise<void>;
   readonly writeProjectOverride: (
@@ -1210,7 +1212,7 @@ function ProviderInstanceEntry({
   const readInstance = useStableCallback(() => instance);
   const lastSave = useRef<Promise<ProviderInstanceConfig | undefined> | null>(null);
   // One save at a time, each on top of the one before: a save replaces the whole instance.
-  const onUpdate = async (next: ProviderInstanceConfig) => {
+  const onUpdate = async (next: ProviderInstanceConfig, source: "setup" | "edit" = "edit") => {
     const previousSave = lastSave.current;
     let saved = false;
     const save = (async () => {
@@ -1220,6 +1222,7 @@ function ProviderInstanceEntry({
         instanceId,
         latest,
         rebaseProviderInstance(instance, next, latest),
+        source,
       );
       saved = result.saved;
       const reply = result.saved ? result.instance : undefined;
@@ -1278,7 +1281,7 @@ function ProviderInstanceEntry({
         mode={codexSetupMode}
         enabled={enabled}
         readOnly={readOnly}
-        onModeChange={(setupMode) => onUpdate(withCodexSetupMode(instance, setupMode))}
+        onModeChange={(setupMode) => onUpdate(withCodexSetupMode(instance, setupMode), "setup")}
       />
     ) : readOnly ? (
       keyRow
