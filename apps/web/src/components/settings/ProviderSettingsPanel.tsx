@@ -34,6 +34,13 @@ import {
   startProviderInstanceSave,
   trackProviderInstance,
 } from "@t3tools/client-runtime/provider-instance-saves";
+import {
+  isPendingProviderSyncCurrent,
+  type PendingProviderSync,
+  planProviderInstanceSync,
+  sendPendingProviderSync,
+  settlePendingProviderSync,
+} from "@t3tools/client-runtime/provider-instance-sync";
 import { applyServerSettingsPatch } from "@t3tools/shared/serverSettings";
 import { providerAccountStatus } from "@t3tools/client-runtime/provider-sign-in";
 import { useEnvironmentScope, readEnvironmentScope } from "../../state/session";
@@ -133,15 +140,7 @@ import { CodexSetupSection, CodexManagedRuntimeFields } from "./CodexSetupSectio
 import { providerClients } from "./providerDriverMeta";
 import { useSearchableSetting } from "./settingsSearch";
 import { CompactIdleThreadsRow } from "./SettingsPanels";
-import {
-  durationToSeconds,
-  isPendingProviderSyncCurrent,
-  type PendingProviderSync,
-  planProviderInstanceSync,
-  PROVIDER_HEALTH_INTERVAL_STEP_SECONDS,
-  sendPendingProviderSync,
-  settlePendingProviderSync,
-} from "./SettingsPanels.logic";
+import { durationToSeconds, PROVIDER_HEALTH_INTERVAL_STEP_SECONDS } from "./SettingsPanels.logic";
 import { useOptionalSettingsScope } from "./SettingsScopeContext";
 import {
   PolicyTooltip,

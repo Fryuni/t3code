@@ -19,7 +19,6 @@
         // Upstream workflow entry points remain available without enabling their jobs.
         ".github/scripts/mirror-play-apk.cjs",
         ".github/scripts/mobile-*.cjs",
-        ".github/scripts/set-*-version.cjs",
       ],
       "vite": { "entry": [".github/**/*.test.cjs"] },
       "vitest": { "entry": [".github/**/*.test.cjs"] },

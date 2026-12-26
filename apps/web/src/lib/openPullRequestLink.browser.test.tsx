@@ -8,14 +8,12 @@ import { render } from "../../test/render";
 
 const state = vi.hoisted(() => ({
   preview: vi.fn(),
-  openLink: vi.fn(),
   projects: undefined as ReadonlyArray<unknown> | undefined,
   threadShells: undefined as
     | Readonly<Record<string, { projectId: string; worktreePath: string | null }>>
     | undefined,
 }));
 vi.mock("../state/use-atom-query-runner", () => ({ useAtomQueryRunner: () => state.preview }));
-vi.mock("../browser/useOpenLink", () => ({ useOpenLink: () => state.openLink }));
 vi.mock(import("../state/environments"), async (original) => ({
   ...(await original()),
   usePrimaryEnvironmentId: () => EnvironmentId.make("local"),
@@ -96,7 +94,6 @@ function setup() {
   state.projects = undefined;
   state.threadShells = undefined;
   state.preview.mockReset().mockResolvedValue(AsyncResult.success({ sources: [] }));
-  state.openLink.mockReset().mockResolvedValue(undefined);
   __setClientSettingsForTests({
     ...DEFAULT_CLIENT_SETTINGS,
     pullRequestLinksOpenInApp: true,
@@ -140,6 +137,16 @@ function RemotePrLink({ url, sidebar }: { url: string; sidebar: boolean }) {
   );
 }
 
+async function openRemotePr(url: string, sidebar: boolean) {
+  await using screen = await render(
+    <AppAtomRegistryProvider>
+      <RemotePrLink url={url} sidebar={sidebar} />
+    </AppAtomRegistryProvider>,
+  );
+  await screen.getByRole("button", { name: "Open PR" }).click();
+  return useRightPanelStore.getState().byThreadKey[scopedThreadKey(remoteThread)]?.surfaces[0];
+}
+
 it.each([
   ["github", "https://github.com", "acme/repo", "pull/42"],
   ["github", "https://github.acme.test", "acme/repo", "pull/42"],
@@ -165,14 +172,7 @@ it.each([
     };
     state.projects = [{ ...own, environmentId }, { ...own, id: "other" }, own];
     const url = `${webUrl}/${path}`;
-    await using screen = await render(
-      <AppAtomRegistryProvider>
-        <RemotePrLink url={url} sidebar={false} />
-      </AppAtomRegistryProvider>,
-    );
-    await screen.getByRole("button", { name: "Open PR" }).click();
-    const panel =
-      useRightPanelStore.getState().byThreadKey[scopedThreadKey(remoteThread)]?.surfaces[0];
+    const panel = await openRemotePr(url, false);
     expect(panel).toMatchObject({
       kind: "pull-request",
       projectId: own.id,
@@ -181,7 +181,6 @@ it.each([
       url,
     });
     expect(panel).not.toHaveProperty("environmentId");
-    expect(state.openLink).not.toHaveBeenCalled();
   },
 );
 
@@ -209,21 +208,14 @@ it.each(["own", "other", "external"])(
               },
       },
     ];
-    await using screen = await render(
-      <AppAtomRegistryProvider>
-        <RemotePrLink url={pullRequestUrl} sidebar />
-      </AppAtomRegistryProvider>,
-    );
-    await screen.getByRole("button", { name: "Open PR" }).click();
-    const panel =
-      useRightPanelStore.getState().byThreadKey[scopedThreadKey(remoteThread)]?.surfaces[0];
+    const tab = { opener: window, document: document.implementation.createHTMLDocument() };
+    using open = vi.spyOn(window, "open").mockReturnValue(tab as unknown as Window);
+    const panel = await openRemotePr(pullRequestUrl, true);
     if (match === "external") {
       expect(panel).toBeUndefined();
-      expect(state.openLink).toHaveBeenCalledWith(
-        pullRequestUrl,
-        expect.objectContaining({ threadRef: remoteThread }),
-      );
+      expect(tab.document.querySelector("a")?.href).toBe(pullRequestUrl);
     } else {
+      expect(open).not.toHaveBeenCalled();
       expect(panel).toMatchObject({ projectId: match === "own" ? project.id : "other" });
       expect(panel).not.toHaveProperty("environmentId");
     }
@@ -232,6 +224,7 @@ it.each(["own", "other", "external"])(
 
 it("opens a thread's pull request beside it when its project is a folder with no remote", async () => {
   setup();
+  using open = vi.spyOn(window, "open").mockReturnValue(null);
   state.projects = [{ ...project, repositoryIdentity: null }];
   await using screen = await render(
     <AppAtomRegistryProvider>
@@ -243,5 +236,5 @@ it("opens a thread's pull request beside it when its project is a folder with no
     isOpen: true,
     surfaces: [{ kind: "pull-request", projectId: "project", number: 86 }],
   });
-  expect(state.openLink).not.toHaveBeenCalled();
+  expect(open).not.toHaveBeenCalled();
 });

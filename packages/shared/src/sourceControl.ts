@@ -29,9 +29,9 @@ export function normalizeSourceControlRepository(repository: string, kind?: stri
   const path = repository.trim();
   if (kind != null && kind !== "unknown" && kind !== "forgejo")
     return canonicalRepositoryPath(path);
-  const name = path.lastIndexOf("/");
-  const owner = name > 0 ? path.lastIndexOf("/", name - 1) + 1 : 0;
-  return path.slice(0, owner) + canonicalRepositoryPath(path.slice(owner));
+  const nameSeparator = path.lastIndexOf("/");
+  const ownerStart = nameSeparator > 0 ? path.lastIndexOf("/", nameSeparator - 1) + 1 : 0;
+  return path.slice(0, ownerStart) + canonicalRepositoryPath(path.slice(ownerStart));
 }
 
 /** The comparison form of a `host/repository` key: host folded, the path per its host's fold. */

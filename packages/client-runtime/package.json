@@ -88,6 +88,7 @@
     "./provider-instance-draft": "./src/providerInstanceDraft.ts",
     "./provider-instance-saves": "./src/providerInstanceSaves.ts",
     "./provider-instance-settings": "./src/providerInstanceSettings.ts",
+    "./provider-instance-sync": "./src/providerInstanceSync.ts",
     "./provider-secret-forms": "./src/providerSecretForms.ts",
     "./provider-settings-form": "./src/providerSettingsForm.ts",
     "./provider-status": "./src/providerStatus.ts",
