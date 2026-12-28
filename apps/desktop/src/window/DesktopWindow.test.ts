@@ -32,10 +32,23 @@ vi.mock("electron", async (importOriginal) => ({
   },
 }));
 
-const trayHost = vi.hoisted(() => ({ available: true }));
+const trayHost = vi.hoisted(() => ({
+  available: true,
+  probes: 0,
+  restored: false,
+  registeredAfter: 0,
+  disappears: false,
+}));
 vi.mock("./LinuxTrayHost.ts", async () => {
   const { sync } = await import("effect/Effect");
-  return { linuxTrayHostAvailable: sync(() => trayHost.available) };
+  return {
+    linuxTrayHostAvailable: sync(() => trayHost.available),
+    linuxTrayIconRegistered: sync(() => {
+      if (!trayHost.restored) return trayHost.registeredAfter === 0;
+      if (trayHost.disappears) trayHost.available = false;
+      return trayHost.probes++ >= trayHost.registeredAfter;
+    }),
+  };
 });
 
 import * as DesktopAssets from "../app/DesktopAssets.ts";
@@ -103,16 +116,11 @@ function makeFakeBrowserWindow() {
       zoomLevel = level;
     }),
     isLoadingMainFrame: vi.fn(() => false),
-    navigationHistory: {
-      canGoBack: vi.fn(() => true),
-      canGoForward: vi.fn(() => true),
-      goBack: vi.fn(),
-      goForward: vi.fn(),
-    },
     on: vi.fn((eventName: string, listener: (...args: readonly unknown[]) => void) => {
       webContentsListeners.set(eventName, listener);
     }),
     once: vi.fn<(eventName: string, listener: (...args: readonly unknown[]) => void) => void>(),
+    mainFrame: { isDestroyed: () => false, visibilityState: "visible" },
     openDevTools: vi.fn(),
     reload: vi.fn(),
     reloadIgnoringCache: vi.fn(),
@@ -180,7 +188,6 @@ function makeFakeBrowserWindow() {
     reload: webContents.reload,
     reloadIgnoringCache: webContents.reloadIgnoringCache,
     toggleDevTools: webContents.toggleDevTools,
-    navigationHistory: webContents.navigationHistory,
     setIgnoreMenuShortcuts: webContents.setIgnoreMenuShortcuts,
     send: webContents.send,
     setZoomLevel: webContents.setZoomLevel,
@@ -375,7 +382,6 @@ function layerTest(input: {
         Layer.succeed(ElectronMenu.ElectronMenu, {
           pasteAndMatchStyle: Effect.void,
           setApplicationMenu: () => Effect.void,
-          showContextMenu: () => Effect.succeedNone,
           popupTemplate: input.onPopupTemplate ?? (() => Effect.void),
         }),
         Layer.succeed(ElectronShell.ElectronShell, {
@@ -817,6 +823,71 @@ describe("DesktopWindow", () => {
       }),
   );
 
+  it.effect(
+    "keeps a window unmaximized after its display was removed inside the remaining one",
+    () =>
+      Effect.gen(function* () {
+        const workArea = { x: 0, y: 33, width: 1512, height: 949 };
+        const display = { id: 1, bounds: { x: 0, y: 0, width: 1512, height: 982 }, workArea };
+        const removedBounds = { x: 0, y: -1080, width: 1920, height: 1080 };
+        const removedDisplay = { id: 2, bounds: removedBounds, workArea: removedBounds };
+        const getAllDisplays = vi.mocked(Electron.screen.getAllDisplays);
+        const getDisplayMatching = vi.mocked(Electron.screen.getDisplayMatching);
+        const initialDisplayMatching = getDisplayMatching.getMockImplementation()!;
+        getAllDisplays.mockReturnValue([display, removedDisplay] as unknown as Electron.Display[]);
+        getDisplayMatching.mockReturnValue(display as unknown as Electron.Display);
+        const fakeWindow = makeFakeBrowserWindow();
+        let bounds: Electron.Rectangle = removedBounds;
+        fakeWindow.getBounds.mockImplementation(() => bounds);
+        fakeWindow.setBounds.mockImplementation((next: Partial<Electron.Rectangle>) => {
+          bounds = { ...bounds, ...next };
+        });
+        fakeWindow.isMaximized.mockReturnValue(true);
+        const createCount = yield* Ref.make(0);
+        const mainWindow = yield* Ref.make<Option.Option<Electron.BrowserWindow>>(Option.none());
+        const mainWindowBoundsUpdates: DesktopAppSettings.DesktopWindowBounds[] = [];
+        const layer = layerTest({
+          window: fakeWindow.window,
+          createCount,
+          mainWindow,
+          mainWindowBoundsUpdates,
+        });
+
+        yield* Effect.gen(function* () {
+          const desktopWindow = yield* DesktopWindow.DesktopWindow;
+          yield* desktopWindow.handleBackendReady(new URL("http://127.0.0.1:3773"));
+
+          fakeWindow.windowListeners.get("maximize")?.();
+          getAllDisplays.mockReturnValue([display] as unknown as Electron.Display[]);
+          bounds = workArea;
+          fakeWindow.windowListeners.get("maximize")?.();
+
+          // macOS restores the removed display's frame, limiting its height but not its width.
+          fakeWindow.isMaximized.mockReturnValue(false);
+          bounds = { x: 0, y: 33, width: 1920, height: 949 };
+          fakeWindow.windowListeners.get("resize")?.();
+          fakeWindow.windowListeners.get("unmaximize")?.();
+          yield* TestClock.adjust(500);
+          yield* Effect.promise(() => Promise.resolve());
+
+          const persisted = mainWindowBoundsUpdates.at(-1);
+          assert.isDefined(persisted);
+          for (const actual of [bounds, persisted]) {
+            assert.isAtLeast(actual.x, workArea.x);
+            assert.isAtMost(actual.x + actual.width, workArea.x + workArea.width);
+          }
+        }).pipe(
+          Effect.provide(layer),
+          Effect.ensuring(
+            Effect.sync(() => {
+              getAllDisplays.mockReset();
+              getDisplayMatching.mockImplementation(initialDisplayMatching);
+            }),
+          ),
+        );
+      }),
+  );
+
   it.effect.each([
     { closeToTray: true, quitting: false, sessionEnding: false, expectHidden: true },
     { closeToTray: false, quitting: false, sessionEnding: false, expectHidden: false },
@@ -856,11 +927,23 @@ describe("DesktopWindow", () => {
       }),
   );
 
-  it.effect.each([{ available: true }, { available: false }] as const)(
-    "on Linux, closing to the tray never hides the window without a tray host (available=$available)",
-    ({ available }) =>
+  it.effect.each([
+    { available: true, registeredAfter: 0, disappears: false, hide: true },
+    { available: false, registeredAfter: 0, disappears: false, hide: false },
+    { available: true, registeredAfter: 2, disappears: false, hide: true },
+    { available: true, registeredAfter: Infinity, disappears: false, hide: false },
+    { available: true, registeredAfter: 2, disappears: true, hide: false },
+  ])(
+    "Linux tray close with host=$available, registration after $registeredAfter probes, host loss=$disappears",
+    ({ available, registeredAfter, disappears, hide }) =>
       Effect.gen(function* () {
-        trayHost.available = available;
+        Object.assign(trayHost, {
+          available,
+          registeredAfter,
+          disappears,
+          probes: 0,
+          restored: false,
+        });
         const fakeWindow = makeFakeBrowserWindow();
         const createCount = yield* Ref.make(0);
         const mainWindow = yield* Ref.make<Option.Option<Electron.BrowserWindow>>(Option.none());
@@ -877,16 +960,24 @@ describe("DesktopWindow", () => {
           yield* desktopWindow.handleBackendReady(new URL("http://127.0.0.1:3773"));
           yield* Ref.set(state.closeToTray, true);
 
+          yield* Ref.set(
+            state.restoreTrayIcon,
+            Effect.sync(() => {
+              trayHost.restored = true;
+            }),
+          );
+
           const close = fakeWindow.windowListeners.get("close");
           if (!close) return yield* Effect.die("the close listener was not registered");
           close({ preventDefault: vi.fn() });
-          assert.equal(fakeWindow.hide.mock.calls.length, available ? 1 : 0);
-          assert.equal(fakeWindow.close.mock.calls.length, available ? 0 : 1);
+          yield* TestClock.adjust("2 seconds");
+          assert.equal(fakeWindow.hide.mock.calls.length, hide ? 1 : 0);
+          assert.equal(fakeWindow.close.mock.calls.length, hide ? 0 : 1);
 
           // Electron emits close again for the window.close() above; that one must go through.
           const preventDefault = vi.fn();
           close({ preventDefault });
-          assert.equal(preventDefault.mock.calls.length, available ? 1 : 0);
+          assert.equal(preventDefault.mock.calls.length, hide ? 1 : 0);
         }).pipe(Effect.provide(layer));
       }),
   );

@@ -9,7 +9,15 @@ import {
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type { PreviewStreamHostSetup } from "@t3tools/contracts/preview";
 import { msg } from "gt-i18n";
-import { useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type Ref } from "react";
+import {
+  useEffect,
+  useEffectEvent,
+  useImperativeHandle,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type Ref,
+} from "react";
 import { Text, View } from "nitro-ui-renderer";
 
 import { m, m as resolveNow, useMessages } from "../../i18n/messages.ts";
@@ -288,10 +296,10 @@ function PreviewStreamDocumentView(
     if (!onRecoverProcess()) fail(m(msg("Browser viewer stopped. Reconnect to try again.")));
   };
   // A page dialog the user controls opens as a native alert; answering it updates control.
-  const shownDialog = useRef<PreviewStreamControl["dialog"]>(null);
+  const shownDialog = useRef<{ key: string; generation: number; answered: boolean } | null>(null);
   const answerDialog = async (dialog: NonNullable<PreviewStreamControl["dialog"]>) => {
-    const dismiss = () =>
-      command({ type: "dialog", accept: false, authChallengeId: dialog.authChallengeId });
+    const { dialogId, authChallengeId } = dialog;
+    const dismiss = () => command({ type: "dialog", dialogId, accept: false, authChallengeId });
     if (dialog.type === "prompt") {
       const text = await prompt({
         title: dialog.message,
@@ -299,7 +307,7 @@ function PreviewStreamDocumentView(
         confirmText: m(msg({ context: "accepts a page dialog" })`Accept`),
       });
       if (text === undefined) dismiss();
-      else command({ type: "dialog", accept: true, promptText: text });
+      else command({ type: "dialog", dialogId, accept: true, promptText: text });
       return;
     }
     if (dialog.type === "auth") {
@@ -316,8 +324,9 @@ function PreviewStreamDocumentView(
       else
         command({
           type: "dialog",
+          dialogId,
           accept: true,
-          authChallengeId: dialog.authChallengeId,
+          authChallengeId,
           username: values[0] ?? "",
           password: values[1] ?? "",
         });
@@ -327,17 +336,42 @@ function PreviewStreamDocumentView(
       { title: m(msg({ context: "rejects a page dialog" })`Dismiss`), style: "cancel" },
       { title: m(msg({ context: "accepts a page dialog" })`Accept`) },
     ]);
-    if (index === 1) command({ type: "dialog", accept: true });
+    if (index === 1) command({ type: "dialog", dialogId, accept: true });
     else dismiss();
   };
+  const openDialog = useEffectEvent(answerDialog);
 
   useEffect(() => {
-    const dialog = control?.controller === "you" && !compact ? control.dialog : null;
-    if (dialog === shownDialog.current) return;
-    shownDialog.current = dialog;
-    if (dialog === null) return;
-    void answerDialog(dialog);
-  });
+    const previous = shownDialog.current;
+    if (control === null) {
+      // An open native alert survives a disconnect, but its answer may have been lost.
+      if (previous?.answered) shownDialog.current = null;
+      return;
+    }
+    const { dialog, generation } = control;
+    if (!dialog || !control.canOperate || control.controller !== "you") {
+      shownDialog.current = null;
+      return;
+    }
+    const key = dialog.dialogId ?? dialog.message;
+    // The server can ignore an answer sent during a handoff and replay the pending dialog.
+    if (previous?.key === key && previous.answered && previous.generation === generation) return;
+    if (compact) {
+      shownDialog.current = null;
+      return;
+    }
+    if (previous?.key === key && !previous.answered) {
+      previous.generation = generation;
+      return;
+    }
+    const shown = { key, generation, answered: false };
+    shownDialog.current = shown;
+    void openDialog(dialog).then(() => {
+      // An answer while disconnected never reaches the page. Retry on reacquiring control.
+      if (dialogRef.current !== null) shown.answered = true;
+      else if (shownDialog.current === shown) shownDialog.current = null;
+    });
+  }, [control, compact]);
 
   const onMessage = (data: string) => {
     if (!active.current || failed.current) return;
