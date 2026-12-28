@@ -2507,36 +2507,38 @@ describe("PiAdapter", () => {
     }),
   );
 
-  piTest(
-    "keeps a short sentence above the command it introduces",
-    Effect.gen(function* () {
-      const { fake, harness, thread } = yield* openPi();
-      yield* thread.startTurn("Hello pi");
-      yield* fake.takeRequest("prompt");
-      yield* fake.emitAll(
-        pi.promptAck(),
-        pi.agentStart,
-        pi.assistantStart,
-        pi.textDelta("Let me check."),
-        {
-          type: "message_update",
-          assistantMessageEvent: {
-            type: "toolcall_start",
-            contentIndex: 1,
-            id: "call_1",
-            toolName: "bash",
+  piEach(
+    [1, 1_000_000_000],
+    "keeps a short sentence above the command it introduces at index %s",
+    (contentIndex) =>
+      Effect.gen(function* () {
+        const { fake, harness, thread } = yield* openPi();
+        yield* thread.startTurn("Hello pi");
+        yield* fake.takeRequest("prompt");
+        yield* fake.emitAll(
+          pi.promptAck(),
+          pi.agentStart,
+          pi.assistantStart,
+          pi.textDelta("Let me check."),
+          {
+            type: "message_update",
+            assistantMessageEvent: {
+              type: "toolcall_start",
+              contentIndex,
+              id: "call_1",
+              toolName: "bash",
+            },
           },
-        },
-      );
-      yield* harness.awaitEventOf(
-        "turn_item.updated",
-        (e) => e.turnItem.type === "command_execution",
-      );
-      assert.deepEqual(
-        harness.eventsOf("turn_item.updated").map((e) => e.turnItem.type),
-        ["assistant_message", "command_execution"],
-      );
-    }),
+        );
+        yield* harness.awaitEventOf(
+          "turn_item.updated",
+          (e) => e.turnItem.type === "command_execution",
+        );
+        assert.deepEqual(
+          harness.eventsOf("turn_item.updated").map((e) => e.turnItem.type),
+          ["assistant_message", "command_execution"],
+        );
+      }),
   );
 
   piTest(

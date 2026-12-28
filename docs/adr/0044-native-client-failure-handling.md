@@ -29,8 +29,9 @@ when upstream provides the same behavior.
   A resolved native download can still deliver invalid metadata. Wait for
   event handling before reporting success or clearing the retry record.
 - A preview control broadcast can replay the last dialog before the server
-  receives its answer. Suppress repeats until the dialog changes or clears,
-  but let an unanswered dialog reopen after control returns.
+  receives its answer. Suppress repeats only during continuous ownership.
+  Keep open alerts through disconnects, but retry a pending dialog after
+  reconnect or a handoff if the server missed the answer.
 - Siri needs the actual connection phase when counting work on another
   machine. Keep the reconnect grace period for displayed rows only.
 - An issue's update time can stay unchanged when labels change. Compare the

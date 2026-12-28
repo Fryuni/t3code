@@ -279,6 +279,7 @@ function providerRef(
 }
 
 interface PiStreamItemState {
+  readonly contentIndex: number;
   readonly nativeItemId: string;
   readonly kind: "assistant_message" | "reasoning";
   text: string;
@@ -334,6 +335,7 @@ interface ActivePiTurn {
   nextItemOrdinal: number;
   messageOrdinal: number;
   readonly streamItems: Map<string, PiStreamItemState>;
+  readonly pendingStreamItems: Set<PiStreamItemState>;
   readonly toolArgs: Map<string, unknown>;
   readonly toolStartedAt: Map<string, DateTime.Utc>;
   readonly streamedToolCalls: Map<string, string>;
@@ -1385,6 +1387,7 @@ export const makePiAdapter = Effect.fn("makePiAdapter")(function* (options: PiAd
           streaming: boolean,
         ) {
           const firstPublication = !item.published;
+          if (firstPublication) turn.pendingStreamItems.delete(item);
           item.published = true;
           const emittedAt = yield* DateTime.now;
           const base = baseItemFields(turn, item.nativeItemId, item.startedAt, emittedAt);
@@ -1486,6 +1489,7 @@ export const makePiAdapter = Effect.fn("makePiAdapter")(function* (options: PiAd
         if (existing !== undefined) return existing;
         const startedAt = yield* DateTime.now;
         const item: PiStreamItemState = {
+          contentIndex,
           nativeItemId,
           kind,
           text: "",
@@ -1495,6 +1499,7 @@ export const makePiAdapter = Effect.fn("makePiAdapter")(function* (options: PiAd
           startedAt,
         };
         turn.streamItems.set(nativeItemId, item);
+        turn.pendingStreamItems.add(item);
         itemOrdinal(turn, nativeItemId);
         return item;
       });
@@ -1503,6 +1508,7 @@ export const makePiAdapter = Effect.fn("makePiAdapter")(function* (options: PiAd
         Effect.suspend(() => {
           if (item.completed) return Effect.void;
           item.completed = true;
+          turn.pendingStreamItems.delete(item);
           if (text !== undefined && text.length > 0) item.text = text;
           // A block that was shown and then started again empty still replaces what it showed.
           return item.text.trim().length === 0 && !item.published
@@ -2649,6 +2655,7 @@ export const makePiAdapter = Effect.fn("makePiAdapter")(function* (options: PiAd
             if (turn !== null && role === "assistant") {
               turn.sawAgentActivity = true;
               turn.messageOrdinal += 1;
+              turn.pendingStreamItems.clear();
             }
             const readSteer = role === "user" ? turn?.unreadSteers.shift() : undefined;
             if (turn !== null && readSteer !== undefined) {
@@ -2703,10 +2710,12 @@ export const makePiAdapter = Effect.fn("makePiAdapter")(function* (options: PiAd
               const toolName = recordString(delta, "toolName");
               if (!toolCallId || !toolName || toolName === "subagent") return;
               // The tool row is published at once, so text still held for its flush would land below it.
-              for (let index = 0; index < contentIndex; index++) {
-                const item = turn.streamItems.get(streamItemId(turn, index));
-                if (item === undefined || item.completed || item.published) continue;
-                if (item.text.trim().length > 0) yield* emitStreamItem(turn, item, true);
+              const earlier = Array.from(turn.pendingStreamItems)
+                .filter((item) => item.contentIndex < contentIndex)
+                .sort((a, b) => a.contentIndex - b.contentIndex);
+              for (const item of earlier) {
+                if (!item.published && item.text.trim().length > 0)
+                  yield* emitStreamItem(turn, item, true);
               }
               turn.streamToolBlocks.set(contentIndex, { toolCallId, toolName, partialJson: "" });
               turn.streamedToolCalls.set(toolCallId, toolName);
@@ -4564,6 +4573,7 @@ export const makePiAdapter = Effect.fn("makePiAdapter")(function* (options: PiAd
               nextItemOrdinal: turnInput.providerTurnOrdinal * 100 + 1,
               messageOrdinal: 0,
               streamItems: new Map(),
+              pendingStreamItems: new Set(),
               toolArgs: new Map(),
               toolStartedAt: new Map(),
               streamedToolCalls: new Map(),

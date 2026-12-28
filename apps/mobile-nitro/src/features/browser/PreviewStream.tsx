@@ -296,7 +296,7 @@ function PreviewStreamDocumentView(
     if (!onRecoverProcess()) fail(m(msg("Browser viewer stopped. Reconnect to try again.")));
   };
   // A page dialog the user controls opens as a native alert; answering it updates control.
-  const shownDialog = useRef<{ key: string; answered: boolean } | null>(null);
+  const shownDialog = useRef<{ key: string; generation: number; answered: boolean } | null>(null);
   const answerDialog = async (dialog: NonNullable<PreviewStreamControl["dialog"]>) => {
     const { dialogId, authChallengeId } = dialog;
     const dismiss = () => command({ type: "dialog", dialogId, accept: false, authChallengeId });
@@ -342,19 +342,29 @@ function PreviewStreamDocumentView(
   const openDialog = useEffectEvent(answerDialog);
 
   useEffect(() => {
-    // The alert stays up while disconnected.
-    if (control === null) return;
-    const dialog = control.dialog;
-    const key = dialog && (dialog.dialogId ?? dialog.message);
     const previous = shownDialog.current;
-    // Control broadcasts can repeat a dialog until the server processes our answer.
-    if (previous?.key === key && previous.answered) return;
-    if (!dialog || !control.canOperate || control.controller !== "you" || compact) {
+    if (control === null) {
+      // An open native alert survives a disconnect, but its answer may have been lost.
+      if (previous?.answered) shownDialog.current = null;
+      return;
+    }
+    const { dialog, generation } = control;
+    if (!dialog || !control.canOperate || control.controller !== "you") {
       shownDialog.current = null;
       return;
     }
-    if (previous?.key === key) return;
-    const shown = { key: dialog.dialogId ?? dialog.message, answered: false };
+    const key = dialog.dialogId ?? dialog.message;
+    // The server can ignore an answer sent during a handoff and replay the pending dialog.
+    if (previous?.key === key && previous.answered && previous.generation === generation) return;
+    if (compact) {
+      shownDialog.current = null;
+      return;
+    }
+    if (previous?.key === key && !previous.answered) {
+      previous.generation = generation;
+      return;
+    }
+    const shown = { key, generation, answered: false };
     shownDialog.current = shown;
     void openDialog(dialog).then(() => {
       // An answer while disconnected never reaches the page. Retry on reacquiring control.
