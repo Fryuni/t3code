@@ -63,6 +63,7 @@ import {
   resolveProjectSettings,
 } from "@t3tools/shared/projectSettings";
 import {
+  formatGeneratedBranchName,
   mergeGitStatusParts,
   resolveAutoFeatureBranchName,
   sanitizeBranchFragment,
@@ -460,14 +461,11 @@ interface BranchHeadContext {
 }
 
 export function pullRequestRepositoryKey(value: string): string | null {
-  const link = sourceControlDefinitions.parseChangeRequestUrl(value)?.link;
-  if (link === undefined) return null;
-  // A Forgejo link names its instance by web authority and mount, which a remote spelling loses.
-  // Azure DevOps Server links on a port carry an authority too, but key by hostname.
-  if (link.authority !== undefined && !/(?:^|\/)_git\/[^/]+$/u.test(link.repository)) {
-    return `${link.authority}/${link.repository}`;
-  }
-  return sourceControlDefinitions.repositoryKeyFromRemote(link.repositoryUrl);
+  const parsed = sourceControlDefinitions.parseChangeRequestUrl(value);
+  if (parsed === null) return null;
+  const { definition, link } = parsed;
+  const host = definition.kind === "forgejo" ? (link.authority ?? link.host) : link.host;
+  return `${host}/${link.repository}`;
 }
 
 /** Null when the host did not name the repository the head lives in. */
@@ -481,6 +479,10 @@ function isPullRequestWorktreeLocalBranchName(branch: string): boolean {
 }
 
 const isCommitSha = (value: string) => /^[0-9a-f]{7,64}$/i.test(value);
+
+// Cleaning first also turns look-alikes such as the full-width slash into a plain one.
+const featureBranchNameFromSubject = (subject: string) =>
+  sanitizeFeatureBranchName(formatGeneratedBranchName(subject).replaceAll("/", "-"));
 
 function resolvePullRequestWorktreeLocalBranchName(
   pullRequest: ResolvedPullRequest & PullRequestHeadRemoteInfo,
@@ -1277,13 +1279,13 @@ export const make = Effect.gen(function* () {
           ? yield* readRepositoryInstructions(cwd, "CLAUDE.md")
           : "";
         const examples = [
-          ...(subjects.length > 0
-            ? [["Recent commit subjects from this repository:", ...subjects].join("\n")]
-            : []),
           ...(agentInstructions ? [`Local AGENTS.md:\n${agentInstructions}`] : []),
           // CLAUDE.md is often a symlink or copy of AGENTS.md; skip the duplicate.
           ...(claudeInstructions && claudeInstructions !== agentInstructions
             ? [`Local CLAUDE.md:\n${claudeInstructions}`]
+            : []),
+          ...(subjects.length > 0
+            ? [["Recent commit subjects from this repository:", ...subjects].join("\n")]
             : []),
         ].join("\n\n");
         if (!examples) {
@@ -2940,18 +2942,17 @@ export const make = Effect.gen(function* () {
     const remoteName = yield* gitCore
       .resolvePrimaryRemoteName(cwd)
       .pipe(Effect.orElseSucceed(() => null));
-    if (!remoteName) return baseBranch;
-
-    return yield* gitCore
-      .resolveRemoteTrackingCommit({
-        cwd,
-        refName: baseBranch,
-        fallbackRemoteName: remoteName,
-      })
-      .pipe(
-        Effect.map((resolved) => resolved.commitSha),
-        Effect.orElseSucceed(() => baseBranch),
-      );
+    if (remoteName) {
+      const remote = yield* gitCore
+        .resolveRemoteTrackingCommit({ cwd, refName: baseBranch, fallbackRemoteName: remoteName })
+        .pipe(Effect.orElseSucceed(() => null));
+      if (remote) return remote.commitSha;
+    }
+    // Without a tracking ref, Git resolves a short name to a tag before a local branch.
+    return yield* gitCore.resolveCommit({ cwd, revision: `refs/heads/${baseBranch}` }).pipe(
+      Effect.map((resolved) => resolved.commitSha),
+      Effect.orElseSucceed(() => baseBranch),
+    );
   });
 
   const resolveCommitAndBranchSuggestion = Effect.fn("resolveCommitAndBranchSuggestion")(
@@ -2976,7 +2977,7 @@ export const make = Effect.gen(function* () {
           subject: customCommit.subject,
           body: customCommit.body,
           ...(input.includeBranch
-            ? { branch: sanitizeFeatureBranchName(customCommit.subject) }
+            ? { branch: featureBranchNameFromSubject(customCommit.subject) }
             : {}),
           commitMessage: formatCommitMessage(customCommit.subject, customCommit.body),
         };
@@ -4994,7 +4995,7 @@ export const make = Effect.gen(function* () {
       });
     }
 
-    const preferredBranch = suggestion.branch ?? sanitizeFeatureBranchName(suggestion.subject);
+    const preferredBranch = suggestion.branch ?? featureBranchNameFromSubject(suggestion.subject);
     const existingBranchNames = yield* gitCore.listLocalBranchNames(cwd);
     const resolvedBranch = resolveAutoFeatureBranchName(
       startPoint === null && branch !== null

@@ -19,6 +19,10 @@ PR URL can recover mount case lost in old records; a URL-less key cannot. Expose
 canonical visible links for unlink and sync commands, retaining array identity
 when unchanged. This decision does not change issue keys.
 
+Upstream `99f285c671` now builds PR keys directly from the parsed link and
+uses the project's forge to resolve aliases. Keep both. Only Forgejo needs
+the web authority in place of the hostname for the returned PR key.
+
 On merge, keep upstream's host-aware links, project URL generation, credential
 scope and registry rules. Check that project selection, list grouping, caches,
 stack dismissals, agent targets and sync distinguish ports and mounts. Drop the

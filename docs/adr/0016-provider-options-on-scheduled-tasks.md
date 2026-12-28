@@ -6,4 +6,4 @@ Without a target, inherit the caller’s selection or effective project default 
 
 For explicit targets, share delegation’s resolver with the task’s project, caller’s runtime limits and inherited selection, without a workspace. A client without a default can name a provider. Merge options only for the same instance and model, discard stale options and allow `[]` to clear them. Otherwise use upstream’s model preferences and saved options. Preserve the agent-mode restriction.
 
-On merge, keep upstream’s editors and resolver rules. Drop the fork extension when upstream supports equivalent schedule overrides and readback.
+Upstream `f259406210` skips hidden defaults using the cached provider list and reuses the saved selection for accepted thread creation retries. Keep these paths. Only explicit schedule targets need live provider validation. Drop the fork extension when upstream supports equivalent schedule overrides and readback.
