@@ -30,8 +30,9 @@ choice of quotes. The archive smoke test alone cannot detect this failure.
 ## CI and upstream sync
 
 Keep only the fork's Linux CI and server release workflows active. Leave
-the status site deployment upstream. Upstream jobs depend on organization
-runners, credentials and stores. Keep upstream's
+the status site deployment upstream. Keep the status and Nitro Vite test tasks
+in the changed package list until upstream discovers them. Upstream jobs depend
+on organization runners, credentials and stores. Keep upstream's
 standalone scripts, composite actions and their tests unchanged where possible:
 they don't schedule jobs. Omit tests that read absent workflow files. Declare
 entry points in Knip where it can no longer discover them through workflows.

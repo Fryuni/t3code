@@ -54,7 +54,7 @@ import { m } from "../i18n/messages.ts";
 import * as DesktopRendererHistory from "../telemetry/DesktopRendererHistory.ts";
 import * as WslImagePaste from "./WslImagePaste.ts";
 import { makeAltMenuTap } from "./AltMenuTap.ts";
-import { linuxTrayHostAvailable } from "./LinuxTrayHost.ts";
+import { linuxTrayHostAvailable, linuxTrayIconRegistered } from "./LinuxTrayHost.ts";
 import { watchMacKeyHold } from "./MacKeyHold.ts";
 import { makeQuitShortcutHandler } from "./QuitHold.ts";
 import { copyContextMenuImage } from "./ContextMenuImage.ts";
@@ -1184,8 +1184,19 @@ export const make = Effect.gen(function* () {
       trayHostCheck = "pending";
       runFork(
         Effect.gen(function* () {
-          const canHide = yield* linuxTrayHostAvailable;
-          if (canHide) yield* yield* Ref.get(desktopState.restoreTrayIcon);
+          let registered = yield* linuxTrayIconRegistered;
+          if (!registered && (yield* linuxTrayHostAvailable)) {
+            yield* yield* Ref.get(desktopState.restoreTrayIcon);
+            // Electron returns before the watcher lists the replacement.
+            registered = yield* Effect.repeat(linuxTrayIconRegistered, {
+              while: (found) => !found,
+              schedule: Schedule.spaced("100 millis"),
+            }).pipe(
+              Effect.timeout("1 second"),
+              Effect.orElseSucceed(() => false),
+            );
+          }
+          const canHide = registered && (yield* linuxTrayHostAvailable);
           if (window.isDestroyed()) return;
           if (canHide && (yield* shouldHideOnClose)) {
             trayHostCheck = "none";

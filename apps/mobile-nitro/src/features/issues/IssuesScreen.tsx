@@ -594,7 +594,11 @@ export function IssuesScreen() {
             left.data.entry.state.name === right.data.entry.state.name &&
             left.data.entry.title === right.data.entry.title &&
             left.data.entry.commentCount === right.data.entry.commentCount &&
-            left.data.entry.labels.length === right.data.entry.labels.length,
+            left.data.entry.labels.length === right.data.entry.labels.length &&
+            left.data.entry.labels[0]?.name === right.data.entry.labels[0]?.name &&
+            left.data.entry.labels[0]?.color === right.data.entry.labels[0]?.color &&
+            left.data.entry.labels[1]?.name === right.data.entry.labels[1]?.name &&
+            left.data.entry.labels[1]?.color === right.data.entry.labels[1]?.color,
         },
       }),
   );

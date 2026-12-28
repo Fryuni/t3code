@@ -276,11 +276,15 @@ describe("DesktopUpdates", () => {
     const harness = makeHarness({
       platform: "win32",
       checkForUpdates: Effect.sync(() => harness.emit("update-available", { version })),
-      downloadUpdate: Effect.fail(
-        new ElectronUpdater.ElectronUpdaterDownloadUpdateError({
-          channel: "latest",
-          cause: new Error("Invalid signature"),
-        }),
+      downloadUpdate: Effect.suspend(() =>
+        version === "1.2.4"
+          ? Effect.sync(() => harness.emit("update-downloaded", { version, downloadedFile: null }))
+          : Effect.fail(
+              new ElectronUpdater.ElectronUpdaterDownloadUpdateError({
+                channel: "latest",
+                cause: new Error("Invalid signature"),
+              }),
+            ),
       ),
     });
     const wake = (offer: string) =>

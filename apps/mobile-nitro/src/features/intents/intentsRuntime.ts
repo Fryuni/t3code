@@ -25,6 +25,7 @@ import {
   environmentProjects,
   environmentThreadDetails,
   environmentThreadShells,
+  intentThreadShellsAtom,
   sendMessage,
 } from "../../state/threads.ts";
 import { buildIntentCatalog, type IntentCatalogSource } from "./intentCatalog.ts";
@@ -48,15 +49,7 @@ const catalogSourceAtom = Atom.make((get): IntentCatalogSource => {
   }
   return {
     labels,
-    // Rows keep a running thread's status while the opened app connects. Siri counts it only on a
-    // connected machine.
-    threads: get(environmentThreadShells.threadShellsAtom).map((thread) => {
-      const connectionPhase = presentations.get(thread.environmentId)?.connection.phase;
-      // Idle threads have no phase.
-      return thread.connectionPhase === undefined || thread.connectionPhase === connectionPhase
-        ? thread
-        : { ...thread, connectionPhase };
-    }),
+    threads: get(intentThreadShellsAtom),
     projects: get(environmentProjects.projectsAtom),
     scheduledTasks,
   };

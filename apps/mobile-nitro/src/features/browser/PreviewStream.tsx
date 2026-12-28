@@ -296,7 +296,7 @@ function PreviewStreamDocumentView(
     if (!onRecoverProcess()) fail(m(msg("Browser viewer stopped. Reconnect to try again.")));
   };
   // A page dialog the user controls opens as a native alert; answering it updates control.
-  const shownDialog = useRef<string | null>(null);
+  const shownDialog = useRef<{ key: string; answered: boolean } | null>(null);
   const answerDialog = async (dialog: NonNullable<PreviewStreamControl["dialog"]>) => {
     const { dialogId, authChallengeId } = dialog;
     const dismiss = () => command({ type: "dialog", dialogId, accept: false, authChallengeId });
@@ -344,16 +344,23 @@ function PreviewStreamDocumentView(
   useEffect(() => {
     // The alert stays up while disconnected.
     if (control === null) return;
-    const dialog = control.controller === "you" && !compact ? control.dialog : null;
-    const shown = dialog && (dialog.dialogId ?? dialog.message);
-    if (shown === shownDialog.current) return;
+    const dialog = control.dialog;
+    const key = dialog && (dialog.dialogId ?? dialog.message);
+    const previous = shownDialog.current;
+    // Control broadcasts can repeat a dialog until the server processes our answer.
+    if (previous?.key === key && previous.answered) return;
+    if (!dialog || !control.canOperate || control.controller !== "you" || compact) {
+      shownDialog.current = null;
+      return;
+    }
+    if (previous?.key === key) return;
+    const shown = { key: dialog.dialogId ?? dialog.message, answered: false };
     shownDialog.current = shown;
-    if (dialog === null) return;
-    // Android drops the alert unanswered on rotation, so taking control again must ask again.
-    void openDialog(dialog).finally(() => {
-      if (shownDialog.current === shown) shownDialog.current = null;
+    void openDialog(dialog).then(() => {
+      // An answer while disconnected never reaches the page. Retry on reacquiring control.
+      if (dialogRef.current !== null) shown.answered = true;
+      else if (shownDialog.current === shown) shownDialog.current = null;
     });
-    // Not on every render: an answered dialog stays in `control` until the server replies.
   }, [control, compact]);
 
   const onMessage = (data: string) => {

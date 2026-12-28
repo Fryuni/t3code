@@ -136,8 +136,7 @@ export const shownConnectionPhaseAtom = createShownConnectionPhaseAtom({
   appReturningAtom,
 });
 
-/** Threads across every connected environment, with run and request state for list rows. */
-export const environmentThreadShells = createEnvironmentThreadShellAtoms({
+const shellInputs = {
   catalogValueAtom: environmentCatalog.catalogValueAtom,
   connectionPhaseAtom: shownConnectionPhaseAtom,
   snapshotAtom: threadEnvironment.snapshotAtom,
@@ -145,7 +144,21 @@ export const environmentThreadShells = createEnvironmentThreadShellAtoms({
   threadFamilyAtom: threadFamilies.familyAtom,
   hiddenThreadTagsAtom: () => NO_HIDDEN_TAGS,
   threadGroupsEnabledAtom: serverEnvironment.threadGroupsEnabledAtom,
+};
+
+/** Threads across every connected environment, with run and request state for list rows. */
+export const environmentThreadShells = createEnvironmentThreadShellAtoms(shellInputs);
+
+// Siri needs live phases for both local runs and delegated work while rows mask reconnects.
+const liveThreadShells = createEnvironmentThreadShellAtoms({
+  ...shellInputs,
+  connectionPhaseAtom: environmentPresentations.connectionPhaseAtom,
 });
+export const intentThreadShellsAtom = Atom.make((get) =>
+  get(appReturningAtom)
+    ? get(liveThreadShells.threadShellsAtom)
+    : get(environmentThreadShells.threadShellsAtom),
+);
 
 // Kept outside the atom, so a rebuild of it does not look like a return to the steady rows.
 let foregroundReturns = 0;
@@ -257,13 +270,8 @@ export function useSidebarRowThreadKey(openThreadKey: string | null): string | n
 
 /** The threads that lists arrange; see `steadyShellsHoldingAtom`. Search reads the live rows. */
 export const steadyNavigationThreadShellsAtom = createEnvironmentThreadShellAtoms({
-  catalogValueAtom: environmentCatalog.catalogValueAtom,
-  connectionPhaseAtom: shownConnectionPhaseAtom,
+  ...shellInputs,
   snapshotAtom: steadyShells.snapshotAtom,
-  shellStateAtom: environmentShell.stateValueAtom,
-  threadFamilyAtom: threadFamilies.familyAtom,
-  hiddenThreadTagsAtom: () => NO_HIDDEN_TAGS,
-  threadGroupsEnabledAtom: serverEnvironment.threadGroupsEnabledAtom,
 }).navigationThreadShellsAtom;
 
 export const environmentProjects = createEnvironmentProjectAtoms({

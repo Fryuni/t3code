@@ -32,10 +32,23 @@ vi.mock("electron", async (importOriginal) => ({
   },
 }));
 
-const trayHost = vi.hoisted(() => ({ available: true }));
+const trayHost = vi.hoisted(() => ({
+  available: true,
+  probes: 0,
+  restored: false,
+  registeredAfter: 0,
+  disappears: false,
+}));
 vi.mock("./LinuxTrayHost.ts", async () => {
   const { sync } = await import("effect/Effect");
-  return { linuxTrayHostAvailable: sync(() => trayHost.available) };
+  return {
+    linuxTrayHostAvailable: sync(() => trayHost.available),
+    linuxTrayIconRegistered: sync(() => {
+      if (!trayHost.restored) return trayHost.registeredAfter === 0;
+      if (trayHost.disappears) trayHost.available = false;
+      return trayHost.probes++ >= trayHost.registeredAfter;
+    }),
+  };
 });
 
 import * as DesktopAssets from "../app/DesktopAssets.ts";
@@ -914,11 +927,23 @@ describe("DesktopWindow", () => {
       }),
   );
 
-  it.effect.each([{ available: true }, { available: false }] as const)(
-    "on Linux, closing to the tray never hides the window without a tray host (available=$available)",
-    ({ available }) =>
+  it.effect.each([
+    { available: true, registeredAfter: 0, disappears: false, hide: true },
+    { available: false, registeredAfter: 0, disappears: false, hide: false },
+    { available: true, registeredAfter: 2, disappears: false, hide: true },
+    { available: true, registeredAfter: Infinity, disappears: false, hide: false },
+    { available: true, registeredAfter: 2, disappears: true, hide: false },
+  ])(
+    "Linux tray close with host=$available, registration after $registeredAfter probes, host loss=$disappears",
+    ({ available, registeredAfter, disappears, hide }) =>
       Effect.gen(function* () {
-        trayHost.available = available;
+        Object.assign(trayHost, {
+          available,
+          registeredAfter,
+          disappears,
+          probes: 0,
+          restored: false,
+        });
         const fakeWindow = makeFakeBrowserWindow();
         const createCount = yield* Ref.make(0);
         const mainWindow = yield* Ref.make<Option.Option<Electron.BrowserWindow>>(Option.none());
@@ -935,16 +960,24 @@ describe("DesktopWindow", () => {
           yield* desktopWindow.handleBackendReady(new URL("http://127.0.0.1:3773"));
           yield* Ref.set(state.closeToTray, true);
 
+          yield* Ref.set(
+            state.restoreTrayIcon,
+            Effect.sync(() => {
+              trayHost.restored = true;
+            }),
+          );
+
           const close = fakeWindow.windowListeners.get("close");
           if (!close) return yield* Effect.die("the close listener was not registered");
           close({ preventDefault: vi.fn() });
-          assert.equal(fakeWindow.hide.mock.calls.length, available ? 1 : 0);
-          assert.equal(fakeWindow.close.mock.calls.length, available ? 0 : 1);
+          yield* TestClock.adjust("2 seconds");
+          assert.equal(fakeWindow.hide.mock.calls.length, hide ? 1 : 0);
+          assert.equal(fakeWindow.close.mock.calls.length, hide ? 0 : 1);
 
           // Electron emits close again for the window.close() above; that one must go through.
           const preventDefault = vi.fn();
           close({ preventDefault });
-          assert.equal(preventDefault.mock.calls.length, available ? 1 : 0);
+          assert.equal(preventDefault.mock.calls.length, hide ? 1 : 0);
         }).pipe(Effect.provide(layer));
       }),
   );

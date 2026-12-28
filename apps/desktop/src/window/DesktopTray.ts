@@ -17,7 +17,6 @@ import * as ElectronWindow from "../electron/ElectronWindow.ts";
 import { m, onLocaleChange } from "../i18n/messages.ts";
 import * as DesktopClientSettings from "../settings/DesktopClientSettings.ts";
 import * as DesktopWindow from "./DesktopWindow.ts";
-import { linuxTrayIconRegistered } from "./LinuxTrayHost.ts";
 
 export class DesktopTray extends Context.Service<
   DesktopTray,
@@ -130,7 +129,7 @@ export const make = Effect.gen(function* () {
   // Electron looks for a tray host only when it creates the icon, so an icon older than the host
   // never shows up there.
   const restoreIcon = Effect.gen(function* () {
-    if (tray === null || (yield* linuxTrayIconRegistered)) return;
+    if (tray === null) return;
     yield* destroyTray;
     yield* applyEnabled;
   }).pipe(

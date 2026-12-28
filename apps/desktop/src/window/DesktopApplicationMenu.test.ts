@@ -429,6 +429,8 @@ describe("DesktopApplicationMenu", () => {
       yield* TestClock.adjust("5 seconds");
       assert.equal(yield* Queue.size(shown), 0);
       state = updateState({ status: "available", availableVersion: "0.1.7" });
+      click();
+      assert.equal(yield* Queue.size(shown), 0);
       yield* TestClock.adjust("1 second");
       assert.equal(yield* Queue.size(shown), 1);
       const offer = yield* Queue.take(shown);

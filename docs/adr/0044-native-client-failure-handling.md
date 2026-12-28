@@ -22,3 +22,16 @@ when upstream provides the same behavior.
   If the same-directory rename fails, reject the write and remove only the
   temporary file. Copying over the destination can erase unsent messages or
   drafts if the copy fails.
+- A Linux tray host can disappear or decline a replacement icon. Allow a
+  short registration delay and close normally unless the watcher lists the
+  icon and a host is present.
+- Only the menu click waiting for an update check should present its result.
+  A resolved native download can still deliver invalid metadata. Wait for
+  event handling before reporting success or clearing the retry record.
+- A preview control broadcast can replay the last dialog before the server
+  receives its answer. Suppress repeats until the dialog changes or clears,
+  but let an unanswered dialog reopen after control returns.
+- Siri needs the actual connection phase when counting work on another
+  machine. Keep the reconnect grace period for displayed rows only.
+- An issue's update time can stay unchanged when labels change. Compare the
+  two visible label names and colors as well as the total count.

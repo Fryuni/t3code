@@ -19,6 +19,7 @@ import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Exit from "effect/Exit";
+import * as Fiber from "effect/Fiber";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
@@ -489,6 +490,7 @@ export const make = Effect.gen(function* () {
   const lastLoggedDownloadMilestoneRef = yield* Ref.make(-1);
   const notAppliedVersionRef = yield* Ref.make(Option.none<string>());
   let previousInstallTarget: string | undefined;
+  let downloadEvent: Effect.Effect<void> = Effect.void;
   const downloadedFileRef = yield* Ref.make(Option.none<string>());
   // The release a track switch's database check cleared. A build crosses to another track only
   // through such a switch, and never below that release: version order alone cannot tell whether
@@ -911,7 +913,13 @@ export const make = Effect.gen(function* () {
         isArm64HostRunningIntelBuild(environment.runtimeInfo),
       );
       yield* logUpdaterInfo("downloading update");
+      downloadEvent = Effect.void;
       yield* electronUpdater.downloadUpdate;
+      // The native promise can resolve while its event is still validating the download.
+      yield* downloadEvent;
+      if ((yield* Ref.get(updateStateRef)).errorContext === "download") {
+        return { accepted: true, completed: false };
+      }
       // A later launch can let electron-updater validate and reuse its completed cache entry.
       yield* updateDownloadAttempts(attemptPath, state.availableVersion, "complete");
       return { accepted: true, completed: true };
@@ -1777,7 +1785,7 @@ export const make = Effect.gen(function* () {
         runEffect(handleDownloadProgress(progress));
       });
       yield* electronUpdater.on("update-downloaded", (info: unknown) => {
-        runEffect(handleUpdateDownloaded(info));
+        downloadEvent = Fiber.join(Effect.runForkWith(context)(handleUpdateDownloaded(info)));
       });
 
       yield* startUpdatePollers;

@@ -104,8 +104,8 @@ const checkForUpdatesFromMenu = Effect.fn("desktop.menu.checkForUpdates")(functi
     ),
     checkLock.withPermitsIfAvailable(1),
   );
-  // While an earlier click waits, show what is known now. "checking" has no dialog of its own.
-  let updateState = Option.isSome(checked) ? checked.value : yield* updates.getState;
+  if (Option.isNone(checked)) return;
+  let updateState = checked.value;
   while (updateState.status === "downloaded") {
     const version = updateState.downloadedVersion ?? updateState.availableVersion;
     const { response } = yield* electronDialog.showMessageBox({
