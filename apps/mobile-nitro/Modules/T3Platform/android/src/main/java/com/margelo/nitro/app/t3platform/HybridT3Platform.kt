@@ -206,10 +206,7 @@ class HybridT3Platform : HybridT3PlatformSpec() {
       val temp = File(file.parentFile, "${file.name}.tmp.${System.nanoTime()}")
       try {
         write(temp)
-        if (!temp.renameTo(file)) {
-          temp.copyTo(file, overwrite = true)
-          temp.delete()
-        }
+        if (!temp.renameTo(file)) throw IOException("Could not replace file atomically")
       } catch (error: Throwable) {
         temp.delete()
         throw error

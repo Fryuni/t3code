@@ -151,6 +151,7 @@ describe("collectServerUpdateTargets", () => {
 
     expect(collectServerUpdateTargets([fork], "0.0.50")).toEqual({
       targets: [],
+      hasRefusal: false,
       skipped: [
         {
           environmentId: fork.environmentId,

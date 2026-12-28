@@ -21,8 +21,9 @@ choice of quotes. The archive smoke test alone cannot detect this failure.
   launcher and rollback checks. A mirror missing the fork version must fail,
   not switch tracks. Install and recovery instructions must use the fork's
   installer and release base. Leaving the fork requires a reinstall.
-- Skip fork servers in upstream version offers and fleet track changes. Mobile
-  checks the advertised repository. Desktop release links still point upstream.
+- Skip fork servers in upstream version offers and fleet track changes. A
+  separate release source does not count as a refused update. Mobile checks
+  the advertised repository. Desktop release links still point upstream.
 - Keep upstream's refusal tracking (`194d7c77cc`) for staged releases. Apply it
   to the version the server resolved from its own repository.
 

@@ -18,3 +18,7 @@ when upstream provides the same behavior.
 - Android can deliver Enter twice with different action IDs across versions.
   Submit a secure field once on the initial key press or on a software
   keyboard Done action.
+- Nitro on Android uses the same atomic writer for documents and cache files.
+  If the same-directory rename fails, reject the write and remove only the
+  temporary file. Copying over the destination can erase unsent messages or
+  drafts if the copy fails.
