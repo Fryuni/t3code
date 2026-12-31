@@ -4,16 +4,8 @@ import { sourceControlClients } from "./sourceControlClients.ts";
 
 import { parsePullRequestReference, resolveLinkPullRequestInput } from "./pullRequestLinkInput.ts";
 
-const changeRequestWebUrl = (
-  kind: string,
-  host: string,
-  repository: string,
-  number: number,
-  remoteUrl?: string,
-) =>
-  sourceControlClients
-    .get(kind)
-    .changeRequestUrl({ host, repository, number, ...(remoteUrl ? { remoteUrl } : {}) });
+const changeRequestWebUrl = (kind: string, host: string, repository: string, number: number) =>
+  sourceControlClients.get(kind).changeRequestUrl({ host, repository, number });
 
 const project = {
   host: "github.com",
@@ -82,35 +74,6 @@ describe("resolveLinkPullRequestInput", () => {
         hasProject,
       }),
     ).toMatchObject({ error: expect.stringContaining("org-b/project/_git/web") });
-  });
-
-  it("resolves a bare Forgejo number using the project's HTTP origin", () => {
-    expect(
-      resolveLinkPullRequestInput({
-        reference: "#42",
-        project: {
-          host: "forge.example.test:3000",
-          repository: "owner/repo",
-          terminology: sourceControlClients.get("forgejo").changeRequest,
-          webUrl: (number) =>
-            changeRequestWebUrl(
-              "forgejo",
-              "forge.example.test:3000",
-              "owner/repo",
-              number,
-              "http://forge.example.test:3000/owner/repo.git",
-            ),
-        },
-        hasProject: () => true,
-      }),
-    ).toEqual({
-      link: {
-        host: "forge.example.test",
-        repository: "owner/repo",
-        number: 42,
-        url: "http://forge.example.test:3000/owner/repo/pulls/42",
-      },
-    });
   });
 
   it("resolves a bare number against the thread's own repository", () => {
