@@ -253,6 +253,38 @@ it.live("uses remote names only for cross-project checkouts with matching folder
   ),
 );
 
+it.live(
+  "remembers a cross-project checkout's own branch even when the owner defines a layout",
+  () =>
+    withState((state) =>
+      Effect.gen(function* () {
+        const { fileSystem, path, run, repository } = yield* fixture;
+        state.workspaceRoot = yield* repository("owner");
+        const sibling = yield* repository("sibling");
+        state.otherProjectRoots = [sibling];
+        yield* fileSystem.writeFileString(
+          path.join(state.workspaceRoot, "t3.json"),
+          JSON.stringify({ worktreeLayout: { create: "exit 1" } }),
+        );
+        const { taskFolder } = yield* create("feature", tracked(sibling));
+        const checkout = path.join(taskFolder.root, "sibling");
+        yield* run(checkout, "switch", "-c", "separate");
+        const taskFolders = yield* TaskFolders.TaskFolders;
+        const removal = yield* taskFolders.remove({
+          root: taskFolder.root,
+          resumeBranch: "feature",
+          force: false,
+          forget: false,
+          projectCommands: "permitted",
+        });
+        assert.include(removal.removed, checkout);
+        const git = yield* GitVcsDriver.GitVcsDriver;
+        const saved = yield* git.findSavedWorktreeHead({ cwd: sibling, path: checkout });
+        assert.equal(saved?.refName, "separate");
+      }),
+    ),
+);
+
 it.live("keeps a Git project and its sibling repository side by side", () =>
   withState((state) =>
     Effect.gen(function* () {

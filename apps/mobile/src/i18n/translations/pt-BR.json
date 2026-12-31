@@ -8560,8 +8560,6 @@
   "819793887129e2cd": "Branch base padrão",
   "bb45f1f3e73b1a88": "Misto",
   "b99d3debbb57e82a": ["Fazer checkout em ", ["environment"]],
-  "2106e53916e4718f": "Branch base padrão",
-  "ba2b73102422ccbd": "Threads em um novo worktree começam a partir deste branch. Deixe vazio para usar o padrão do repositório.",
   "836db33a7a8ec6b2": "Selecione um branch que ainda não tenha checkout. Um branch remoto recebe checkout como um branch local que o rastreia.",
   "7d38195a58e94ccd": "Muda para fazer checkout de um branch em um worktree",
   "cfd86e0367674389": "Fazer checkout em um worktree"

@@ -765,19 +765,24 @@ const make = Effect.gen(function* () {
     const tracked = classified.filter(
       (folder) => folder.git && !folder.submodule && folder.path !== projectRoot,
     );
-    const requested = new Set(input.repositories?.map(({ path: folder }) => path.resolve(folder)));
-    if (
-      [...requested].some(
-        (folder) => folder !== projectRoot && !classified.some((entry) => entry.path === folder),
-      )
-    ) {
+    const requestedPaths =
+      input.repositories?.map(({ path: folder }) => path.resolve(folder)) ?? [];
+    const registered = [projectRoot, ...classified.map((folder) => folder.path)];
+    const localPath = (folder: string) => registered.find((entry) => sameFolder(entry, folder));
+    if (requestedPaths.some((folder) => localPath(folder) === undefined)) {
       const local = new Set(tracked.map((folder) => folder.path));
       const shells = yield* projects
         .listShells()
         .pipe(Effect.mapError(fail("plan", "Could not read projects")));
-      const others = yield* otherProjectFolders(shells, projectRoot, requested).pipe(
+      const others = yield* otherProjectFolders(shells, projectRoot, new Set(requestedPaths)).pipe(
         Effect.provideService(FileSystem.FileSystem, fileSystem),
         Effect.provideService(Path.Path, path),
+      );
+      const requested = new Set(
+        requestedPaths.map(
+          (folder) =>
+            localPath(folder) ?? others.keys().find((entry) => sameFolder(entry, folder)) ?? folder,
+        ),
       );
       if (yield* isRepository(projectRoot)) requested.add(projectRoot);
       const repositories: ProjectTrackedFolder[] = [];
@@ -1165,7 +1170,8 @@ const make = Effect.gen(function* () {
     // A project's own layout command rebuilds every checkout on the thread's branch.
     const resumeBranch =
       input.resumeBranch !== undefined &&
-      (yield* worktreeLayout(taskFolder.projectRoot))?.create === undefined
+      (taskFolder.anchor === null ||
+        (yield* worktreeLayout(taskFolder.projectRoot))?.create === undefined)
         ? input.resumeBranch
         : undefined;
     // The project's own teardown goes first; what it leaves is removed below as usual. Only when

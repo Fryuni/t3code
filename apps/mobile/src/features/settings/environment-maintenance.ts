@@ -1,3 +1,4 @@
+import { newerForkRelease } from "@t3tools/client-runtime/update-servers";
 import {
   AuthEnvironmentMaintainScope,
   sessionGrantsScope,
@@ -7,7 +8,6 @@ import {
   CLI_RELEASES_PAGE_URL,
   cliReleaseChannelOf,
   cliReleaseIndexPageUrl,
-  cliReleaseTagVersion,
   cliReleasesPageUrl,
   newestCliReleaseVersion,
 } from "@t3tools/shared/cliRelease";
@@ -55,9 +55,12 @@ export async function findEnvironmentUpdate(
       signal,
     );
     const { tag_name } = decodeRelease(await response.json());
-    const version = cliReleaseTagVersion(tag_name);
-    if (version === undefined) throw new Error(`The latest release '${tag_name}' is not T3 Code.`);
-    return compareSemverVersions(version, currentVersion) > 0 ? version : null;
+    const version = newerForkRelease(currentVersion, tag_name);
+    if (version === undefined)
+      throw new Error(
+        (await getMessages())(msg`No ${{ channel: releaseRepository }} release was found.`),
+      );
+    return version;
   }
   const channel = cliReleaseChannelOf(currentVersion);
   // Public release pages avoid the anonymous API quota shared by devices on the same network.

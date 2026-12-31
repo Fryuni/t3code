@@ -18,6 +18,10 @@ the launch. Retain the checkout record through whole-folder cleanup so resume re
 all explicitly selected repositories, even those the owner does not track. Keep
 upstream's optional discovery and restore rules for ordinary task folders.
 
+Use upstream's platform-aware folder comparison (d0b4ed1e46) before classifying a
+selection as cross-project. Keep each checkout's HEAD for recovery even if the
+owner defines a layout command, since that command never runs for this layout.
+
 Never let Git walk up from the plain parent into an enclosing repository for status,
 branch sync, actions or checkpoints. Preserve branch and path when metadata is
 unavailable, and allow turn diffs independently of path access. Rewind needs an absent

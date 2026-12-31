@@ -1,6 +1,8 @@
+import type { ServerConfig } from "@t3tools/contracts/server";
 import type { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
 import {
   isNullableProjectSettingsOverride,
+  PROJECT_SCOPED_SERVER_SETTING_KEYS,
   type ProjectScopedServerSettingKey,
   type ProjectSettingsOverrides,
   type ServerSettings,
@@ -9,7 +11,10 @@ import {
 import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
 import * as Equal from "effect/Equal";
 
-import { projectWorktreeCleanupOverride } from "./worktreeCleanupSettings.ts";
+import {
+  environmentWorktreeCleanupPatch,
+  projectWorktreeCleanupOverride,
+} from "./worktreeCleanupSettings.ts";
 
 const MODEL_SELECTION_KEYS: ReadonlySet<string> = new Set<ProjectScopedServerSettingKey>([
   "defaultModelSelection",
@@ -57,6 +62,75 @@ export function patchProjectOverrides(
         : { ...base, ...value };
   }
   return next as ProjectSettingsOverrides;
+}
+
+interface MobileSettingsTarget {
+  readonly projectId: ProjectId | null;
+  readonly environment: {
+    readonly environmentId: EnvironmentId;
+    readonly serverConfig: Pick<ServerConfig, "settings" | "environment">;
+  };
+}
+
+export function supportsProjectBaseBranch({ environment }: MobileSettingsTarget) {
+  return environment.serverConfig.environment.capabilities.projectSettingsOverrides === true;
+}
+
+export function uniformProjectBaseBranch(targets: readonly MobileSettingsTarget[]) {
+  const branch = ({ projectId, environment }: MobileSettingsTarget) =>
+    projectId === null
+      ? ""
+      : (environment.serverConfig.settings.projectSettingsOverrides[projectId]
+          ?.defaultThreadBaseBranch ?? "");
+  const first = targets[0] ? branch(targets[0]) : "";
+  return targets.every((target) => branch(target) === first) ? first : null;
+}
+
+export function withProjectBaseBranch(current: ProjectSettingsOverrides, branch: string | null) {
+  const trimmed = branch?.trim();
+  const { defaultThreadBaseBranch: _previous, ...rest } = current;
+  if (trimmed) return { ...rest, defaultThreadBaseBranch: trimmed };
+  return Object.keys(rest).length === 0 ? null : rest;
+}
+
+export function planMobileScopedSettingsPatch(
+  targets: readonly MobileSettingsTarget[],
+  projectSelected: boolean,
+  {
+    defaultThreadBaseBranch,
+    ...patch
+  }: ServerSettingsPatch & { readonly defaultThreadBaseBranch?: string },
+): ReadonlyArray<{ readonly environmentId: EnvironmentId; readonly patch: ServerSettingsPatch }> {
+  if (!projectSelected) {
+    if (defaultThreadBaseBranch !== undefined) return [];
+    return targets.map((target) => ({
+      environmentId: target.environment.environmentId,
+      patch: environmentWorktreeCleanupPatch(target.environment.serverConfig.settings, patch),
+    }));
+  }
+  if (
+    Object.keys(patch).some(
+      (key) => !PROJECT_SCOPED_SERVER_SETTING_KEYS.includes(key as ProjectScopedServerSettingKey),
+    )
+  )
+    return [];
+  const writes = new Map<EnvironmentId, Record<string, ProjectSettingsOverrides | null>>();
+  for (const target of targets) {
+    const { environment, projectId } = target;
+    if (projectId === null) continue;
+    if (defaultThreadBaseBranch !== undefined && !supportsProjectBaseBranch(target)) continue;
+    const overrides = writes.get(environment.environmentId) ?? {};
+    const next = patchProjectOverrides(environment.serverConfig.settings, projectId, patch);
+    overrides[projectId] =
+      defaultThreadBaseBranch === undefined
+        ? next
+        : withProjectBaseBranch(next, defaultThreadBaseBranch);
+    writes.set(environment.environmentId, overrides);
+  }
+  return [...writes].map(([environmentId, projectSettingsOverrides]) => ({
+    environmentId,
+    patch: { projectSettingsOverrides },
+  }));
 }
 
 export function scopedSettingsAreMixed(

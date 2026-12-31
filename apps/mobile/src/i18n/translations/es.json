@@ -8596,8 +8596,6 @@
   "819793887129e2cd": "Rama base predeterminada",
   "bb45f1f3e73b1a88": "Mixto",
   "b99d3debbb57e82a": ["Hacer checkout en ", ["environment"]],
-  "2106e53916e4718f": "Rama base predeterminada",
-  "ba2b73102422ccbd": "Los hilos en un nuevo worktree parten de esta rama. Déjala vacía para usar la predeterminada del repositorio.",
   "836db33a7a8ec6b2": "Selecciona una rama que no tenga ya un checkout. Una rama remota se extrae como una rama local que la sigue.",
   "7d38195a58e94ccd": "Cambia a hacer checkout de una rama en un worktree",
   "cfd86e0367674389": "Hacer checkout en un worktree"

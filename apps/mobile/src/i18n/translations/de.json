@@ -8756,8 +8756,6 @@
   "819793887129e2cd": "Standard-Basis-Branch",
   "bb45f1f3e73b1a88": "Gemischt",
   "b99d3debbb57e82a": ["Auf ", ["environment"], " auschecken"],
-  "2106e53916e4718f": "Standard-Basis-Branch",
-  "ba2b73102422ccbd": "Neue Worktree-Threads starten von diesem Branch. Leer lassen, um den Standard des Repositorys zu verwenden.",
   "836db33a7a8ec6b2": "Wähle einen Branch, der noch nicht ausgecheckt ist. Ein Remote-Branch wird als lokaler Branch ausgecheckt, der ihn verfolgt.",
   "7d38195a58e94ccd": "Wechselt zum Auschecken eines Branches in einem Worktree",
   "cfd86e0367674389": "In Worktree auschecken"

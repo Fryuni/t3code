@@ -1,13 +1,29 @@
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type { ExecutionEnvironmentCapabilities } from "@t3tools/contracts/environment";
 import type { ServerConfig } from "@t3tools/contracts/server";
-import { cliReleaseChannelOf, shortReleaseVersion } from "@t3tools/shared/cliRelease";
+import {
+  cliReleaseChannelOf,
+  cliReleaseTagVersion,
+  shortReleaseVersion,
+} from "@t3tools/shared/cliRelease";
 import { compareSemverVersions } from "@t3tools/shared/semver";
 import { mSource, msg, part, plural, type M } from "gt-i18n";
 
 import { managedNightlyDeniedMessage, managedUpdatesDenial } from "./contractLabels.ts";
 import type { EnvironmentPresentation } from "./connection/presentation.ts";
 import { refusedUpdateReason, type ServerUpdateState } from "./state/server.ts";
+
+export interface ReleaseCheckServer {
+  readonly serverVersion: string;
+  readonly releaseRepository?: string | undefined;
+}
+
+/** A fork's latest tag is its only target, regardless of upstream release channels. */
+export function newerForkRelease(currentVersion: string, tag: string) {
+  const version = cliReleaseTagVersion(tag);
+  if (version === undefined) return undefined;
+  return compareSemverVersions(version, currentVersion) > 0 ? version : null;
+}
 
 interface ManagedConfig {
   readonly managedPolicy?: ServerConfig["managedPolicy"];

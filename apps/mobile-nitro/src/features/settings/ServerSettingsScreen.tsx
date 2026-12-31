@@ -8,7 +8,11 @@ import {
 } from "@t3tools/client-runtime/state/shared-settings";
 import { managedRuntimeModeDenial } from "@t3tools/client-runtime/contract-labels";
 import type { ModelSettingKey } from "@t3tools/client-runtime/settings-models";
-import { scopedSettingsAreMixed } from "@t3tools/client-runtime/scoped-settings";
+import {
+  scopedSettingsAreMixed,
+  supportsProjectBaseBranch,
+  uniformProjectBaseBranch,
+} from "@t3tools/client-runtime/scoped-settings";
 import { settingSwitch } from "@t3tools/client-runtime/scoped-switch";
 import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
 import {
@@ -25,6 +29,7 @@ import type { RuntimeMode } from "@t3tools/contracts/providerPolicy";
 import {
   type AgentFeedbackMode,
   type ProjectScopedServerSettingKey,
+  type ProjectSettingsOverrides,
   type ResponseStreamingMode,
   type ServerSettings,
   type ServerSettingsPatch,
@@ -57,6 +62,7 @@ import { alert, dismissKeyboard, prompt } from "../../ui/uikit.ts";
 import { MERGE_METHOD_LABELS } from "../pull-requests/pullRequestPresentation.ts";
 import {
   ChoiceMenuRow,
+  FieldRow,
   Note,
   ScopedToggleRow,
   SETTINGS_SECTION_GAP,
@@ -104,7 +110,7 @@ export const SERVER_SETTINGS_TITLES: Record<ServerSettingsPage, string | Msg> = 
   maintenance: msg("Maintenance"),
 };
 
-const PAGE_PROJECT_KEYS: Record<ServerSettingsPage, readonly ProjectScopedServerSettingKey[]> = {
+const PAGE_PROJECT_KEYS: Record<ServerSettingsPage, readonly (keyof ProjectSettingsOverrides)[]> = {
   threads: [
     "defaultModelSelection",
     "defaultThreadEnvMode",
@@ -127,6 +133,7 @@ const PAGE_PROJECT_KEYS: Record<ServerSettingsPage, readonly ProjectScopedServer
     "defaultAutoPull",
   ],
   worktrees: [
+    "defaultThreadBaseBranch",
     "worktreeCleanup",
     "newWorktreesStartFromOrigin",
     "worktreeSubmodules",
@@ -431,6 +438,7 @@ export function ServerSettingsScreen() {
   const texts = useWorktreeTexts({
     targetsKey,
     saved: {
+      defaultThreadBaseBranch: uniformProjectBaseBranch(displayTargets),
       worktreesDirectory: uniformMobileSetting(displayTargets, "worktreesDirectory"),
       branchNamePrefix: uniformMobileSetting(displayTargets, "branchNamePrefix"),
       branchNameInstructions: uniformMobileSetting(displayTargets, "branchNameInstructions"),
@@ -438,6 +446,7 @@ export function ServerSettingsScreen() {
     write,
   });
 
+  const baseBranch = texts.field("defaultThreadBaseBranch");
   const clearProjectOverrides = () => {
     if (writeInFlight.current || !canWrite) return;
     texts.discard();
@@ -512,9 +521,11 @@ export function ServerSettingsScreen() {
 
   const hasProjectOverrides =
     projectSelected &&
-    targets.some((target) =>
-      PAGE_PROJECT_KEYS[page].some((key) => target.sources[key] === "project"),
-    );
+    targets.some(({ projectId, environment }) => {
+      if (projectId === null) return false;
+      const overrides = environment.serverConfig.settings.projectSettingsOverrides[projectId];
+      return PAGE_PROJECT_KEYS[page].some((key) => overrides?.[key] !== undefined);
+    });
 
   const autoSettleTargets = resolveMobileSettingsTargets(
     selectedTargets.filter(supportsSharedSettingsSync),
@@ -1026,6 +1037,17 @@ export function ServerSettingsScreen() {
               title={m(msg("New worktrees"))}
               footer={m(msg("Uses your local branch if the remote one is missing."))}
             >
+              {projectSelected && targets.every(supportsProjectBaseBranch) ? (
+                <FieldRow
+                  key={baseBranch.fieldKey}
+                  label={m(msg("Default base branch"))}
+                  defaultValue={baseBranch.text}
+                  placeholder={baseBranch.mixed ? m(msg("Mixed")) : m(msg("Repository default"))}
+                  verbatim
+                  disabled={pending || !canWrite}
+                  onChange={baseBranch.setText}
+                />
+              ) : null}
               {switchRow(
                 "newWorktreesStartFromOrigin",
                 "arrow.triangle.branch",

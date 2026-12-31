@@ -9238,8 +9238,6 @@
   "819793887129e2cd": "Domyślna gałąź bazowa",
   "bb45f1f3e73b1a88": "Mieszane",
   "b99d3debbb57e82a": ["Checkout na ", ["environment"]],
-  "2106e53916e4718f": "Domyślna gałąź bazowa",
-  "ba2b73102422ccbd": "Nowe wątki w worktree zaczynają od tej gałęzi. Zostaw puste, aby użyć domyślnej gałęzi repozytorium.",
   "836db33a7a8ec6b2": "Wybierz gałąź, która nie jest jeszcze w checkoucie. Gałąź zdalna zostanie pobrana jako lokalna gałąź, która ją śledzi.",
   "7d38195a58e94ccd": "Przełącza na checkout gałęzi w worktree",
   "cfd86e0367674389": "Checkout w worktree"

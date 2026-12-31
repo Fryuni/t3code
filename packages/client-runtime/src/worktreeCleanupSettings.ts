@@ -135,7 +135,7 @@ export function describeWorktreeCleanup(
     readonly projectId: ProjectId | null;
     readonly settings: ServerSettings;
     readonly sources: Pick<ProjectSettingSources, "worktreeCleanup">;
-    readonly capabilities: ExecutionEnvironmentCapabilities;
+    readonly capabilities: ExecutionEnvironmentCapabilities | undefined;
   }>,
 ) {
   const first = targets[0];
@@ -145,7 +145,7 @@ export function describeWorktreeCleanup(
       ? (settings.worktreeCleanup?.mode ?? "inherit")
       : "inherit";
   const every = (capability: keyof ExecutionEnvironmentCapabilities) =>
-    targets.every(({ capabilities }) => capabilities[capability] === true);
+    targets.every(({ capabilities }) => capabilities?.[capability] === true);
   const rules = resolveWorktreeCleanup(first.settings, null);
   const others = targets.slice(1).map(({ settings }) => resolveWorktreeCleanup(settings, null));
   const mode = modeOf(first);

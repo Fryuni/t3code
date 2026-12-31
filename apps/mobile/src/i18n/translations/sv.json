@@ -8362,8 +8362,6 @@
   "819793887129e2cd": "Standardbasgren",
   "bb45f1f3e73b1a88": "Blandat",
   "b99d3debbb57e82a": ["Checka ut på ", ["environment"]],
-  "2106e53916e4718f": "Standardbasgren",
-  "ba2b73102422ccbd": "Trådar i en ny worktree startar från den här grenen. Lämna tomt för att använda repots standard.",
   "836db33a7a8ec6b2": "Välj en gren som inte redan är utcheckad. En fjärrgren checkas ut som en lokal gren som spårar den.",
   "7d38195a58e94ccd": "Byter till att checka ut en gren i en worktree",
   "cfd86e0367674389": "Checka ut i en worktree"

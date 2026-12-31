@@ -13,7 +13,10 @@ import {
 } from "@t3tools/contracts/settings";
 import type { T3ProjectFile } from "@t3tools/contracts/t3ProjectFile";
 import type { EnvironmentConnectionPhase } from "@t3tools/client-runtime/connection";
-import { patchProjectOverrides } from "@t3tools/client-runtime/scoped-settings";
+import {
+  patchProjectOverrides,
+  withProjectBaseBranch,
+} from "@t3tools/client-runtime/scoped-settings";
 import {
   createSettingsSaveQueue,
   droppedSettingKeys,
@@ -383,14 +386,10 @@ export function planProjectDefaultThreadBaseBranchPatch(
   branch: string | null,
   m: M = mSource,
 ) {
-  const trimmed = branch?.trim() ?? "";
   const serverWrites =
     scope.kind === "project" || scope.kind === "checkout"
       ? projectOverrideWrites(scope, environments, (settings, projectId) => {
-          const current = settings.projectSettingsOverrides[projectId] ?? {};
-          const { defaultThreadBaseBranch: _previous, ...rest } = current;
-          const next = trimmed.length > 0 ? { ...rest, defaultThreadBaseBranch: trimmed } : rest;
-          return Object.keys(next).length === 0 ? null : next;
+          return withProjectBaseBranch(settings.projectSettingsOverrides[projectId] ?? {}, branch);
         })
       : [];
   return {

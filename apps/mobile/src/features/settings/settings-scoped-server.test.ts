@@ -5,7 +5,6 @@ import { describe, expect, it } from "vite-plus/test";
 import type { SettingsTarget } from "./settings-environment-filter";
 import {
   managedSettingReason,
-  planMobileProjectOverridePatch,
   planMobileScopedSettingsClear,
   planMobileScopedSettingsPatch,
   resolveMobileSettingsTargets,
@@ -140,19 +139,26 @@ describe("mobile project settings scope", () => {
     );
 
     expect(targets[0]?.overrides.defaultThreadBaseBranch).toBe("dev");
-    expect(planMobileProjectOverridePatch(targets, { defaultThreadBaseBranch: "release" })).toEqual(
-      [
-        {
-          environmentId: firstId,
-          patch: {
-            projectSettingsOverrides: {
-              [firstProject]: { defaultAutoPull: true, defaultThreadBaseBranch: "release" },
+    expect(
+      planMobileScopedSettingsPatch(targets, true, {
+        defaultThreadBaseBranch: " release ",
+        branchNamePrefix: "next",
+      }),
+    ).toEqual([
+      {
+        environmentId: firstId,
+        patch: {
+          projectSettingsOverrides: {
+            [firstProject]: {
+              defaultAutoPull: true,
+              defaultThreadBaseBranch: "release",
+              branchNamePrefix: "next",
             },
           },
         },
-      ],
-    );
-    expect(planMobileScopedSettingsClear(targets, ["defaultThreadBaseBranch"])).toEqual([
+      },
+    ]);
+    expect(planMobileScopedSettingsPatch(targets, true, { defaultThreadBaseBranch: "" })).toEqual([
       {
         environmentId: firstId,
         patch: { projectSettingsOverrides: { [firstProject]: { defaultAutoPull: true } } },
@@ -172,7 +178,9 @@ describe("mobile project settings scope", () => {
       [legacy],
       [{ environmentId: firstId, id: firstProject }],
     );
-    expect(planMobileProjectOverridePatch(targets, { defaultThreadBaseBranch: "dev" })).toEqual([]);
+    expect(
+      planMobileScopedSettingsPatch(targets, true, { defaultThreadBaseBranch: "dev" }),
+    ).toEqual([]);
   });
 });
 

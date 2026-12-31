@@ -8616,8 +8616,6 @@
   "819793887129e2cd": "Branche de base par défaut",
   "bb45f1f3e73b1a88": "Mixte",
   "b99d3debbb57e82a": ["Faire un checkout sur ", ["environment"]],
-  "2106e53916e4718f": "Branche de base par défaut",
-  "ba2b73102422ccbd": "Les fils dans un nouveau worktree partent de cette branche. Laissez vide pour utiliser celle du dépôt par défaut.",
   "836db33a7a8ec6b2": "Sélectionnez une branche qui n’est pas déjà extraite. Une branche distante est extraite comme une branche locale qui la suit.",
   "7d38195a58e94ccd": "Passe au checkout d’une branche dans un worktree",
   "cfd86e0367674389": "Faire un checkout dans un worktree"

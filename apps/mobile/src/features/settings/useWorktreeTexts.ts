@@ -8,7 +8,11 @@ import {
 import type { ServerSettingsPatch } from "@t3tools/contracts/settings";
 import { useEffect, useEffectEvent, useState } from "react";
 
-export type WorktreeTextKey = "branchNamePrefix" | "branchNameInstructions" | "worktreesDirectory";
+export type WorktreeTextKey =
+  | "defaultThreadBaseBranch"
+  | "branchNamePrefix"
+  | "branchNameInstructions"
+  | "worktreesDirectory";
 
 /** The page's text fields, saved together from the header or on leaving the page. */
 export function useWorktreeTexts(props: {

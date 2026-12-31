@@ -3,7 +3,11 @@ import { ENVIRONMENT_MACHINE_SYMBOLS } from "../../components/EnvironmentMachine
 import { msg, T, useGT, useMessages, Var, type Msg } from "gt-react-native";
 import { useNavigation } from "@react-navigation/native";
 import { SettingsRow } from "./components/SettingsRow";
-import { scopedSettingsAreMixed } from "@t3tools/client-runtime/scoped-settings";
+import {
+  scopedSettingsAreMixed,
+  supportsProjectBaseBranch,
+  uniformProjectBaseBranch,
+} from "@t3tools/client-runtime/scoped-settings";
 import {
   CUSTOM_WRITING_PLACEHOLDER,
   REVIEW_GUIDE_INSTRUCTIONS_PLACEHOLDER,
@@ -26,7 +30,8 @@ import {
 } from "@t3tools/contracts/settings";
 import { readEnvironmentScope } from "../../state/session";
 import { ScreenScrollView as ScrollView } from "../../components/ui/ScreenScrollView";
-import { AppTextInput, AppText as Text } from "../../components/ui/AppText";
+import { ListInputRow } from "../../components/ui/ListInputRow";
+import { AppText as Text } from "../../components/ui/AppText";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { serverEnvironment } from "../../state/server";
 import { useRef, useState } from "react";
@@ -71,7 +76,6 @@ import { useScopedSettingsTargets } from "./useScopedSettingsTargets";
 import { useSettingsWriter } from "./useSettingsWriter";
 import {
   managedSettingReason,
-  planMobileProjectOverridePatch,
   planMobileScopedSettingsClear,
   planServerSettingsWrites,
   uniformMobileSetting,
@@ -338,6 +342,7 @@ function ServerSettingsDetail(props: { readonly page: SettingsPage }) {
   const texts = useWorktreeTexts({
     targetsKey,
     saved: {
+      defaultThreadBaseBranch: uniformProjectBaseBranch(displayTargets),
       worktreesDirectory: uniformMobileSetting(displayTargets, "worktreesDirectory"),
       branchNamePrefix: uniformMobileSetting(displayTargets, "branchNamePrefix"),
       branchNameInstructions: uniformMobileSetting(displayTargets, "branchNameInstructions"),
@@ -345,7 +350,7 @@ function ServerSettingsDetail(props: { readonly page: SettingsPage }) {
     write,
   });
 
-  const writeProjectOverrides = (plan: Parameters<typeof runWrites>[0]) => {
+  const clearProjectOverrides = () => {
     if (
       writeInFlight.current ||
       !targets.every((target) =>
@@ -355,23 +360,16 @@ function ServerSettingsDetail(props: { readonly page: SettingsPage }) {
       return;
     texts.discard();
 
-    void runWrites(plan, () => {
-      // Resending a draft over these pre-clear targets would undo the clear.
-      queuedPatch.current?.settle(false);
-      queuedPatch.current = null;
-    });
-  };
-  const clearProjectOverrides = () =>
-    writeProjectOverrides((current) =>
-      planMobileScopedSettingsClear(current, PAGE_PROJECT_KEYS[props.page]),
-    );
-  const writeDefaultBaseBranch = (branch: string | null) => {
-    writeProjectOverrides((current) =>
-      branch === null
-        ? planMobileScopedSettingsClear(current, ["defaultThreadBaseBranch"])
-        : planMobileProjectOverridePatch(current, { defaultThreadBaseBranch: branch }),
+    void runWrites(
+      (current) => planMobileScopedSettingsClear(current, PAGE_PROJECT_KEYS[props.page]),
+      () => {
+        // Resending a draft over these pre-clear targets would undo the clear.
+        queuedPatch.current?.settle(false);
+        queuedPatch.current = null;
+      },
     );
   };
+  const baseBranch = texts.field("defaultThreadBaseBranch");
   const disabled = !canWriteSettings || pendingWrites > 0 || !hasConnectedSelection;
   const managed = (...keys: string[]) => managedSettingReason(targets, keys, m);
   // A locked row keeps its explanation and says who manages it.
@@ -794,20 +792,14 @@ function ServerSettingsDetail(props: { readonly page: SettingsPage }) {
                   title={gt`New worktrees`}
                   footer={gt`Uses your local branch if the remote one is missing.`}
                 >
-                  {projectSelected ? (
-                    <DefaultBaseBranchField
-                      key={targetsKey}
-                      value={
-                        displayTargets.every(
-                          (target) =>
-                            target.overrides.defaultThreadBaseBranch ===
-                            reference.overrides.defaultThreadBaseBranch,
-                        )
-                          ? (reference.overrides.defaultThreadBaseBranch ?? "")
-                          : null
-                      }
+                  {projectSelected && targets.every(supportsProjectBaseBranch) ? (
+                    <ListInputRow
+                      label={gt`Default base branch`}
+                      keyboard="verbatim"
+                      value={baseBranch.text}
+                      onChangeText={baseBranch.setText}
+                      placeholder={baseBranch.mixed ? gt`Mixed` : gt`Repository default`}
                       disabled={disabled}
-                      onChange={writeDefaultBaseBranch}
                     />
                   ) : null}
                   <ScopedSwitchRow
@@ -1006,53 +998,6 @@ function ServerSettingsDetail(props: { readonly page: SettingsPage }) {
         />
       )}
     </SettingsScreen>
-  );
-}
-
-/**
- * Project-only text field; `value` is null when the selected checkouts disagree. Key it on the
- * selected targets so text typed for one project is never saved to the next one picked.
- */
-function DefaultBaseBranchField(props: {
-  readonly value: string | null;
-  readonly disabled: boolean;
-  readonly onChange: (branch: string | null) => void;
-}) {
-  const gt = useGT();
-  const edited = useRef(false);
-  return (
-    <View className="gap-2 p-4">
-      <View className="android:gap-1">
-        <Text className="text-lg text-foreground android:text-base">
-          <T>Default base branch</T>
-        </Text>
-        <Text className="text-sm text-foreground-muted">
-          <T>
-            New worktree threads start from this branch. Leave it empty to use the repository
-            default.
-          </T>
-        </Text>
-      </View>
-      <AppTextInput
-        key={props.value}
-        accessibilityLabel={gt`Default base branch`}
-        onChangeText={() => {
-          edited.current = true;
-        }}
-        defaultValue={props.value ?? ""}
-        placeholder={props.value === null ? gt`Mixed` : gt`Repository default`}
-        editable={!props.disabled}
-        autoCapitalize="none"
-        autoCorrect={false}
-        className="min-h-10 rounded-xl px-3 py-2 text-base text-foreground"
-        onEndEditing={(event) => {
-          const value = event.nativeEvent.text.trim();
-          if (!props.disabled && edited.current && value !== props.value)
-            props.onChange(value.length > 0 ? value : null);
-          edited.current = false;
-        }}
-      />
-    </View>
   );
 }
 

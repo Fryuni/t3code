@@ -8110,8 +8110,6 @@
   "819793887129e2cd": "Default base branch",
   "bb45f1f3e73b1a88": "Mixed",
   "b99d3debbb57e82a": ["Check out on ", ["environment"]],
-  "2106e53916e4718f": "Default base branch",
-  "ba2b73102422ccbd": "New worktree threads start from this branch. Leave it empty to use the repository default.",
   "836db33a7a8ec6b2": "Select a branch that is not already checked out. A remote branch is checked out as a local branch that tracks it.",
   "7d38195a58e94ccd": "Switches to checking out a branch in a worktree",
   "cfd86e0367674389": "Check out in worktree"

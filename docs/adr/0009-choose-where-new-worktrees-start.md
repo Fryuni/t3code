@@ -18,4 +18,6 @@ the first result per ref kind. Drop each customization when upstream provides it
 
 Upstream `0c1bd6318d` now shares repository default selection and preserves a
 chosen base when Auto balance cannot read refs. Use both. Only new branches
-inherit a base when changing machines.
+inherit a base when changing machines. Both mobile clients use upstream's
+worktree text drafts so saving or clearing the project base preserves other
+edits on the page.
