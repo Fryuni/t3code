@@ -37,7 +37,7 @@ export const WORKTREE_KEEP_WHEN: Readonly<
   },
 };
 
-export function effectiveKeepWhen(rules: WorktreeCleanupRules): keyof typeof WORKTREE_KEEP_WHEN {
+function effectiveKeepWhen(rules: WorktreeCleanupRules): keyof typeof WORKTREE_KEEP_WHEN {
   return rules.worktreeDiscardLocalChanges ? "never" : rules.worktreeKeepWhen;
 }
 
