@@ -15,3 +15,9 @@ SHA in setup progress and warn on fallback to a local base. Rank exact names ahe
 partial matches across all ref segments before pagination, preserving upstream order
 within each group and the unfiltered fast path. Existing-branch lookup requests only
 the first result per ref kind. Drop each customization when upstream provides it.
+
+Upstream `0c1bd6318d` now shares repository default selection and preserves a
+chosen base when Auto balance cannot read refs. Use both. Only new branches
+inherit a base when changing machines. Both mobile clients use upstream's
+worktree text drafts so saving or clearing the project base preserves other
+edits on the page.

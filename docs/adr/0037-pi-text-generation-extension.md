@@ -5,3 +5,7 @@ Upstream `41d71e9a92` disables extensions for background tasks, excluding extens
 Probe registrations with `--list-models` to avoid starting session hooks. Match provider/model pairs against RPC discovery and fail closed until the restricted inventory is confirmed. Reject interactive dialogs even before the first RPC reply. Never dispatch an explicitly unsupported selection if no fallback qualifies.
 
 Replace this opt-in only with upstream support offering the same isolation or a Pi provider-only loading mode.
+
+Upstream `77cc786318` tracks models available without extensions for compaction.
+Keep that cache separate from the trusted extension inventory. A successful
+probe with an extension cannot establish that its models load without it.

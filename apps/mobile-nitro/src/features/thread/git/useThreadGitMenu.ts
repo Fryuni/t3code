@@ -337,7 +337,7 @@ export function useThreadGitMenu(input: {
       title: m(msg("Review changes")),
       icon: "text.bubble",
       disabled: !(isRepo || repositoriesOnly),
-      subtitle: repositoriesOnly ? m(msg("Turn diffs")) : m(msg("Turn diffs and worktree changes")),
+      subtitle: m(msg("Turn diffs and worktree changes")),
       onPress: () =>
         input.onOpenReview ? input.onOpenReview() : navigation.push("ThreadReview", threadRef),
     },

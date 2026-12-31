@@ -17,6 +17,7 @@
         ".github/scripts/pr-limits.cjs",
         ".github/scripts/test-delta.cjs",
         // Upstream workflow entry points remain available without enabling their jobs.
+        ".github/scripts/fork-archives.cjs",
         ".github/scripts/mirror-play-apk.cjs",
         ".github/scripts/mobile-*.cjs",
       ],

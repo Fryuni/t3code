@@ -1,3 +1,4 @@
+import type { ReleaseCheckServer } from "@t3tools/client-runtime/update-servers";
 import {
   errorDisplayMessage,
   MarkedText,
@@ -35,11 +36,6 @@ const asError = (cause: unknown) =>
       : translatableMessage(msg("Could not check for updates."))),
     cause,
   });
-
-interface ReleaseCheckServer {
-  readonly serverVersion: string;
-  readonly releaseRepository?: string | undefined;
-}
 
 /**
  * Looks up the newest T3 Code release for one environment. The atom is not

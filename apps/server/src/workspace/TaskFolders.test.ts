@@ -1,4 +1,5 @@
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
+import * as NodePath from "@effect/platform-node/NodePath";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 // oxlint-disable-next-line effecttsgo/node-builtin-import -- a clone needs a remote that never answers.
 import * as NodeHttp from "node:http";
@@ -250,6 +251,38 @@ it.live("uses remote names only for cross-project checkouts with matching folder
       );
     }),
   ),
+);
+
+it.live(
+  "remembers a cross-project checkout's own branch even when the owner defines a layout",
+  () =>
+    withState((state) =>
+      Effect.gen(function* () {
+        const { fileSystem, path, run, repository } = yield* fixture;
+        state.workspaceRoot = yield* repository("owner");
+        const sibling = yield* repository("sibling");
+        state.otherProjectRoots = [sibling];
+        yield* fileSystem.writeFileString(
+          path.join(state.workspaceRoot, "t3.json"),
+          JSON.stringify({ worktreeLayout: { create: "exit 1" } }),
+        );
+        const { taskFolder } = yield* create("feature", tracked(sibling));
+        const checkout = path.join(taskFolder.root, "sibling");
+        yield* run(checkout, "switch", "-c", "separate");
+        const taskFolders = yield* TaskFolders.TaskFolders;
+        const removal = yield* taskFolders.remove({
+          root: taskFolder.root,
+          resumeBranch: "feature",
+          force: false,
+          forget: false,
+          projectCommands: "permitted",
+        });
+        assert.include(removal.removed, checkout);
+        const git = yield* GitVcsDriver.GitVcsDriver;
+        const saved = yield* git.findSavedWorktreeHead({ cwd: sibling, path: checkout });
+        assert.equal(saved?.refName, "separate");
+      }),
+    ),
 );
 
 it.live("keeps a Git project and its sibling repository side by side", () =>
@@ -2005,6 +2038,104 @@ it.live.each([
           Effect.die(`nothing to recreate from ${path.relative(project, repositoryPath)}`),
       });
       assert.deepEqual((yield* taskFolders.find(taskFolder.root))?.repositories, []);
+    }),
+  ),
+);
+
+/** The service under Windows path rules: `C:\\` is a temporary folder that ignores letter case. */
+const withWindowsPaths = <A, E>(
+  state: TaskFoldersTestState,
+  test: Effect.Effect<A, E, TaskFolders.TaskFolders | TaskFolderStore.TaskFolderStore>,
+) =>
+  Effect.gen(function* () {
+    const fileSystem = yield* FileSystem.FileSystem;
+    const hostPath = yield* Path.Path;
+    const drive = yield* fileSystem.makeTempDirectoryScoped({ prefix: "t3-task-folders-drive-" });
+    const onDrive = (target: string) =>
+      /^c:\\/i.test(target)
+        ? hostPath.join(drive, ...target.slice(3).toLowerCase().split("\\"))
+        : target;
+    for (const name of ["shop", "shared"]) {
+      const gitDirectory = hostPath.join(drive, "demo", name, ".git");
+      yield* fileSystem.makeDirectory(gitDirectory, { recursive: true });
+      yield* fileSystem.writeFileString(
+        hostPath.join(gitDirectory, "head"),
+        "ref: refs/heads/main\n",
+      );
+    }
+    const windows = Layer.merge(
+      NodePath.layerWin32,
+      Layer.succeed(
+        FileSystem.FileSystem,
+        FileSystem.FileSystem.of({
+          ...fileSystem,
+          exists: (target) => fileSystem.exists(onDrive(target)),
+          stat: (target) => fileSystem.stat(onDrive(target)),
+          readDirectory: (target, options) => fileSystem.readDirectory(onDrive(target), options),
+          readFileString: (target, encoding) =>
+            fileSystem.readFileString(onDrive(target), encoding),
+        }),
+      ),
+    );
+    return yield* test.pipe(
+      Effect.provide(layerTaskFoldersWithGit(state).pipe(Layer.provide(windows))),
+    );
+  }).pipe(
+    Effect.provide(
+      GitVcsDriver.layer.pipe(
+        Layer.provideMerge(ServerConfig.layerTest(process.cwd(), { prefix: "t3-task-folders-" })),
+        Layer.provideMerge(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
+      ),
+    ),
+    Effect.scoped,
+  );
+
+it.live("plans a worktree for a tracked repository spelled in another case on Windows", () =>
+  withWindowsPaths(
+    { workspaceRoot: "C:\\demo\\Shop", trackedFolders: tracked("C:\\demo\\Shared"), thread: null },
+    Effect.gen(function* () {
+      const taskFolders = yield* TaskFolders.TaskFolders;
+      const plan = yield* taskFolders.plan({
+        projectId,
+        repositories: [{ path: "C:\\demo\\shared" }],
+      });
+      assert.deepEqual(plan?.repositories, [{ name: "Shared", path: "C:\\demo\\Shared" }]);
+    }),
+  ),
+);
+
+it.live("recognises a thread's repository spelled in another case on Windows", () =>
+  withWindowsPaths(
+    {
+      workspaceRoot: "C:\\demo\\Shop",
+      trackedFolders: tracked("C:\\demo\\Shared"),
+      thread: { worktreePath: "C:\\worktrees\\task\\Shop", branch: "feature" },
+    },
+    Effect.gen(function* () {
+      const taskFolders = yield* TaskFolders.TaskFolders;
+      yield* (yield* TaskFolderStore.TaskFolderStore).put({
+        root: "C:\\worktrees\\task",
+        projectId,
+        projectRoot: "C:\\demo\\Shop",
+        anchor: "C:\\demo",
+        projectPath: "C:\\worktrees\\task\\Shop",
+        projectIsWorktree: true,
+        repositories: [
+          {
+            name: "Shared",
+            repositoryPath: "C:\\demo\\Shared",
+            worktreePath: "C:\\worktrees\\task\\Shared",
+          },
+        ],
+      });
+      const add = (repositoryPath: string) =>
+        taskFolders.addRepository({ threadId, repositoryPath, startFromOrigin: false }).pipe(
+          Effect.flip,
+          Effect.map((error) => error.detail),
+        );
+      const saved = yield* add("C:\\demo\\Shared");
+      assert.equal(saved, "Shared already has a worktree in this thread.");
+      assert.equal(yield* add("C:\\demo\\shared"), saved);
     }),
   ),
 );

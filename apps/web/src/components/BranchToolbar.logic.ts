@@ -286,16 +286,6 @@ export function isBranchHoldCurrent(
 }
 
 /**
- * The base a New worktree thread gets without the user picking one. Only a listed ref qualifies:
- * during a clone the status names an unborn HEAD that no ref backs.
- */
-export function resolveDefaultWorktreeBaseBranch(
-  refs: ReadonlyArray<Pick<VcsRef, "name" | "isDefault" | "current">>,
-): string | null {
-  return (refs.find((ref) => ref.isDefault) ?? refs.find((ref) => ref.current))?.name ?? null;
-}
-
-/**
  * A new worktree's base: the project's default base branch, else the repository's. The project's
  * branch is kept even when refs omit it, so a wrong name fails visibly. Null while checking out an
  * existing branch: these defaults are usually checked out.
