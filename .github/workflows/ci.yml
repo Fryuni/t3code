@@ -121,7 +121,7 @@ jobs:
         run: python3 -B .github/scripts/stage-preview-bundle.test.py
 
       - name: Test workflow scripts
-        run: node --test .github/scripts/*.test.cjs
+        run: node --test .github/scripts/*.test.mjs .github/scripts/*.test.cjs
 
       - name: Test
         run: |

@@ -28,3 +28,8 @@ subagent and side-chat rules and settle scripts alone.
 
 On merge, retire each exception only when upstream covers it. In particular, waiting
 for the last open thread before running a settle script does not ensure cleanup.
+
+Upstream `ba0ec3c84d` supplies both mobile cleanup editors and their shared
+settings logic. Use those editors. Map **Never** to the separate flag only
+when every target supports it, and clear the flag on any other choice.
+Keep upstream's branch and commit recovery for removed worktrees.

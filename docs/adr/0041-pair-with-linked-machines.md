@@ -7,3 +7,7 @@ Use the same client pairing flow as **Connect to interact**. Only ask over healt
 Refresh the link list when returning to mobile settings because other devices’ changes are not pushed.
 
 When syncing upstream, reuse its permission checks, route validation and pairing limits. Drop this action when upstream offers equivalent batch pairing on all clients. Keep server-to-server linking and device pairing independent.
+
+Upstream `a3193c222b` supplies virtualized link lists and refresh on return.
+Use those lists on both mobile clients. The batch action pairs this device,
+so it remains separate from the command that links two servers.

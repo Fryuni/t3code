@@ -36,3 +36,8 @@ when upstream provides the same behavior.
   machine. Keep the reconnect grace period for displayed rows only.
 - An issue's update time can stay unchanged when labels change. Compare the
   two visible label names and colors as well as the total count.
+
+Upstream `e0c18a1e58` filters hidden threads out of Siri’s counts.
+Keep upstream's visible thread filtering. During reconnect, supply live phases
+when computing delegated work too. Correcting a parent row after aggregation
+cannot exclude a disconnected child on another machine.

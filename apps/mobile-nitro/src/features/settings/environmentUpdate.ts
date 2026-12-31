@@ -1,9 +1,12 @@
 import { createRuntimeCommand } from "@t3tools/client-runtime/state/runtime";
 import {
+  cliReleasesPageUrl,
+  cliReleaseTagVersion,
   CLI_RELEASES_PAGE_URL,
   cliReleaseChannelOf,
   cliReleaseIndexPageUrl,
 } from "@t3tools/shared/cliRelease";
+import { compareSemverVersions } from "@t3tools/shared/semver";
 import * as Effect from "effect/Effect";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientResponse from "effect/http/HttpClientResponse";
@@ -32,9 +35,20 @@ const get = (url: string, accept: string) =>
  * The RN app's release lookup: public release pages first, which avoid the anonymous API quota
  * shared by devices on one network, then the API index when the feed holds no release on the channel.
  */
-const findEnvironmentUpdate = Effect.fn("NitroSettings.findEnvironmentUpdate")(function* (
-  currentVersion: string,
-) {
+const findEnvironmentUpdate = Effect.fn("NitroSettings.findEnvironmentUpdate")(function* ({
+  serverVersion: currentVersion,
+  releaseRepository,
+}: ReleaseServer) {
+  if (releaseRepository !== undefined) {
+    const release = yield* get(
+      `${cliReleasesPageUrl(releaseRepository)}/latest`,
+      "application/json",
+    ).pipe(Effect.flatMap(HttpClientResponse.schemaBodyJson(Release)));
+    const version = cliReleaseTagVersion(release.tag_name);
+    if (version === undefined)
+      return yield* new ReleaseNotFoundError({ channel: releaseRepository });
+    return compareSemverVersions(version, currentVersion) > 0 ? version : null;
+  }
   const stable = cliReleaseChannelOf(currentVersion) === "stable";
   const first = stable
     ? [
@@ -61,9 +75,17 @@ const findEnvironmentUpdate = Effect.fn("NitroSettings.findEnvironmentUpdate")(f
   return result;
 });
 
+interface ReleaseServer {
+  readonly serverVersion: string;
+  readonly releaseRepository?: string | undefined;
+}
+
 export const checkEnvironmentUpdate = createRuntimeCommand(connectionAtomRuntime, {
   label: "nitro:settings:check-environment-update",
-  concurrency: { mode: "singleFlight", key: (version: string) => version },
-  execute: (currentVersion: string) =>
-    findEnvironmentUpdate(currentVersion).pipe(Effect.timeout("20 seconds")),
+  concurrency: {
+    mode: "singleFlight",
+    key: (server: ReleaseServer) => `${server.releaseRepository ?? ""}:${server.serverVersion}`,
+  },
+  execute: (server: ReleaseServer) =>
+    findEnvironmentUpdate(server).pipe(Effect.timeout("20 seconds")),
 });

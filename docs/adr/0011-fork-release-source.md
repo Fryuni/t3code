@@ -42,3 +42,8 @@ tests to bound Chromium memory, run slow file previews serially, and keep the
 60-second CI ceiling for Test and Test Web. Adopt upstream's checks where they
 apply. Drop the release override when upstream supports an equivalent persistent
 release source or the fork stops publishing.
+
+Upstream `f0a60e0f54` moved individual updates to the machine page. Pass the
+advertised repository through that lookup on both mobile clients. Keep the
+fork exclusion in the shared fleet planner before it looks up a version.
+Include upstream's standalone Node release tests in the Linux test job.
