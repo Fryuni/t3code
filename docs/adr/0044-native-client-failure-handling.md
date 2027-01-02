@@ -36,6 +36,10 @@ when upstream provides the same behavior.
   machine. Keep the reconnect grace period for displayed rows only.
 - An issue's update time can stay unchanged when labels change. Compare the
   two visible label names and colors as well as the total count.
+- Nitro uses the shared server config decoder. Reusing a digest after losing
+  settings during decoding can prevent the host from sending them again.
+- UIKit can defer installing the search controller until navigation settles.
+  Apply the latest query once it exists so restored filters match the field.
 
 Upstream `e0c18a1e58` filters hidden threads out of Siri’s counts.
 Keep upstream's visible thread filtering. During reconnect, supply live phases

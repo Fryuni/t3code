@@ -347,6 +347,32 @@ it.layer(NodeServices.layer)("DesktopCliCommand", (it) => {
     }),
   );
 
+  it.effect("checks Windows command precedence before adding the launcher folder", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const home = yield* fs.makeTempDirectoryScoped();
+      const bin = path.join(home, ".t3", "bin");
+      const exe = path.join(bin, "t3.exe");
+      const { registry, spawner } = fakePowerShell("");
+      const command = yield* commandIn(
+        { home, platform: "win32" },
+        spawner,
+        undefined,
+        async () => [{ value: registry.path, expand: false }],
+      );
+      yield* fs.makeDirectory(bin);
+      yield* fs.writeFileString(exe, "other CLI");
+      expect((yield* Effect.flip(command.install)).message).toContain(exe);
+      expect(registry).toMatchObject({ path: "", writes: 0 });
+      yield* fs.remove(exe);
+      yield* command.install;
+      const launcher = path.join(bin, "t3.cmd");
+      yield* fs.writeFileString(launcher, "@echo other CLI");
+      expect(yield* command.state).toMatchObject({ onPath: false, shadowedBy: launcher });
+    }),
+  );
+
   it.effect("reports a shadowed Windows launcher but removes only its own PATH entry", () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;

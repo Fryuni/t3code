@@ -499,6 +499,13 @@ export const DesktopServerExposureModeSchema = Schema.Literals([
   "network-accessible",
 ]);
 
+export const SetTailscaleServeEnabledInput = Schema.Struct({
+  enabled: Schema.Boolean,
+  expectedDnsName: Schema.optionalKey(Schema.String),
+  port: Schema.optionalKey(Schema.Number),
+});
+export type SetTailscaleServeEnabledInput = typeof SetTailscaleServeEnabledInput.Type;
+
 export interface DesktopServerExposureState {
   mode: DesktopServerExposureMode;
   endpointUrl: string | null;
@@ -1252,10 +1259,9 @@ export interface DesktopBridge {
   resolveSshPasswordPrompt: (requestId: string, password: string | null) => Promise<void>;
   getServerExposureState: () => Promise<DesktopServerExposureState>;
   setServerExposureMode: (mode: DesktopServerExposureMode) => Promise<DesktopServerExposureState>;
-  setTailscaleServeEnabled: (input: {
-    readonly enabled: boolean;
-    readonly port?: number;
-  }) => Promise<DesktopServerExposureState>;
+  setTailscaleServeEnabled: (
+    input: SetTailscaleServeEnabledInput,
+  ) => Promise<DesktopServerExposureState>;
   getAdvertisedEndpoints: () => Promise<readonly AdvertisedEndpoint[]>;
   getWslState: () => Promise<DesktopWslState>;
   onWslStateChanged?: (listener: () => void) => () => void;

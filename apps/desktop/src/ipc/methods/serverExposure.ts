@@ -1,6 +1,7 @@
 import {
   DesktopServerExposureModeSchema,
   DesktopServerExposureStateSchema,
+  SetTailscaleServeEnabledInput,
 } from "@t3tools/contracts/ipc";
 import { AdvertisedEndpoint } from "@t3tools/contracts/remoteAccess";
 import * as Effect from "effect/Effect";
@@ -10,11 +11,6 @@ import * as DesktopLifecycle from "../../app/DesktopLifecycle.ts";
 import * as DesktopServerExposure from "../../backend/DesktopServerExposure.ts";
 import * as IpcChannels from "../channels.ts";
 import * as DesktopIpc from "../DesktopIpc.ts";
-
-const SetTailscaleServeEnabledInput = Schema.Struct({
-  enabled: Schema.Boolean,
-  port: Schema.optionalKey(Schema.Number),
-});
 
 export const getServerExposureState = DesktopIpc.makeIpcMethod({
   channel: IpcChannels.GET_SERVER_EXPOSURE_STATE_CHANNEL,

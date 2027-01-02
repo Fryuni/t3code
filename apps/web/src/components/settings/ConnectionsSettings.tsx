@@ -586,6 +586,9 @@ function ConnectionsSettingsContent({
     const settled = await settlePromise(async () => {
       await desktopBridge.setTailscaleServeEnabled({
         enabled: true,
+        ...(pendingTailscaleServeBaseUrl
+          ? { expectedDnsName: new URL(pendingTailscaleServeBaseUrl).hostname }
+          : {}),
         port: parsedTailscaleServePort,
       });
       refreshDesktopNetworkAccessState();

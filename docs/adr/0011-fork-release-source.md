@@ -47,3 +47,9 @@ Upstream `f0a60e0f54` moved individual updates to the machine page. Pass the
 advertised repository through that lookup on both mobile clients. Keep the
 fork exclusion in the shared fleet planner before it looks up a version.
 Include upstream's standalone Node release tests in the Linux test job.
+
+GitHub-hosted Linux runners can lack the Cursor SDK's command sandbox.
+Leave the sandbox choice unset in protocol fixtures that use a fake backend
+and run no commands. Keep production policy and sandbox rejection coverage.
+Drop the fixture adjustment when upstream runs those tests without requiring
+host sandbox support.

@@ -201,7 +201,7 @@ describe("DesktopServerExposure", () => {
         assert.isTrue(saved.tailscaleServeEnabled);
       }),
       {},
-      undefined,
+      layerMockSpawner(JSON.stringify({ Self: { DNSName: "desktop.tail.ts.net." } })),
       undefined,
       DesktopManagedPolicy.layerTest({
         schemaVersion: 1,
@@ -358,6 +358,34 @@ describe("DesktopServerExposure", () => {
     );
   });
 
+  it.effect("pins Serve before relaunch and rejects a stale confirmation", () => {
+    let dnsName = "desktop.tail.ts.net";
+    return withHarness(
+      emptyNetworkInterfaces,
+      Effect.gen(function* () {
+        const exposure = yield* DesktopServerExposure.DesktopServerExposure;
+        const environment = yield* DesktopEnvironment.DesktopEnvironment;
+        const fs = yield* FileSystem.FileSystem;
+        const binding = environment.path.join(environment.stateDir, "tailscale-serve-tailnet");
+        yield* exposure.configureFromSettings({ port: 4173 });
+        const confirmation = { enabled: true, expectedDnsName: dnsName };
+        dnsName = "";
+        yield* Effect.flip(exposure.setTailscaleServeEnabled({ enabled: true }));
+        assert.isFalse((yield* exposure.backendConfig).tailscaleServeEnabled);
+        dnsName = confirmation.expectedDnsName;
+        yield* exposure.setTailscaleServeEnabled(confirmation);
+        dnsName = "desktop.other.ts.net";
+        yield* exposure.configureFromSettings({ port: 4173 });
+        assert.equal((yield* fs.readFileString(binding)).trim(), "tail.ts.net");
+        yield* Effect.flip(exposure.setTailscaleServeEnabled({ ...confirmation, port: 8443 }));
+        assert.equal((yield* exposure.backendConfig).tailscaleServePort, 443);
+        assert.equal((yield* fs.readFileString(binding)).trim(), "tail.ts.net");
+      }),
+      {},
+      layerMockSpawner(() => JSON.stringify({ Self: { DNSName: dnsName } })),
+    );
+  });
+
   it.effect("persists tailscale serve preferences atomically and retries repeated enables", () =>
     withHarness(
       emptyNetworkInterfaces,
@@ -391,10 +419,26 @@ describe("DesktopServerExposure", () => {
         assert.equal(persisted.tailscaleServeEnabled, true);
         assert.equal(persisted.tailscaleServePort, 8443);
       }),
+      {},
+      layerMockSpawner(JSON.stringify({ Self: { DNSName: "desktop.tail.ts.net." } })),
     ),
   );
 
   it.effect.each([
+    {
+      name: "unreadable tailnet",
+      changes: [{ enabled: false }],
+      proxyPort: 4173,
+      removed: false,
+      unreadable: true,
+    },
+    {
+      name: "moved to a new tailnet and port",
+      changes: [{ enabled: true, port: 8443 }],
+      proxyPort: 4173,
+      removed: false,
+      previousTailnet: "other.ts.net",
+    },
     { name: "turned off", changes: [{ enabled: false }], proxyPort: 4173, removed: true },
     {
       name: "moved to another port",
@@ -440,6 +484,11 @@ describe("DesktopServerExposure", () => {
         const settings = yield* DesktopAppSettings.DesktopAppSettings;
         yield* settings.setTailscaleServe({ enabled: true, port: Option.some(443) });
         yield* serverExposure.configureFromSettings({ port: 4173 });
+        const environment = yield* DesktopEnvironment.DesktopEnvironment;
+        const fs = yield* FileSystem.FileSystem;
+        const binding = environment.path.join(environment.stateDir, "tailscale-serve-tailnet");
+        if (testCase.unreadable) yield* fs.makeDirectory(binding);
+        if (testCase.previousTailnet) yield* fs.writeFileString(binding, testCase.previousTailnet);
         yield* Effect.forEach(changes, (change) => serverExposure.setTailscaleServeEnabled(change));
         yield* settings.setLocalEnvironmentEnabled(localEnvironmentEnabled);
 

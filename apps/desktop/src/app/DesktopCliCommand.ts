@@ -18,6 +18,7 @@ import * as ChildProcess from "effect/process/ChildProcess";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
 import {
+  mergePathValues,
   pathSetup,
   readUserLoginShell,
   readWindowsRegistryPath,
@@ -383,16 +384,17 @@ export const make = Effect.gen(function* () {
     Effect.orElseSucceed(() => false),
   );
 
-  const firstOnPath = Effect.gen(function* () {
+  const firstOnPath = Effect.fnUntraced(function* (append?: string) {
     if (windows) {
       // A new terminal gets the machine and user PATH. The desktop's own PATH is no substitute when
       // they cannot be read: it has folders that only shell discovery added.
       const registryPath = yield* readWindowsRegistryPath({ ...env, PATH: "" }).pipe(
         Effect.provideService(WindowsPathRegistry, windowsPathRegistry),
       );
-      if (registryPath === undefined) return Option.none<string>();
+      const searchPath = mergePathValues(registryPath, append, "win32");
+      if (searchPath === undefined) return Option.none<string>();
       const [first] = yield* resolveCommandPaths("t3", {
-        env: { ...env, PATH: registryPath },
+        env: { ...env, PATH: searchPath },
         until: () => true,
       }).pipe(
         Effect.provideService(HostProcess.Platform, "win32"),
@@ -408,8 +410,8 @@ export const make = Effect.gen(function* () {
     return Option.none<string>();
   });
 
-  const foreignFirstOnPath = Effect.gen(function* () {
-    const first = yield* firstOnPath;
+  const foreignFirstOnPath = Effect.fnUntraced(function* (append?: string) {
+    const first = yield* firstOnPath(append);
     if (Option.isNone(first) || (yield* runsOurLauncher(first.value))) return Option.none<string>();
     return first;
   });
@@ -558,11 +560,13 @@ export const make = Effect.gen(function* () {
     const { found, here } = yield* findLink;
     // Our link into another T3 home is not this app's command; Install updates it in place.
     const installed = windows || here ? found : Option.none<string>();
-    const first = yield* firstOnPath;
+    const first = yield* firstOnPath();
     const runsOurs = Option.isSome(first) && (yield* runsOurLauncher(first.value));
     const shadowedBy = runsOurs
       ? Option.none<string>()
-      : first.pipe(Option.filter((candidate) => candidate !== Option.getOrUndefined(found)));
+      : first.pipe(
+          Option.filter((candidate) => windows || candidate !== Option.getOrUndefined(found)),
+        );
     const shadow = Option.isSome(shadowedBy) ? { shadowedBy: shadowedBy.value } : {};
     const onPath = windows ? Option.isSome(installed) && Option.isNone(shadowedBy) : runsOurs;
     // Only a folder missing from PATH, with no other t3 first: with one, the added folder (last
@@ -609,7 +613,7 @@ export const make = Effect.gen(function* () {
     if (yield* useWsl) return yield* runInWsl("install");
     yield* ensureLauncher;
     if (windows) {
-      const shadowedBy = yield* foreignFirstOnPath;
+      const shadowedBy = yield* foreignFirstOnPath(binDirectory);
       if (Option.isSome(shadowedBy)) {
         return yield* fail(
           `Another t3 at ${shadowedBy.value} runs first in a new terminal. Remove it, or run the launcher directly at ${launcher}.`,
@@ -662,7 +666,7 @@ export const make = Effect.gen(function* () {
     const { found, here } = yield* findLink;
     if (here) return yield* state;
     const replaced = Option.getOrUndefined(found);
-    const shadowedBy = yield* foreignFirstOnPath;
+    const shadowedBy = yield* foreignFirstOnPath();
     // Our own link into another T3 home runs first too; it is the one this install updates.
     if (Option.isSome(shadowedBy) && shadowedBy.value !== replaced) {
       return yield* fail(
@@ -746,7 +750,7 @@ export const make = Effect.gen(function* () {
     }
     const setup = startupLine(installed.value);
     if (setup === undefined) return yield* fail("T3 Code cannot add t3 to this shell's PATH.");
-    const shadowedBy = yield* foreignFirstOnPath;
+    const shadowedBy = yield* foreignFirstOnPath();
     if (Option.isSome(shadowedBy)) {
       return yield* fail(
         `Another t3 at ${shadowedBy.value} runs first; T3 Code leaves it in place.`,

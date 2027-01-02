@@ -145,6 +145,7 @@ final class NavigationBarItemsView: UIView, UISearchResultsUpdating, UISearchCon
   var statusIconColor: UIColor? { didSet { if statusIconColor != oldValue { dirty = true } } }
   var onStatusTitlePressed: (any Callback<(), Void>)?
   private var searchController: UISearchController?
+  private var pendingSearchText: String?
   private var filterButton: UIBarButtonItem?
   private var actionButtons: [UIBarButtonItem] = []
   private var appliedActionKey: String?
@@ -602,6 +603,10 @@ final class NavigationBarItemsView: UIView, UISearchResultsUpdating, UISearchCon
       }
       search.searchBar.placeholder = searchPlaceholder
       if item.searchController !== search { item.searchController = search }
+      if let pendingSearchText {
+        self.pendingSearchText = nil
+        setSearchText(pendingSearchText)
+      }
       if #available(iOS 26.0, *), usesBottomSearchToolbar {
         let searchSlot = item.searchBarPlacementBarButtonItem
         let desiredItems: [UIBarButtonItem]
@@ -1066,7 +1071,10 @@ final class NavigationBarItemsView: UIView, UISearchResultsUpdating, UISearchCon
   }
 
   func setSearchText(_ text: String) {
-    guard let searchController else { return }
+    guard let searchController else {
+      pendingSearchText = text
+      return
+    }
     searchController.searchBar.text = text
     onSearchTextChanged?.callAndForget(text)
   }

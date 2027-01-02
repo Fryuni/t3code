@@ -1,7 +1,6 @@
 import {
   ORCHESTRATION_CACHE_SCHEMA_VERSION,
   Persistence,
-  rememberServerConfigDigest,
   StoredServerConfig,
   storedServerConfig,
   decodeOrDiscardOrchestrationCache,
@@ -17,8 +16,7 @@ import {
 import { EnvironmentQueryStore } from "@t3tools/client-runtime/state/query-persistence";
 import { decodeStoredShellSnapshot } from "@t3tools/client-runtime/state/shell";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
-import { type ServerConfig, ServerProviders } from "@t3tools/contracts/server";
-import { ServerSettingsFullWire } from "@t3tools/contracts/settings";
+import { ServerProviders } from "@t3tools/contracts/server";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Hex from "effect/encoding/Hex";
@@ -56,8 +54,6 @@ const persistenceError = (operation: Operation) => (cause: unknown) =>
     operation,
     message: `Could not ${operation.replaceAll("-", " ")}: ${String(cause)}`,
   });
-
-const decodeServerSettings = Schema.decodeUnknownSync(ServerSettingsFullWire);
 
 type CachedShellSnapshot = Persistence.CachedShellSnapshot;
 
@@ -192,44 +188,6 @@ function tryFastDecodeStoredShell(
   }
 }
 
-/**
- * Fast-path decoder for locally written `server-config.json` files: validates the small `settings`
- * object through Schema (so newly added defaults apply after app updates) and reuses the already
- * validated provider catalog directly. Falls back to full Schema decoding on any mismatch.
- */
-function tryFastDecodeStoredServerConfig(
-  raw: string,
-  expectedEnvironmentId: EnvironmentId,
-): Option.Option<ServerConfig> | null {
-  try {
-    const parsed: unknown = JSON.parse(raw);
-    if (!isRecord(parsed) || parsed.schemaVersion !== 1) return null;
-    if (typeof parsed.environmentId !== "string") return null;
-    if (parsed.environmentId !== expectedEnvironmentId) return Option.none();
-    // Only the shared decoder checks that this app may send a host's digest.
-    if (parsed.hostDigest !== undefined) return null;
-    const config = parsed.config;
-    if (
-      !isRecord(config) ||
-      !isRecord(config.environment) ||
-      config.environment.environmentId !== expectedEnvironmentId ||
-      typeof config.cwd !== "string" ||
-      !Array.isArray(config.providers) ||
-      !Array.isArray(config.keybindings) ||
-      !Array.isArray(config.issues) ||
-      !Array.isArray(config.availableEditors) ||
-      !isRecord(config.settings)
-    ) {
-      return null;
-    }
-    config.settings = decodeServerSettings(config.settings);
-    const decoded = config as unknown as ServerConfig;
-    if (typeof parsed.digest === "string") rememberServerConfigDigest(decoded, parsed.digest);
-    return Option.some(decoded);
-  } catch {
-    return null;
-  }
-}
 const encodeProvider = Schema.encodeEffect(ServerProviders);
 type EncodedProviders = typeof ServerProviders.Encoded;
 const encodeServerConfigEnvelope = Schema.encodeEffect(
@@ -450,11 +408,9 @@ export const layer = Layer.sync(Persistence.EnvironmentCacheStore, () => {
         Effect.flatMap((raw) => {
           if (raw === undefined) return Effect.succeedNone;
           return decodeOrDiscardOrchestrationCache(
-            serverConfigReuse.load(environmentId, raw, (text) => {
-              const fast = tryFastDecodeStoredServerConfig(text, environmentId);
-              if (fast !== null) return Effect.succeed(fast);
-              return decodeStoredServerConfig(text, environmentId);
-            }),
+            serverConfigReuse.load(environmentId, raw, (text) =>
+              decodeStoredServerConfig(text, environmentId),
+            ),
             remove(paths.serverConfig(environmentId), "load-server-config"),
           );
         }),

@@ -28,6 +28,17 @@ the desktop behavior imported from upstream.
 - Upstream separated hold and double-press quit gestures. Only double-press
   mode should ask for another press. Settings and the overlay must agree
   with the active shortcut.
+- Quit must interrupt the wait for another process to release the home lock.
+  A user who quits during startup should never see the ownership prompt or
+  start a backend afterward.
+- Tailscale accounts can change between setup and restart. Check the displayed
+  MagicDNS name against fresh status and save the active tailnet before enabling
+  Serve. If detection was deferred, require a live identity at confirmation.
+  Retire a route using the previous launch's binding. Skip removal when the
+  binding cannot be read.
+- Windows resolves executables by extension within each PATH entry. Check the
+  proposed PATH before adding the launcher folder and report a replacement
+  command even at the expected path if it lacks the launcher marker.
 
 On upstream sync, drop each correction independently once upstream provides
 equivalent behavior, including the matching quit hints.
