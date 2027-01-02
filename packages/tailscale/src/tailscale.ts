@@ -482,7 +482,10 @@ export const tailnetOfMagicDnsName = (magicDnsName: string | null): string | nul
 /** Where the tailnet Serve was turned on for is remembered. */
 export interface TailscaleServeTailnetStore {
   readonly read: Effect.Effect<string | null, PlatformError.PlatformError>;
-  readonly write: (tailnet: string) => Effect.Effect<void, PlatformError.PlatformError>;
+  readonly write: (
+    tailnet: string,
+    mode?: "create" | "replace",
+  ) => Effect.Effect<void, PlatformError.PlatformError>;
   /** Turning Serve on again is for whichever tailnet is active then. */
   readonly forget: Effect.Effect<void, PlatformError.PlatformError>;
 }
@@ -501,8 +504,12 @@ export const makeTailscaleServeTailnetStore = Effect.fn("tailscale.makeServeTail
           () => Effect.succeed(null),
         ),
       ),
-      write: (tailnet) =>
-        writeFileStringAtomically({ filePath: file, contents: `${tailnet}\n` }).pipe(
+      write: (tailnet, mode = "replace") =>
+        writeFileStringAtomically({
+          filePath: file,
+          contents: `${tailnet}\n`,
+          exclusive: mode === "create",
+        }).pipe(
           Effect.provideService(FileSystem.FileSystem, fileSystem),
           Effect.provideService(Path.Path, path),
         ),
@@ -989,7 +996,18 @@ export const manageTailscaleServe = Effect.fn("tailscale.manageTailscaleServe")(
       const remembered = yield* input.tailnetStore?.read ?? Effect.succeed(null);
       if (input.expectedTailnet !== undefined && remembered !== input.expectedTailnet)
         return "paused" as const;
-      if (remembered === null) yield* input.tailnetStore?.write(firstSeen) ?? Effect.void;
+      if (remembered === null && input.tailnetStore) {
+        // A desktop confirmation can land between reading an absent binding and saving first use.
+        const conflict = yield* input.tailnetStore
+          .write(firstSeen, input.expectedTailnet === null ? "create" : "replace")
+          .pipe(
+            Effect.catchIf(
+              (error) => error.reason._tag === "AlreadyExists",
+              () => Effect.succeed("paused" as const),
+            ),
+          );
+        if (conflict === "paused") return conflict;
+      }
       tailnet = remembered ?? firstSeen;
     }
     if (tailnet !== active) {

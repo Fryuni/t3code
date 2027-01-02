@@ -72,6 +72,8 @@ const replacedMode = (fs: FileSystem.FileSystem, targetPath: string) =>
 export const writeFileStringAtomically = <E = never, R = never>(input: {
   readonly filePath: string;
   readonly contents: string | Iterable<string>;
+  /** Publish only if the destination does not exist. */
+  readonly exclusive?: boolean;
   /** Runs once the new contents are on disk; a failure leaves the target untouched. */
   readonly beforeRename?: Effect.Effect<void, E, R>;
 }) =>
@@ -124,9 +126,11 @@ export const writeFileStringAtomically = <E = never, R = never>(input: {
         }),
       );
       if (input.beforeRename !== undefined) yield* input.beforeRename;
-      if (platform !== "win32") {
-        yield* fs.rename(tempPath, targetPath);
-        // Persists the rename. The file has already been replaced, so a failure here must not
+      if (input.exclusive || platform !== "win32") {
+        if (input.exclusive) yield* fs.link(tempPath, targetPath);
+        else yield* fs.rename(tempPath, targetPath);
+        if (platform === "win32") return;
+        // Persists the directory entry. The file is already in place, so a failure here must not
         // report the write as failed: callers undo their other changes when a write fails.
         return yield* fs.open(targetDirectory, { flag: "r" }).pipe(
           Effect.flatMap((directory) => directory.sync),

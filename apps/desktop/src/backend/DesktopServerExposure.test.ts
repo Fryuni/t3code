@@ -3,6 +3,8 @@ import * as NodeHttpClient from "@effect/platform-node/NodeHttpClient";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, describe, it } from "@effect/vitest";
+import * as NetService from "@t3tools/shared/Net";
+import { makeTailscaleServeTailnetStore, manageTailscaleServe } from "@t3tools/tailscale";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
@@ -480,6 +482,45 @@ describe("DesktopServerExposure", () => {
         {},
         layerMockSpawner(JSON.stringify({ Self: { DNSName: "desktop.work.ts.net." } })),
       ),
+  );
+
+  it.effect.each([false, true])(
+    "first Serve binding with concurrent confirmation: %s",
+    (confirmed) => {
+      let published = false;
+      return Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const dir = yield* fs.makeTempDirectoryScoped();
+        const store = yield* makeTailscaleServeTailnetStore(dir);
+        const result = yield* manageTailscaleServe({
+          localPort: 4173,
+          servePort: 443,
+          expectedTailnet: null,
+          tailnetStore: {
+            ...store,
+            read: confirmed
+              ? store.read.pipe(Effect.tap(() => store.write("work.ts.net")))
+              : store.read,
+          },
+        });
+        assert.equal(yield* store.read, confirmed ? "work.ts.net" : "home.ts.net");
+        assert.equal(published, !confirmed);
+        if (confirmed) assert.isFalse(result);
+      }).pipe(
+        Effect.provide(
+          Layer.mergeAll(
+            NodeServices.layer,
+            NetService.layer,
+            layerMockSpawner(
+              JSON.stringify({ Self: { DNSName: "desktop.home.ts.net." } }),
+              (args) => {
+                if (args.includes("--bg")) published = true;
+              },
+            ),
+          ),
+        ),
+      );
+    },
   );
 
   it.effect("persists tailscale serve preferences atomically and retries repeated enables", () =>

@@ -40,7 +40,9 @@ the desktop behavior imported from upstream.
   the new account. Capture the tailnet with the launch port and reject
   a replacement binding even if the native backend or WSL loopback became
   ready after the switch. Recheck the Windows host settings before WSL
-  publishes or repairs a route. An explicit disable must still stop the running launch.
+  publishes or repairs a route. When desktop starts without a binding,
+  create it only if still absent. A concurrent confirmation must win even
+  across processes. An explicit disable must still stop the running launch.
   Retire a route using the previous launch's binding. Skip removal when the
   binding cannot be read.
 - Windows resolves executables by extension within each PATH entry. Check the
