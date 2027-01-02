@@ -31,6 +31,11 @@ export interface VcsDriverResolveInput {
   readonly requestedKind?: VcsDriverKind | "auto";
 }
 
+export interface VcsDriverDetectInput extends VcsDriverResolveInput {
+  /** Fail, instead of answering none, for a repository Git cannot read or redirects elsewhere. */
+  readonly failUnreadable?: boolean;
+}
+
 export interface VcsDriverHandle {
   readonly kind: VcsDriverKind;
   readonly repository: VcsRepositoryIdentity;
@@ -45,9 +50,9 @@ export class VcsDriverRegistry extends Context.Service<
   VcsDriverRegistry,
   {
     readonly get: (kind: VcsDriverKind) => Effect.Effect<VcsDriver.VcsDriver["Service"], VcsError>;
-    readonly detect: DetectRepository;
-    /** Checkpoints distinguish unreadable repositories from missing or excluded ones. */
-    readonly detectStrict: DetectRepository;
+    readonly detect: (
+      input: VcsDriverDetectInput,
+    ) => Effect.Effect<VcsDriverHandle | null, VcsError>;
     readonly resolve: (input: VcsDriverResolveInput) => Effect.Effect<VcsDriverHandle, VcsError>;
   }
 >()("t3/vcs/VcsDriverRegistry") {}
@@ -182,7 +187,7 @@ const make = Effect.gen(function* () {
     },
   );
 
-  // detectStrict owns the span for both cached and speculative probes.
+  // detect owns the span for both cached and speculative probes.
   const probe: DetectRepository = Effect.fnUntraced(function* (input) {
     const requestedKind = yield* projectConfig.resolveKind(input);
     const kind = normalizeDetectionKind(requestedKind);
@@ -211,52 +216,51 @@ const make = Effect.gen(function* () {
     return fresh?.handle ?? null;
   });
 
-  const detectStrict: DetectRepository = Effect.fn("VcsDriverRegistry.detectStrict")(
-    function* (input) {
-      const handle = yield* probe(input);
-      if (handle === null) return null;
-      // Git walks up from a plain task folder and can find an unrelated enclosing checkout.
-      if (handle.repository.rootPath === input.cwd || Option.isNone(taskFolders)) return handle;
-      const folder = yield* taskFolders.value.findContaining(input.cwd).pipe(
-        Effect.mapError(
-          (cause) =>
-            new VcsRepositoryDetectionError({
-              operation: "VcsDriverRegistry.detect",
-              cwd: input.cwd,
-              detail: "Could not check the task folder.",
-              cause,
-            }),
-        ),
-      );
-      if (folder?.projectIsWorktree === false) {
-        const root = yield* fileSystem
-          .realPath(folder.root)
-          .pipe(Effect.orElseSucceed(() => folder.root));
-        if (isSameOrInsideProjectPath(handle.repository.rootPath, root)) return null;
-      }
-      return handle;
-    },
-  );
-
-  const detect: DetectRepository = (input) =>
-    detectStrict(input).pipe(
-      Effect.catchTags({
-        VcsProcessExitError: (error) =>
-          error.operation === GitVcsDriver.WORK_TREE_PROBE_OPERATION
-            ? Effect.succeed(null)
-            : Effect.fail(error),
-      }),
+  const detect: DetectRepository = Effect.fn("VcsDriverRegistry.detect")(function* (input) {
+    const handle = yield* probe(input);
+    if (handle === null) return null;
+    // Git walks up from a plain task folder and can find an unrelated enclosing checkout.
+    if (handle.repository.rootPath === input.cwd || Option.isNone(taskFolders)) return handle;
+    const folder = yield* taskFolders.value.findContaining(input.cwd).pipe(
+      Effect.mapError(
+        (cause) =>
+          new VcsRepositoryDetectionError({
+            operation: "VcsDriverRegistry.detect",
+            cwd: input.cwd,
+            detail: "Could not check the task folder.",
+            cause,
+          }),
+      ),
     );
+    if (folder?.projectIsWorktree === false) {
+      const root = yield* fileSystem
+        .realPath(folder.root)
+        .pipe(Effect.orElseSucceed(() => folder.root));
+      if (isSameOrInsideProjectPath(handle.repository.rootPath, root)) return null;
+    }
+    return handle;
+  });
+
+  const isUnreadable = (error: VcsError) =>
+    error._tag === "VcsProcessExitError" &&
+    error.operation === GitVcsDriver.WORK_TREE_PROBE_OPERATION;
+
+  // Status, review and source control show a repository Git cannot read as none at all.
+  const detectReadable = (input: VcsDriverResolveInput) =>
+    detect(input).pipe(Effect.catchIf(isUnreadable, () => Effect.succeed(null)));
 
   // Like an unreadable one, a work tree Git redirects elsewhere reads as none; resolve says why.
-  const detectOrNone: DetectRepository = (input) =>
-    detect(input).pipe(
-      Effect.catchTags({ VcsRepositoryDetectionError: () => Effect.succeed(null) }),
-    );
+  // Checkpoints need both failures; one retry keeps a passing read error from costing a checkpoint.
+  const detectOrNone: VcsDriverRegistry["Service"]["detect"] = (input) =>
+    input.failUnreadable
+      ? detect(input).pipe(Effect.retry({ times: 1, while: isUnreadable }))
+      : detectReadable(input).pipe(
+          Effect.catchTags({ VcsRepositoryDetectionError: () => Effect.succeed(null) }),
+        );
 
   const resolve: VcsDriverRegistry["Service"]["resolve"] = Effect.fn("VcsDriverRegistry.resolve")(
     function* (input) {
-      const detected = yield* detect(input);
+      const detected = yield* detectReadable(input);
       if (detected) {
         return detected;
       }
@@ -276,7 +280,6 @@ const make = Effect.gen(function* () {
   return VcsDriverRegistry.of({
     get,
     detect: detectOrNone,
-    detectStrict,
     resolve,
   });
 });

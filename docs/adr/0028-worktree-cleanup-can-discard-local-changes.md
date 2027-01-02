@@ -33,3 +33,7 @@ Upstream `ba0ec3c84d` supplies both mobile cleanup editors and their shared
 settings logic. Use those editors. Map **Never** to the separate flag only
 when every target supports it, and clear the flag on any other choice.
 Keep upstream's branch and commit recovery for removed worktrees.
+
+Use upstream's safe defaults for unreadable settings (`4ea92bc9f4`).
+Turn off the fork's discard flag there too. Keep upstream's HEAD recovery
+for detached worktrees when removing an eligible checkout.

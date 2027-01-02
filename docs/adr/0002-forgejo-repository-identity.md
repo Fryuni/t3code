@@ -29,3 +29,8 @@ On merge, keep upstream's host-aware links, project URL generation, credential
 scope and registry rules. Check that project selection, list grouping, caches,
 stack dismissals, agent targets and sync distinguish ports and mounts. Drop the
 fork overrides when upstream preserves those distinctions end to end.
+
+Use upstream's self-hosted prompt link discovery (`6bbdef9362`). Match
+repository and PR links against the full web authority for new keys and
+keep the remote check for older keys without a port. Fold only owner and
+name on Forgejo so two mounts differing by case open different projects.

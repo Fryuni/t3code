@@ -52,6 +52,7 @@ const layerServerExposure = Layer.succeed(DesktopServerExposure.DesktopServerExp
     httpBaseUrl: new URL("http://127.0.0.1:4888"),
     tailscaleServeEnabled: true,
     tailscaleServePort: 8443,
+    tailscaleServeTailnet: "home.ts.net",
   }),
   configureFromSettings: () => Effect.die("unexpected configureFromSettings"),
   setMode: () => Effect.die("unexpected setMode"),
@@ -267,6 +268,7 @@ describe("DesktopBackendConfiguration", () => {
         assert.equal(first.bootstrap.t3Home, environment.baseDir);
         assert.equal(first.bootstrap.tailscaleServeEnabled, true);
         assert.equal(first.bootstrap.tailscaleServePort, 8443);
+        assert.equal(first.bootstrap.tailscaleServeTailnet, "home.ts.net");
         assert.match(first.bootstrap.desktopBootstrapSecret ?? "", /^[0-9a-f]{64}$/i);
         assert.equal(
           second.bootstrap.desktopBootstrapSecret,
@@ -489,6 +491,7 @@ describe("DesktopBackendConfiguration", () => {
             T3CODE_PUBLIC_URL: "https://box.tailnet.ts.net:8443",
           });
           const config = yield* configuration.resolvePrimary.pipe(withPublicUrl);
+          assert.equal(config.hostTailscaleServe?.expectedTailnet, "home.ts.net");
           assert.isTrue(Option.isNone(config.preflightFailure));
           assert.deepEqual(config.args.slice(-2), [
             "--public-url",

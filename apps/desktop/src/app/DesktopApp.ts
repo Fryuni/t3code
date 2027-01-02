@@ -250,7 +250,14 @@ const startLocalBackend = Effect.gen(function* () {
     settings.wslBackendEnabled &&
     (yield* (yield* DesktopWslEnvironment.DesktopWslEnvironment).isAvailable);
   // A backend started while another server holds this home's lock can only exit with code 78.
-  if (!wslOwnsHome && !(yield* DesktopHomeOwner.awaitHomeAvailable())) {
+  const homeAvailable =
+    wslOwnsHome ||
+    (yield* Effect.raceFirst(
+      DesktopHomeOwner.awaitHomeAvailable(),
+      (yield* DesktopShutdown.DesktopShutdown).awaitRequest,
+    ));
+  if (homeAvailable === undefined) return false;
+  if (!homeAvailable) {
     const owner = yield* DesktopHomeOwner.readLiveHomeOwner();
     yield* logBootstrapWarning("bootstrap found another server owning the T3 home", {
       owner: Option.getOrNull(owner),

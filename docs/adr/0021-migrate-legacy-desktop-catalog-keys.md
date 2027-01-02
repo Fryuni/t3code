@@ -11,3 +11,7 @@ key using the same atomic writer as registry migration, preserving unknown field
 Serialize reads and writes so migration cannot overwrite a concurrent save.
 Keep lookup bounded, Linux-only and read-only; a keyring or migration error must
 not replace the original. Drop this when upstream recovers these catalogs.
+
+Use upstream's recovery for truncated files and backup before replacement
+(`0389597052`). Keep legacy key recovery and the check before saving under
+the same lock. A migration failure must still stop the write.

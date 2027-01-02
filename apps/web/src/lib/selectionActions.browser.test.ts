@@ -1,65 +1,7 @@
 import { describe, expect, it, vi } from "vite-plus/test";
 import { observeSelectionActions } from "./selectionActions";
-import { fakeTimers } from "../../test/render";
 
 describe("observeSelectionActions", () => {
-  it("reports a touch long-press selection that cancels the pointer", async () => {
-    const element = document.createElement("div");
-    element.textContent = "Select this text on a phone";
-    document.body.append(element);
-    const onSelection = vi.fn();
-    const actions = observeSelectionActions({ element, onSelection, onDismiss: vi.fn() });
-    document.addEventListener("selectionchange", actions.selectionChanged);
-    using _cleanup = {
-      [Symbol.dispose]: () => {
-        document.removeEventListener("selectionchange", actions.selectionChanged);
-        actions.dispose();
-        element.remove();
-      },
-    };
-
-    const touch = { bubbles: true, isPrimary: true, pointerType: "touch", button: 0 };
-    element.dispatchEvent(new PointerEvent("pointerdown", touch));
-    element.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true }));
-    window.dispatchEvent(new PointerEvent("pointercancel", touch));
-    window.getSelection()!.selectAllChildren(element);
-
-    await vi.waitFor(() => expect(onSelection).toHaveBeenCalledOnce());
-  });
-
-  it("keeps a dismissed touch selection hidden when the viewport scrolls", () => {
-    const element = document.createElement("div");
-    element.textContent = "Select this text on a phone";
-    document.body.append(element);
-    const onSelection = vi.fn();
-    const actions = observeSelectionActions({
-      element,
-      restoreAfterScroll: true,
-      onSelection,
-      onDismiss: vi.fn(),
-    });
-    using _timers = fakeTimers();
-    using _cleanup = {
-      [Symbol.dispose]: () => {
-        actions.dispose();
-        element.remove();
-      },
-    };
-
-    const touch = { bubbles: true, isPrimary: true, pointerType: "touch", button: 0 };
-    element.dispatchEvent(new PointerEvent("pointerdown", touch));
-    window.dispatchEvent(new PointerEvent("pointercancel", touch));
-    actions.selectionChanged();
-    vi.advanceTimersByTime(1_000);
-    expect(onSelection).toHaveBeenCalledTimes(1);
-
-    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
-    element.dispatchEvent(new Event("scroll"));
-    actions.selectionChanged();
-    vi.advanceTimersByTime(1_000);
-    expect(onSelection).toHaveBeenCalledTimes(1);
-  });
-
   it("consumes Escape only while an action element is shown", () => {
     using stack = new DisposableStack();
     // A side chat pane listens around the viewport; the main chat listens on the window.
@@ -178,5 +120,70 @@ describe("observeSelectionActions", () => {
     await scrolled;
 
     expect(shown).toBe(true);
+  });
+
+  it("follows an iOS Safari long press and handle drag, then a mouse drag", async () => {
+    using stack = new DisposableStack();
+    const element = stack.adopt(document.body.appendChild(document.createElement("p")), (e) =>
+      e.remove(),
+    );
+    element.textContent = "Selected reply text";
+    const text = element.firstChild!;
+    const selection = window.getSelection()!;
+    let shown: string | null = null;
+    let placement: { releaseX: number | null; touchClearance: number } | null = null;
+    const actions = observeSelectionActions({
+      element,
+      canHandleTouchSelection: () => true,
+      restoreAfterScroll: true,
+      onSelection: (releaseX, touchClearance) => {
+        shown = selection.toString();
+        placement = { releaseX, touchClearance };
+      },
+      onDismiss: () => {
+        shown = null;
+      },
+    });
+    stack.defer(() => actions.dispose());
+    document.addEventListener("selectionchange", actions.selectionChanged);
+    stack.defer(() => {
+      document.removeEventListener("selectionchange", actions.selectionChanged);
+      selection.removeAllRanges();
+    });
+    const select = async (end: number) => {
+      const changed = new Promise((resolve) =>
+        document.addEventListener("selectionchange", resolve, { once: true }),
+      );
+      selection.setBaseAndExtent(text, 0, text, end);
+      await changed;
+    };
+    const touch = { pointerType: "touch", isPrimary: true, bubbles: true };
+
+    // Safari sends no contextmenu, pointercancel or mouseup for the long press.
+    element.dispatchEvent(new PointerEvent("pointerdown", touch));
+    await select(8);
+    element.dispatchEvent(new PointerEvent("pointerup", touch));
+    await expect.poll(() => shown).toBe("Selected");
+
+    // It never reports the end of a press on a handle.
+    element.dispatchEvent(new PointerEvent("pointerdown", touch));
+    await select(14);
+    await expect.poll(() => shown).toBe("Selected reply");
+
+    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+    element.dispatchEvent(new Event("scroll"));
+    actions.selectionChanged();
+    expect(actions.pending).toBe(false);
+    expect(shown).toBeNull();
+
+    // A mouse drag that follows still waits for its release and opens there.
+    const mouse = { pointerType: "mouse", isPrimary: true, bubbles: true };
+    element.dispatchEvent(new PointerEvent("pointerdown", mouse));
+    await select(19);
+    expect(actions.pending).toBe(false);
+    element.dispatchEvent(new PointerEvent("pointerup", mouse));
+    element.dispatchEvent(new MouseEvent("mouseup", { bubbles: true, detail: 1, clientX: 120 }));
+    await expect.poll(() => shown).toBe("Selected reply text");
+    expect(placement).toEqual({ releaseX: 120, touchClearance: 0 });
   });
 });

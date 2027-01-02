@@ -145,6 +145,7 @@ final class NavigationBarItemsView: UIView, UISearchResultsUpdating, UISearchCon
   var statusIconColor: UIColor? { didSet { if statusIconColor != oldValue { dirty = true } } }
   var onStatusTitlePressed: (any Callback<(), Void>)?
   private var searchController: UISearchController?
+  private var pendingSearchText: String?
   private var filterButton: UIBarButtonItem?
   private var actionButtons: [UIBarButtonItem] = []
   private var appliedActionKey: String?
@@ -498,6 +499,22 @@ final class NavigationBarItemsView: UIView, UISearchResultsUpdating, UISearchCon
       controller.presentingViewController != nil
       || controller.navigationController?.presentingViewController != nil
     let isRootOfColumn = controller.navigationController?.viewControllers.first === controller
+    // A link can open a tab on one of its pages, and the tab's root is then pushed over that page
+    // before the page is removed. Search given to the bottom toolbar meanwhile never returns to
+    // the top bar, so a tab root waits for the transition before it takes its search.
+    var searchPlaceholder = self.searchPlaceholder
+    if railCompose, !isRootOfColumn, searchPlaceholder != nil, searchController == nil,
+      let coordinator = controller.transitionCoordinator
+    {
+      searchPlaceholder = nil
+      coordinator.animate(alongsideTransition: nil) { _ in
+        // After the navigator has settled its stack.
+        DispatchQueue.main.async { [weak self] in
+          self?.dirty = true
+          self?.applyIfNeeded()
+        }
+      }
+    }
     let isWorkspaceTabRoot =
       isRootOfColumn && columnInfo?.column != .secondary && !inInspector && !isPresentedModal
     let posture = ComposeTab.currentPosture()
@@ -586,6 +603,10 @@ final class NavigationBarItemsView: UIView, UISearchResultsUpdating, UISearchCon
       }
       search.searchBar.placeholder = searchPlaceholder
       if item.searchController !== search { item.searchController = search }
+      if let pendingSearchText {
+        self.pendingSearchText = nil
+        setSearchText(pendingSearchText)
+      }
       if #available(iOS 26.0, *), usesBottomSearchToolbar {
         let searchSlot = item.searchBarPlacementBarButtonItem
         let desiredItems: [UIBarButtonItem]
@@ -1050,7 +1071,10 @@ final class NavigationBarItemsView: UIView, UISearchResultsUpdating, UISearchCon
   }
 
   func setSearchText(_ text: String) {
-    guard let searchController else { return }
+    guard let searchController else {
+      pendingSearchText = text
+      return
+    }
     searchController.searchBar.text = text
     onSearchTextChanged?.callAndForget(text)
   }

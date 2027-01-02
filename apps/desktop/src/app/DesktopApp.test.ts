@@ -453,7 +453,9 @@ it.effect.each(["Turn off and open", "Quit"])(
 
       const events: string[] = [];
       const ready = yield* Deferred.make<void>();
+      const signalsTakenOver = yield* Deferred.make<void>();
       const app = yield* runStubbedDesktop({
+        signalsTakenOver,
         localEnvironmentEnabled: true,
         answerDialog: ({ buttons = [] }) => {
           assert.include(buttons, choice);
@@ -471,11 +473,72 @@ it.effect.each(["Turn off and open", "Quit"])(
       });
       yield* Deferred.await(ready);
       yield* TestClock.adjust("1 minute");
+      yield* Deferred.await(signalsTakenOver);
       yield* (yield* DesktopShutdown.DesktopShutdown).request;
       yield* Fiber.join(app);
 
       assert.notInclude(events, "backend");
       assert.equal(events.includes("window"), choice === "Turn off and open");
       assert.equal(events.includes("quit"), choice === "Quit");
+    }).pipe(Effect.provide(Layer.mergeAll(DesktopShutdown.layer, NodeServices.layer))),
+);
+
+it.effect.each(["wait", "quit"])(
+  "handles a locked home before the owner reports in: %s",
+  (choice) =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const baseDir = yield* fs.makeTempDirectoryScoped({ prefix: "t3-desktop-service-" });
+      const stateDir = path.join(baseDir, "userdata");
+      yield* fs.makeDirectory(stateDir);
+      const lock = new NodeSqlite.DatabaseSync(path.join(stateDir, "server-owner.sqlite"));
+      yield* Effect.addFinalizer(() => Effect.sync(() => lock.close()));
+      lock.exec("BEGIN EXCLUSIVE;");
+
+      let runtimeState = "";
+      const events: string[] = [];
+      const ready = yield* Deferred.make<void>();
+      const app = yield* runStubbedDesktop({
+        localEnvironmentEnabled: true,
+        answerDialog: ({ buttons = [] }) => {
+          events.push("prompt");
+          return buttons.indexOf("Turn off and open");
+        },
+        environment: { platform: "win32", isPackaged: false, path, baseDir, stateDir },
+        fileSystem: Layer.succeed(FileSystem.FileSystem, {
+          ...fs,
+          readFileString: () => Effect.sync(() => runtimeState),
+        }),
+        record: (event) =>
+          Effect.suspend(() => {
+            events.push(event);
+            return event === "ready" ? Deferred.succeed(ready, undefined) : Effect.void;
+          }),
+        windowStarted: yield* Deferred.make<void>(),
+        registerLinuxUrlHandler: Effect.void,
+      });
+      yield* Deferred.await(ready);
+      yield* TestClock.adjust("11 seconds");
+      if (choice === "quit") {
+        const shutdown = yield* DesktopShutdown.DesktopShutdown;
+        yield* shutdown.request;
+        yield* TestClock.adjust("1 second");
+        assert.isTrue(yield* shutdown.isComplete);
+        yield* Fiber.join(app);
+        assert.notInclude(events, "prompt");
+        assert.notInclude(events, "backend");
+        assert.notInclude(events, "window");
+        return;
+      }
+      runtimeState = JSON.stringify({ pid: process.pid, port: 3773, serviceManaged: true });
+      yield* TestClock.adjust("1 minute");
+      yield* (yield* DesktopShutdown.DesktopShutdown).request;
+      yield* Fiber.join(app);
+
+      assert.include(events, "prompt");
+      assert.include(events, "window");
+      assert.notInclude(events, "backend");
+      assert.notInclude(events, "quit");
     }).pipe(Effect.provide(Layer.mergeAll(DesktopShutdown.layer, NodeServices.layer))),
 );

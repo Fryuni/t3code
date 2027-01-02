@@ -7,6 +7,7 @@ import {
   DesktopServerExposureModeSchema,
   type DesktopServerExposureMode,
   type DesktopServerExposureState,
+  type SetTailscaleServeEnabledInput,
 } from "@t3tools/contracts/ipc";
 import type {
   AdvertisedEndpoint,
@@ -15,7 +16,9 @@ import type {
 import {
   disableOwnedTailscaleServe,
   isTailscaleIpv4Address,
+  makeTailscaleServeTailnetStore,
   readTailscaleStatus,
+  tailnetOfMagicDnsName,
 } from "@t3tools/tailscale";
 import * as Cache from "effect/Cache";
 import * as Context from "effect/Context";
@@ -23,6 +26,8 @@ import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
+import * as Path from "effect/Path";
+import * as PlatformError from "effect/PlatformError";
 import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
@@ -32,6 +37,7 @@ import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import * as DesktopManagedPolicy from "../app/DesktopManagedPolicy.ts";
 import * as DesktopAppSettings from "../settings/DesktopAppSettings.ts";
 import * as DesktopConfig from "../app/DesktopConfig.ts";
+import * as DesktopEnvironment from "../app/DesktopEnvironment.ts";
 import * as DesktopNetworkInterfaces from "./DesktopNetworkInterfaces.ts";
 import { resolveTailscaleAdvertisedEndpoints } from "./tailscaleEndpointProvider.ts";
 
@@ -254,10 +260,16 @@ export class DesktopTailscaleServePersistenceError extends Schema.TaggedError<De
   {
     enabled: Schema.Boolean,
     port: Schema.NullOr(Schema.Number),
-    cause: Schema.instanceOf(DesktopAppSettings.DesktopSettingsWriteError),
+    cause: Schema.Union([
+      Schema.instanceOf(DesktopAppSettings.DesktopSettingsWriteError),
+      Schema.instanceOf(PlatformError.PlatformError),
+      Schema.Literal("unconfirmed-tailnet"),
+    ]),
   },
 ) {
   override get message(): string {
+    if (this.cause === "unconfirmed-tailnet")
+      return "Could not confirm the Tailscale endpoint. Check Tailscale and reopen setup.";
     return `Failed to persist desktop Tailscale Serve settings (enabled: ${this.enabled}, port: ${this.port ?? "unchanged"}).`;
   }
 }
@@ -274,6 +286,7 @@ export interface DesktopServerExposureBackendConfig {
   readonly httpBaseUrl: URL;
   readonly tailscaleServeEnabled: boolean;
   readonly tailscaleServePort: number;
+  readonly tailscaleServeTailnet?: string | null;
 }
 
 export interface DesktopServerExposureChange {
@@ -292,10 +305,9 @@ export class DesktopServerExposure extends Context.Service<
     readonly setMode: (
       mode: DesktopServerExposureMode,
     ) => Effect.Effect<DesktopServerExposureChange, DesktopServerExposureSetModeError>;
-    readonly setTailscaleServeEnabled: (input: {
-      readonly enabled: boolean;
-      readonly port?: number;
-    }) => Effect.Effect<DesktopServerExposureChange, DesktopTailscaleServePersistenceError>;
+    readonly setTailscaleServeEnabled: (
+      input: SetTailscaleServeEnabledInput,
+    ) => Effect.Effect<DesktopServerExposureChange, DesktopTailscaleServePersistenceError>;
     /**
      * Removes the Serve route this launch published if the settings no longer want it. Run it once
      * the backends have stopped: a running one republishes a missing route.
@@ -472,21 +484,27 @@ export const make = Effect.gen(function* () {
   const childProcessSpawner = yield* ChildProcessSpawner.ChildProcessSpawner;
   const httpClient = yield* HttpClient.HttpClient;
   const desktopSettings = yield* DesktopAppSettings.DesktopAppSettings;
+  const environment = yield* DesktopEnvironment.DesktopEnvironment;
+  const tailnetStore = yield* makeTailscaleServeTailnetStore(environment.stateDir).pipe(
+    Effect.provideService(Path.Path, environment.path),
+  );
   const stateRef = yield* Ref.make(initialRuntimeState());
   const launchedStateRef = yield* Ref.make(initialRuntimeState());
+  // A new confirmation can replace the binding before this launch retires its route.
+  const launchTailnetRef = yield* Ref.make<string | null | undefined>(undefined);
   // Serialize read-persist-write changes so stale runtime state cannot overwrite another update.
   const changePermit = yield* Semaphore.make(1);
 
   // Key status by interface addresses so network changes bypass stale DNS and
   // identity. Cache unchanged addresses to avoid repeated macOS TCC prompts.
+  const freshTailscaleStatus = readTailscaleStatus.pipe(
+    Effect.orElseSucceed(() => null),
+    Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, childProcessSpawner),
+  );
   const tailscaleStatusCache = yield* Cache.make({
     capacity: 1,
     timeToLive: TAILSCALE_STATUS_CACHE_TTL,
-    lookup: (_addresses: string) =>
-      readTailscaleStatus.pipe(
-        Effect.orElseSucceed(() => null),
-        Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, childProcessSpawner),
-      ),
+    lookup: (_addresses: string) => freshTailscaleStatus,
   });
 
   const readNetworkInterfaces = networkInterfaces.read;
@@ -514,7 +532,15 @@ export const make = Effect.gen(function* () {
     Effect.flatMap(readCurrentState),
     Effect.map(toContractState),
   );
-  const backendConfig = Ref.get(stateRef).pipe(Effect.map(toBackendConfig));
+  const backendConfig = Effect.gen(function* () {
+    const config = toBackendConfig(yield* Ref.get(stateRef));
+    if (!config.tailscaleServeEnabled) return config;
+    // A pending backend can outlive an account switch. Capture the binding with its port.
+    return yield* tailnetStore.read.pipe(
+      Effect.map((tailscaleServeTailnet) => ({ ...config, tailscaleServeTailnet })),
+      Effect.orElseSucceed(() => ({ ...config, tailscaleServeEnabled: false })),
+    );
+  }).pipe(changePermit.withPermit);
 
   const configureFromSettings = Effect.fn("desktop.serverExposure.configureFromSettings")(
     function* ({ port }: { readonly port: number }) {
@@ -580,17 +606,25 @@ export const make = Effect.gen(function* () {
   const disableRetiredTailscaleServe = Effect.gen(function* () {
     const launched = yield* Ref.get(launchedStateRef);
     const current = yield* Ref.get(stateRef);
+    const settings = yield* desktopSettings.get;
     const servePort = launched.tailscaleServePort;
     if (
       !launched.tailscaleServeEnabled ||
-      (current.tailscaleServeEnabled && current.tailscaleServePort === servePort)
+      (settings.localEnvironmentEnabled &&
+        current.tailscaleServeEnabled &&
+        current.tailscaleServePort === servePort)
     ) {
       return;
     }
-    yield* disableOwnedTailscaleServe({
-      servePort,
-      target: { host: DESKTOP_LOOPBACK_HOST, port: launched.port },
-    }).pipe(
+    const captured = yield* Ref.get(launchTailnetRef);
+    yield* (captured === undefined ? tailnetStore.read : Effect.succeed(captured)).pipe(
+      Effect.flatMap((tailnet) =>
+        disableOwnedTailscaleServe({
+          servePort,
+          target: { host: DESKTOP_LOOPBACK_HOST, port: launched.port },
+          tailnet,
+        }),
+      ),
       Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, childProcessSpawner),
       Effect.catch((cause) =>
         Effect.logWarning("Failed to disable Tailscale Serve", { cause, servePort }),
@@ -598,38 +632,74 @@ export const make = Effect.gen(function* () {
     );
   }).pipe(Effect.withSpan("desktop.serverExposure.disableRetiredTailscaleServe"));
 
+  // Backend-only restarts must see the temporary disable too, including when rollback fails.
+  const saveServeSettings = (enabled: boolean, port?: number) =>
+    desktopSettings.setTailscaleServe({ enabled, port: Option.fromNullishOr(port) }).pipe(
+      Effect.tap(({ settings }) =>
+        Ref.update(stateRef, (current) => ({
+          ...current,
+          tailscaleServeEnabled: withinPolicy(settings).tailscaleServeEnabled,
+          tailscaleServePort: settings.tailscaleServePort,
+        })),
+      ),
+    );
+
   const setTailscaleServeEnabled = Effect.fn("desktop.serverExposure.setTailscaleServeEnabled")(
-    function* (input: { readonly enabled: boolean; readonly port?: number }) {
+    function* (input: SetTailscaleServeEnabledInput) {
       yield* Effect.annotateCurrentSpan({
         enabled: input.enabled,
         ...(input.port === undefined ? {} : { port: input.port }),
       });
-      const result = yield* desktopSettings
-        .setTailscaleServe({
-          enabled: input.enabled,
-          port: Option.fromNullishOr(input.port),
-        })
-        .pipe(
-          Effect.mapError(
-            (cause) =>
-              new DesktopTailscaleServePersistenceError({
-                enabled: input.enabled,
-                port: input.port ?? null,
-                cause,
-              }),
+      const save = saveServeSettings(input.enabled, input.port);
+      const result = yield* Effect.gen(function* () {
+        if (!input.enabled) return yield* save;
+        const status = yield* freshTailscaleStatus;
+        const name = status?.magicDnsName?.toLowerCase() ?? null;
+        const tailnet = tailnetOfMagicDnsName(name);
+        if (
+          !tailnet ||
+          status?.running === false ||
+          (input.expectedDnsName !== undefined && input.expectedDnsName.toLowerCase() !== name)
+        ) {
+          return yield* Effect.fail("unconfirmed-tailnet" as const);
+        }
+        const previous = yield* tailnetStore.read;
+        yield* Ref.update(launchTailnetRef, (earlier) =>
+          earlier === undefined ? previous : earlier,
+        );
+        if (tailnet === previous) return yield* save;
+        // A restart between the two writes must never serve the new account on the old port.
+        const disabled = yield* saveServeSettings(false);
+        const restoreSettings = disabled.changed ? saveServeSettings(true) : Effect.void;
+        yield* tailnetStore
+          .write(tailnet)
+          .pipe(Effect.tapError(() => restoreSettings.pipe(Effect.ignore({ log: true }))));
+        return yield* save.pipe(
+          Effect.tapError(() =>
+            (previous === null ? tailnetStore.forget : tailnetStore.write(previous)).pipe(
+              Effect.andThen(restoreSettings),
+              Effect.ignore({ log: true }),
+            ),
           ),
         );
+      }).pipe(
+        Effect.mapError(
+          (cause) =>
+            new DesktopTailscaleServePersistenceError({
+              enabled: input.enabled,
+              port: input.port ?? null,
+              cause,
+            }),
+        ),
+      );
 
-      const nextState = yield* Ref.updateAndGet(stateRef, (current) => ({
-        ...current,
-        tailscaleServeEnabled: withinPolicy(result.settings).tailscaleServeEnabled,
-        tailscaleServePort: result.settings.tailscaleServePort,
-      }));
-
+      const nextState = yield* Ref.get(stateRef);
+      const launched = yield* Ref.get(launchedStateRef);
       return {
         state: toContractState(nextState),
-        // Serve runs at startup, so re-enabling an already-saved setting must still relaunch to retry.
-        requiresRelaunch: result.changed || nextState.tailscaleServeEnabled,
+        // Retry an enable, or stop a running route even if a failed switch already saved disabled.
+        requiresRelaunch:
+          result.changed || nextState.tailscaleServeEnabled || launched.tailscaleServeEnabled,
       };
     },
     changePermit.withPermit,
@@ -653,6 +723,9 @@ export const make = Effect.gen(function* () {
       port: state.port,
       serveEnabled: state.tailscaleServeEnabled,
       servePort: state.tailscaleServePort,
+      serveTailnet: state.tailscaleServeEnabled
+        ? yield* tailnetStore.read.pipe(Effect.orElseSucceed(() => null))
+        : null,
       networkInterfaces: currentNetworkInterfaces,
       readStatus: Cache.get(
         tailscaleStatusCache,

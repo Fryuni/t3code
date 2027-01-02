@@ -9,6 +9,7 @@ import {
 } from "@t3tools/shared/desktopReadinessProof";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import { mergePathValues } from "@t3tools/shared/shell";
+import { makeTailscaleServeTailnetStore } from "@t3tools/tailscale";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as SecureRandom from "effect/crypto/SecureRandom";
@@ -18,6 +19,7 @@ import * as Hex from "effect/encoding/Hex";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
+import * as Path from "effect/Path";
 import * as PlatformError from "effect/PlatformError";
 import * as Ref from "effect/Ref";
 import * as Result from "effect/Result";
@@ -555,6 +557,7 @@ const resolvePrimaryStartConfig = Effect.fn("desktop.backendConfiguration.resolv
       shellEnvironmentPrepared: input.shellEnvironmentPrepared,
       tailscaleServeEnabled: backendExposure.tailscaleServeEnabled,
       tailscaleServePort: backendExposure.tailscaleServePort,
+      tailscaleServeTailnet: backendExposure.tailscaleServeTailnet,
       desktopTelemetryFd: 4,
       desktopTelemetryControlFd: 5,
       desktopAppUpdate: input.desktopAppUpdate,
@@ -888,6 +891,20 @@ export const make = Effect.gen(function* () {
       hostTailscaleServe: {
         tailscaleServeEnabled: backendExposure.tailscaleServeEnabled,
         tailscaleServePort: backendExposure.tailscaleServePort,
+        expectedTailnet: backendExposure.tailscaleServeTailnet,
+        isCurrent: (tailnet) =>
+          serverExposure.backendConfig.pipe(
+            Effect.map(
+              (current) =>
+                current.tailscaleServeEnabled &&
+                current.tailscaleServePort === backendExposure.tailscaleServePort &&
+                current.tailscaleServeTailnet === tailnet,
+            ),
+          ),
+        tailnetStore: yield* makeTailscaleServeTailnetStore(environment.stateDir).pipe(
+          Effect.provideService(FileSystem.FileSystem, fileSystem),
+          Effect.provideService(Path.Path, environment.path),
+        ),
       },
     }).pipe(
       Effect.provideService(DesktopEnvironment.DesktopEnvironment, environment),

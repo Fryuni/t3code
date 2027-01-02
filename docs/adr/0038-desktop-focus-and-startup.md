@@ -28,6 +28,28 @@ the desktop behavior imported from upstream.
 - Upstream separated hold and double-press quit gestures. Only double-press
   mode should ask for another press. Settings and the overlay must agree
   with the active shortcut.
+- Quit must interrupt the wait for another process to release the home lock.
+  A user who quits during startup should never see the ownership prompt or
+  start a backend afterward.
+- Tailscale accounts can change between setup and restart. Check the displayed
+  MagicDNS name against fresh status and save the active tailnet before enabling
+  Serve. If detection was deferred, require a live identity at confirmation.
+  Reject Serve changes after a settings read failure. Disable Serve on disk
+  and in the backend launch configuration before replacing a binding. If
+  rollback fails, a backend restart must not publish the previous port on
+  the new account. Capture the tailnet with the launch port and reject
+  a replacement binding even if the native backend or WSL loopback became
+  ready after the switch. Recheck the Windows host settings before WSL
+  publishes or repairs a route. When desktop starts without a binding,
+  create it only if still absent. A concurrent confirmation must win even
+  across processes. An explicit disable must still stop the running launch.
+  Retire a route using the previous launch's binding. Skip removal when the
+  binding cannot be read.
+- Windows resolves executables by extension within each PATH entry. Check the
+  proposed PATH before adding the launcher folder and report a replacement
+  command even at the expected path if it lacks the launcher marker.
+  Check the same marker before offering a direct triage command on any
+  platform, including the Windows host of a WSL backend.
 
 On upstream sync, drop each correction independently once upstream provides
 equivalent behavior, including the matching quit hints.

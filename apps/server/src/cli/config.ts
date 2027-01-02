@@ -534,6 +534,10 @@ export const resolveServerConfig = Effect.fn("config.resolveServerConfig")(funct
     logWebSocketEvents,
     tailscaleServeEnabled,
     tailscaleServePort,
+    tailscaleServeTailnet: bootstrap?.tailscaleServeTailnet,
+    ...(Option.contains(normalizedFlags.tailscaleServeEnabled, true)
+      ? { tailscaleServeRequested: true }
+      : {}),
   };
 
   return config;

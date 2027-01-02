@@ -387,6 +387,10 @@ export type DesktopSshHostSource = "ssh-config" | "known-hosts";
 export const DesktopSshHostSourceSchema = Schema.Literals(["ssh-config", "known-hosts"]);
 
 export interface DesktopDiscoveredSshHost extends DesktopSshEnvironmentTarget {
+  // The port the user's SSH config sets for this alias. Absent means unknown, not 22: the
+  // system-wide config may set it.
+  // For comparison only: OpenSSH still picks the port when connecting.
+  readonly configuredPort?: number;
   source: DesktopSshHostSource;
 }
 
@@ -395,6 +399,7 @@ export const DesktopDiscoveredSshHostSchema = Schema.Struct({
   hostname: Schema.String,
   username: Schema.NullOr(Schema.String),
   port: Schema.NullOr(Schema.Number),
+  configuredPort: Schema.optionalKey(Schema.Number),
   source: DesktopSshHostSourceSchema,
 });
 
@@ -493,6 +498,13 @@ export const DesktopServerExposureModeSchema = Schema.Literals([
   "local-only",
   "network-accessible",
 ]);
+
+export const SetTailscaleServeEnabledInput = Schema.Struct({
+  enabled: Schema.Boolean,
+  expectedDnsName: Schema.optionalKey(Schema.String),
+  port: Schema.optionalKey(Schema.Number),
+});
+export type SetTailscaleServeEnabledInput = typeof SetTailscaleServeEnabledInput.Type;
 
 export interface DesktopServerExposureState {
   mode: DesktopServerExposureMode;
@@ -1247,10 +1259,9 @@ export interface DesktopBridge {
   resolveSshPasswordPrompt: (requestId: string, password: string | null) => Promise<void>;
   getServerExposureState: () => Promise<DesktopServerExposureState>;
   setServerExposureMode: (mode: DesktopServerExposureMode) => Promise<DesktopServerExposureState>;
-  setTailscaleServeEnabled: (input: {
-    readonly enabled: boolean;
-    readonly port?: number;
-  }) => Promise<DesktopServerExposureState>;
+  setTailscaleServeEnabled: (
+    input: SetTailscaleServeEnabledInput,
+  ) => Promise<DesktopServerExposureState>;
   getAdvertisedEndpoints: () => Promise<readonly AdvertisedEndpoint[]>;
   getWslState: () => Promise<DesktopWslState>;
   onWslStateChanged?: (listener: () => void) => () => void;
