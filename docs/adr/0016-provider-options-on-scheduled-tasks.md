@@ -11,3 +11,7 @@ Upstream `f259406210` skips hidden defaults using the cached provider list and r
 Upstream `0d192b7397` prevents a new agent task from silently opting into Fast.
 Keep that rule for project defaults and explicit targets without losing an
 inherited thread's selection or requiring a project default to name a provider.
+
+Use upstream's first listed model when a project has no default
+(`5183ba4378`) and driver recheck for stale providers (`33f76c44bb`).
+An explicit target can still work without an inherited selection.

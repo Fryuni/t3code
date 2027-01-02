@@ -27,3 +27,9 @@ branch sync, actions or checkpoints. Preserve branch and path when metadata is
 unavailable, and allow turn diffs independently of path access. Rewind needs an absent
 parent baseline, real child snapshots and visible read failures. Retire this layout
 when upstream supports equivalent per-thread selection, isolation and restoration.
+
+Upstream `2aa04a00a7` provides `detect({ failUnreadable: true })` with a retry
+for checkpoint reads. Use it in place of the fork's separate strict probe.
+Keep the enclosing-checkout exclusion even on cached hits. Delegation to
+another project (`f43e8aa5c9`) uses that project's own root and defaults,
+independently of a parent's explicit repository selection.

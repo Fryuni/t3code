@@ -9,3 +9,7 @@ Resolve actions for each query, including timer-driven changes, without replacin
 the snapshot under the finger. Same-row refreshes must not disrupt a drag;
 recycling or removing all actions must cancel it. Drop each adjustment once
 upstream handles the corresponding case.
+
+Upstream `9f27b34304` also restores each row from its current offset.
+Keep the detach listener during that animation so recycled rows leave
+the animation immediately, even when reused by the same list.

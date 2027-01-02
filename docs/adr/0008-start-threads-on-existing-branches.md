@@ -20,3 +20,7 @@ ignore unknown keys. Preserve the flag through drafts, mobile delivery and MCP l
 On merge, keep upstream's normal launch, recovery and **New thread on branch** actions.
 The server's single-result lookup relies on [exact-first search](0009-choose-where-new-worktrees-start.md).
 Retire this mode when upstream supports both local and remote branch checkout in a new worktree.
+
+Use upstream's retry ownership checks (`f742d62653`) and staged-change
+protection (`62a7f1bc60`) even for an existing branch. Only a checkout
+claimed by this attempt can be removed on cancellation.
