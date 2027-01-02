@@ -82,7 +82,7 @@ const makeTestLayer = () => {
   const layerConfig = ServerConfig.layerTest(process.cwd(), { prefix: "t3-link-origin-" }).pipe(
     Layer.provide(NodeServices.layer),
   );
-  const layerSettings = ServerSettings.layerTest();
+  const layerSettings = ServerSettings.layerTest({ captainsEnabled: true });
   const layerEnvironment = Layer.succeed(
     ServerEnvironment.ServerEnvironment,
     ServerEnvironment.ServerEnvironment.of({
@@ -150,6 +150,7 @@ const makeTestLayer = () => {
               interactionMode: input.interactionMode,
               branch: null,
               worktreePath: null,
+              ...(input.captain === true ? { captain: true } : {}),
               ...(input.linkOrigin === undefined ? {} : { linkOrigin: input.linkOrigin }),
               ...(input.launchedFrom === undefined ? {} : { launchedFrom: input.launchedFrom }),
               ...(input.delegatedFrom === undefined ? {} : { delegatedFrom: input.delegatedFrom }),
@@ -456,6 +457,16 @@ it.layer(makeTestLayer())("work a link starts", (it) => {
       };
       const step = yield* launch(laptop, "Step of the laptop's run", { workflowRun });
       assert.deepEqual((yield* projections.getThread(step)).workflowRun, workflowRun);
+      for (const nested of [{ delegatedFrom }, { workflowRun }]) {
+        const refused = yield* call(laptop, "t3_thread_launch", {
+          projectId,
+          title: "Nested captain",
+          modelSelection: { instanceId, model: "gpt-5" },
+          captain: true,
+          ...nested,
+        });
+        assert.equal(failureCode(refused), "invalid_request");
+      }
     }),
   );
 
@@ -536,23 +547,9 @@ it.layer(makeTestLayer())("work a link starts", (it) => {
   it.effect("keeps its captain off this environment's own links", () =>
     Effect.gen(function* () {
       const orchestrator = yield* Orchestrator.OrchestratorV2;
-      const captain = ThreadId.make("thread:link-captain");
-      yield* orchestrator.dispatch({
-        type: "thread.create",
-        commandId: CommandId.make("create:link-captain"),
-        linkOrigin: { sessionId: "laptop", label: "Laptop", access: "auto" },
-        captain: true,
-        threadId: captain,
-        projectId,
-        title: "Captain",
-        modelSelection: { instanceId, model: "gpt-5" },
-        runtimeMode: "auto",
-        interactionMode: "default",
-        branch: null,
-        worktreePath: null,
-        createdBy: "user",
-        creationSource: "web",
-      });
+      const captain = yield* launch(laptop, "Captain", { captain: true });
+      const projections = yield* ProjectionStore.ProjectionStoreV2;
+      assert.isOk((yield* projections.getThreadShell(captain))?.captain);
       yield* orchestrator.dispatch({
         type: "message.dispatch",
         createdBy: "user",

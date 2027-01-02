@@ -288,6 +288,14 @@ const launchesThread = McpToolAccess.startsThreads(
       const scope = yield* McpInvocationContext.McpInvocationContext;
       const context = yield* readCaller();
       const { caller } = context;
+      // Only the link's own session names a parent or a workflow run there. An agent in a thread
+      // a link started inherits `linkOrigin`, but no parent or run would own what it claimed.
+      const fromLink = scope.client?.linked === true;
+      if (input.captain && fromLink && (input.delegatedFrom || input.workflowRun))
+        return yield* new OrchestratorMcpFailure({
+          code: "invalid_request",
+          message: "A delegated task or workflow step cannot be a captain.",
+        });
       if (input.reviewPullRequest !== undefined && !scope.capabilities.has("pull-requests")) {
         return yield* new OrchestratorMcpFailure({
           code: "capability_denied",
@@ -408,6 +416,11 @@ const launchesThread = McpToolAccess.startsThreads(
                 (settings) => resolveProjectSettings(settings, projectId, project).settings,
               ),
             );
+      if (input.captain && projectSettings?.captainsEnabled === false)
+        return yield* new OrchestratorMcpFailure({
+          code: "invalid_request",
+          message: "T3 Captains is off on this machine.",
+        });
       let workspaceStrategy: OrchestrationV2ThreadLaunchWorkspaceStrategy | undefined;
       if (project !== undefined && input.workspaceStrategy?.type === "existing_worktree") {
         workspaceStrategy = {
@@ -641,14 +654,12 @@ const launchesThread = McpToolAccess.startsThreads(
         });
       }
       const launchedFrom = McpInvocationContext.callerThread(scope);
-      // Only the link's own session names a parent or a workflow run there. An agent in a thread
-      // a link started inherits `linkOrigin`, but no parent or run would own what it claimed.
-      const fromLink = scope.client?.linked === true;
       const launch = ThreadMessageIntake.launchThread({
         commandId,
         threadId,
         projectId,
         ...(reviewPullRequest === undefined ? {} : { reviewPullRequest }),
+        ...(input.captain === true ? { captain: true } : {}),
         title: firstLineTitle(input.title) ?? input.title,
         ...(input.generateTitle === undefined ? {} : { generateTitle: input.generateTitle }),
         ...(input.generateTitle === true ? {} : { titleRenamed: true }),

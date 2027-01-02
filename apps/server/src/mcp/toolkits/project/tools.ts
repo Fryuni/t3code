@@ -208,6 +208,12 @@ const ThreadLaunchTool = Tool.make("t3_thread_launch", {
           "No project: a new Scratch folder. Not with `projectId` or `workspaceStrategy`.",
       }),
     ),
+    captain: Schema.optional(
+      Schema.Boolean.annotate({
+        description:
+          "Start a T3 Captain to coordinate other threads. Requires T3 Captains in Labs.",
+      }),
+    ),
     reviewPullRequest: Schema.optional(
       Schema.String.annotate({
         description: "Dedicated review thread's PR URL; it settles on merge.",

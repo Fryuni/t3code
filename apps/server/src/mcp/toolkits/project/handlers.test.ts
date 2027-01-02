@@ -397,6 +397,7 @@ it.effect(
         params: {
           readonly title: string;
           readonly generateTitle?: boolean;
+          readonly captain?: boolean;
           readonly message?: string;
           readonly outputSchema?: { readonly type: "object" };
           readonly runtimeMode?: RuntimeMode;
@@ -444,6 +445,16 @@ it.effect(
       expect(belowCeiling.launched[0]?.initialMessage?.senderThreadId).toBeUndefined();
       expect(belowCeiling.launched[0]?.generateTitle).toBeUndefined();
       expect(belowCeiling.launched[0]?.titleRenamed).toBe(true);
+
+      const disabled = yield* launchWith("full-access", "full-access", {
+        title: "Captain",
+        captain: true,
+      });
+      expect(disabled.result).toMatchObject({
+        code: "invalid_request",
+        message: expect.stringContaining("T3 Captains"),
+      });
+      expect(disabled.launched).toHaveLength(0);
 
       const titled = yield* launchWith("full-access", "full-access", {
         title: "Fix",
