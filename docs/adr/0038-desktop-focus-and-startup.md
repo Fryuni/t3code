@@ -35,8 +35,9 @@ the desktop behavior imported from upstream.
   MagicDNS name against fresh status and save the active tailnet before enabling
   Serve. If detection was deferred, require a live identity at confirmation.
   Reject Serve changes after a settings read failure. Disable Serve on disk
-  before replacing a binding so an interrupted save cannot publish on the
-  previous port under a different account.
+  and in the backend launch configuration before replacing a binding. If
+  rollback fails, a backend restart must not publish the previous port on
+  the new account. An explicit disable must still stop the running launch.
   Retire a route using the previous launch's binding. Skip removal when the
   binding cannot be read.
 - Windows resolves executables by extension within each PATH entry. Check the

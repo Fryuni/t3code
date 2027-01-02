@@ -623,16 +623,25 @@ export const make = Effect.gen(function* () {
     );
   }).pipe(Effect.withSpan("desktop.serverExposure.disableRetiredTailscaleServe"));
 
+  // Backend-only restarts must see the temporary disable too, including when rollback fails.
+  const saveServeSettings = (enabled: boolean, port?: number) =>
+    desktopSettings.setTailscaleServe({ enabled, port: Option.fromNullishOr(port) }).pipe(
+      Effect.tap(({ settings }) =>
+        Ref.update(stateRef, (current) => ({
+          ...current,
+          tailscaleServeEnabled: withinPolicy(settings).tailscaleServeEnabled,
+          tailscaleServePort: settings.tailscaleServePort,
+        })),
+      ),
+    );
+
   const setTailscaleServeEnabled = Effect.fn("desktop.serverExposure.setTailscaleServeEnabled")(
     function* (input: SetTailscaleServeEnabledInput) {
       yield* Effect.annotateCurrentSpan({
         enabled: input.enabled,
         ...(input.port === undefined ? {} : { port: input.port }),
       });
-      const save = desktopSettings.setTailscaleServe({
-        enabled: input.enabled,
-        port: Option.fromNullishOr(input.port),
-      });
+      const save = saveServeSettings(input.enabled, input.port);
       const result = yield* Effect.gen(function* () {
         if (!input.enabled) return yield* save;
         const status = yield* freshTailscaleStatus;
@@ -651,13 +660,8 @@ export const make = Effect.gen(function* () {
         );
         if (tailnet === previous) return yield* save;
         // A restart between the two writes must never serve the new account on the old port.
-        const disabled = yield* desktopSettings.setTailscaleServe({
-          enabled: false,
-          port: Option.none(),
-        });
-        const restoreSettings = disabled.changed
-          ? desktopSettings.setTailscaleServe({ enabled: true, port: Option.none() })
-          : Effect.void;
+        const disabled = yield* saveServeSettings(false);
+        const restoreSettings = disabled.changed ? saveServeSettings(true) : Effect.void;
         yield* tailnetStore
           .write(tailnet)
           .pipe(Effect.tapError(() => restoreSettings.pipe(Effect.ignore({ log: true }))));
@@ -680,16 +684,13 @@ export const make = Effect.gen(function* () {
         ),
       );
 
-      const nextState = yield* Ref.updateAndGet(stateRef, (current) => ({
-        ...current,
-        tailscaleServeEnabled: withinPolicy(result.settings).tailscaleServeEnabled,
-        tailscaleServePort: result.settings.tailscaleServePort,
-      }));
-
+      const nextState = yield* Ref.get(stateRef);
+      const launched = yield* Ref.get(launchedStateRef);
       return {
         state: toContractState(nextState),
-        // Serve runs at startup, so re-enabling an already-saved setting must still relaunch to retry.
-        requiresRelaunch: result.changed || nextState.tailscaleServeEnabled,
+        // Retry an enable, or stop a running route even if a failed switch already saved disabled.
+        requiresRelaunch:
+          result.changed || nextState.tailscaleServeEnabled || launched.tailscaleServeEnabled,
       };
     },
     changePermit.withPermit,

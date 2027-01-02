@@ -7,9 +7,11 @@ import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
+import * as PlatformError from "effect/PlatformError";
 import * as Sink from "effect/Sink";
 import * as Stream from "effect/Stream";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
+import { vi } from "vite-plus/test";
 
 import * as DesktopEnvironment from "../app/DesktopEnvironment.ts";
 import * as DesktopConfig from "../app/DesktopConfig.ts";
@@ -423,6 +425,59 @@ describe("DesktopServerExposure", () => {
       {},
       layerMockSpawner(JSON.stringify({ Self: { DNSName: "desktop.work.ts.net." } })),
     ),
+  );
+
+  it.effect.each([true, false])(
+    "keeps backend restarts consistent after a failed Serve save (rollback succeeds: %s)",
+    (rollback) =>
+      withHarness(
+        emptyNetworkInterfaces,
+        Effect.gen(function* () {
+          const exposure = yield* DesktopServerExposure.DesktopServerExposure;
+          const settings = yield* DesktopAppSettings.DesktopAppSettings;
+          const environment = yield* DesktopEnvironment.DesktopEnvironment;
+          const fs = yield* FileSystem.FileSystem;
+          const binding = environment.path.join(environment.stateDir, "tailscale-serve-tailnet");
+          yield* settings.setTailscaleServe({ enabled: true, port: Option.some(443) });
+          yield* fs.writeFileString(binding, "home.ts.net\n");
+          yield* exposure.configureFromSettings({ port: 4173 });
+
+          const rename = fs.rename;
+          let switched = false;
+          const spy = vi.spyOn(fs, "rename").mockImplementation((from, to) => {
+            if (
+              switched &&
+              (to === environment.desktopSettingsPath || (to === binding && !rollback))
+            ) {
+              return Effect.fail(
+                PlatformError.systemError({
+                  _tag: "PermissionDenied",
+                  module: "FileSystem",
+                  method: "rename",
+                  pathOrDescriptor: to,
+                }),
+              );
+            }
+            if (to === binding) switched = !switched;
+            return rename(from, to);
+          });
+          yield* exposure
+            .setTailscaleServeEnabled({ enabled: true, port: 8443 })
+            .pipe(Effect.flip, Effect.ensuring(Effect.sync(() => spy.mockRestore())));
+          assert.equal(
+            (yield* fs.readFileString(binding)).trim(),
+            rollback ? "home.ts.net" : "work.ts.net",
+          );
+          assert.equal((yield* settings.load).tailscaleServeEnabled, rollback);
+          const backend = yield* exposure.backendConfig;
+          const disable = yield* exposure.setTailscaleServeEnabled({ enabled: false });
+          assert.equal(backend.tailscaleServeEnabled, rollback);
+          assert.equal(backend.tailscaleServePort, 443);
+          assert.isTrue(disable.requiresRelaunch);
+        }),
+        {},
+        layerMockSpawner(JSON.stringify({ Self: { DNSName: "desktop.work.ts.net." } })),
+      ),
   );
 
   it.effect("persists tailscale serve preferences atomically and retries repeated enables", () =>
