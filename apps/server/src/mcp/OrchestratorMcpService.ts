@@ -2375,8 +2375,7 @@ const make = Effect.gen(function* () {
   /**
    * The selection a target falls back to field by field: the calling thread's
    * for delegation, the stored task's for a scheduled task update. A client
-   * caller whose project has no default has nothing to inherit, so its target
-   * must name a provider.
+   * caller without a project default or listed model must name a provider.
    */
   const resolveTarget = Effect.fn("OrchestratorMcpService.resolveTarget")(function* (input: {
     readonly inherited: ModelSelection | undefined;

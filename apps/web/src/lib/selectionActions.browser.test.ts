@@ -135,6 +135,7 @@ describe("observeSelectionActions", () => {
     const actions = observeSelectionActions({
       element,
       canHandleTouchSelection: () => true,
+      restoreAfterScroll: true,
       onSelection: (releaseX, touchClearance) => {
         shown = selection.toString();
         placement = { releaseX, touchClearance };
@@ -168,6 +169,12 @@ describe("observeSelectionActions", () => {
     element.dispatchEvent(new PointerEvent("pointerdown", touch));
     await select(14);
     await expect.poll(() => shown).toBe("Selected reply");
+
+    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+    element.dispatchEvent(new Event("scroll"));
+    actions.selectionChanged();
+    expect(actions.pending).toBe(false);
+    expect(shown).toBeNull();
 
     // A mouse drag that follows still waits for its release and opens there.
     const mouse = { pointerType: "mouse", isPrimary: true, bubbles: true };

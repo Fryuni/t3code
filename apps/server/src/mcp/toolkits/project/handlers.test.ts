@@ -113,9 +113,6 @@ const clientLaunchHarness = (input: {
     },
     settings: {
       fallbackModelSelection: input.fallbackModel ?? null,
-      ...(input.newWorktreesStartFromOrigin === undefined
-        ? {}
-        : { newWorktreesStartFromOrigin: input.newWorktreesStartFromOrigin }),
       ...(input.hiddenEnvironmentModel === undefined
         ? {}
         : {

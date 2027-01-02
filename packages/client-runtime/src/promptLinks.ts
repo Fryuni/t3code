@@ -22,7 +22,7 @@ import {
   type PromptLinkFormatOptions,
   parseNewThreadLink as parseNewThreadLinkWith,
 } from "@t3tools/shared/promptLinksCopy";
-import { isSshRemoteUrl } from "@t3tools/shared/sourceControl";
+import { foldRepositoryKey, isSshRemoteUrl } from "@t3tools/shared/sourceControl";
 import { parseUrl } from "@t3tools/shared/url";
 import { mSource, type M } from "gt-i18n";
 import { sourceControlClients } from "./sourceControlClients.ts";
@@ -236,7 +236,7 @@ export function promptLinkRepositoryOf(
     if (repository?.path === mounted.path) return repository;
   }
   const key = sourceControlClients.canonicalRepositoryKey(repositoryGroupingKeyOf(identity));
-  // Keys carry no port.
+  // Older keys carry no port.
   const [host = ""] = key.split("/");
   const authority = remoteAuthorityOf(identity);
   return sourceControl.repository(
@@ -258,9 +258,6 @@ const PROMPT_LINK_REPOSITORY_MIRRORS: Readonly<Record<string, ReadonlyArray<stri
   "github.com": ["git.cafe", "staging.git.cafe"],
 };
 
-const repositoryKey = (key: string) =>
-  sourceControlClients.canonicalRepositoryKey(key.toLowerCase());
-
 /**
  * The repository's projects in the order given. Callers pass projects most recently active
  * first and open the first, so the user lands where they last worked.
@@ -271,14 +268,22 @@ export function findPromptLinkProjects<
     readonly archivedAt?: string | null | undefined;
   },
 >(projects: ReadonlyArray<P>, repository: PromptLinkRepository): P[] {
+  const kind =
+    vouchedKind(repository.url, projects) ??
+    sourceControlClients.recognizeRemote(repository.url)?.kind;
+  const repositoryKey = (key: string) =>
+    sourceControlClients.canonicalRepositoryKey(foldRepositoryKey(key, kind));
   const hosts = [repository.host, ...(PROMPT_LINK_REPOSITORY_MIRRORS[repository.host] ?? [])];
   const keys = new Set(hosts.map((host) => repositoryKey(`${host}/${repository.path}`)));
   const linked = parseUrl(repository.url);
   const authority = linked?.host.toLowerCase();
+  const portedKey = linked?.port ? repositoryKey(`${authority}/${repository.path}`) : null;
   const exact = projects.filter(({ archivedAt, repositoryIdentity: identity }) => {
     if (archivedAt != null || identity == null) return false;
-    if (keys.has(repositoryKey(repositoryGroupingKeyOf(identity)))) {
-      // Keys carry no port. A link that names one is to that server only, so a checkout whose
+    const key = repositoryKey(repositoryGroupingKeyOf(identity));
+    if (key === portedKey) return true;
+    if (keys.has(key)) {
+      // Older keys carry no port. A link that names one is to that server only, so a checkout whose
       // remote names another is not it; a link without one may come from a key.
       const remote = linked?.port ? remoteAuthorityOf(identity) : null;
       return remote === null || remote === authority;
@@ -294,9 +299,6 @@ export function findPromptLinkProjects<
   // Only a login on the checkout's machine tells a Forgejo server's path, so without one an SSH
   // checkout stands for its repository below any path. Elsewhere a longer path is another
   // repository, as in a GitLab subgroup.
-  const kind =
-    vouchedKind(repository.url, projects) ??
-    sourceControlClients.recognizeRemote(repository.url)?.kind;
   if (exact.length > 0 || kind !== "forgejo") return exact;
   const linkedPath = `/${canonicalRepositoryPath(repository.path)}`;
   return projects.filter(({ archivedAt, repositoryIdentity: identity }) => {

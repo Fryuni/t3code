@@ -9782,7 +9782,15 @@ it.layer(layerTest)("GitVcsDriver core integration", (it) => {
           );
         yield* Effect.flip(launch("one"));
         yield* Effect.flip(launch("remade", "t3/remade"));
+        yield* git(cwd, ["branch", "feature/existing"]);
+        const existing = driver.createWorktree(
+          { cwd, path: null, refName: "feature/existing" },
+          { launchId: "existing" },
+        );
+        yield* Effect.flip(existing);
         yield* fileSystem.writeFileString(hook, "#!/bin/sh\necho x >> runs\n");
+        const retained = (yield* existing).worktree;
+        assert.equal(yield* fileSystem.readFileString(path.join(retained.path, "runs")), "x\nx\n");
         assert.equal((yield* Effect.flip(launch("two"))).reason, "branch_already_exists");
         // Overlapping retries: one takes the worktree, the other finds its branch in use.
         const retries = [Effect.result(launch("one")), Effect.result(launch("one"))];

@@ -857,6 +857,7 @@ const unreadableSettings = (
   worktreeCleanup: null,
   storageCleanup: {
     worktreeKeepWhen: "any-local-files",
+    worktreeDiscardLocalChanges: false,
     worktreeAfterDays: null,
     worktreeSettledAfterDays: null,
     worktreeOnMerge: false,

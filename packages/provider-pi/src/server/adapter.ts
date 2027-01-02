@@ -1551,7 +1551,6 @@ export const makePiAdapter = Effect.fn("makePiAdapter")(function* (options: PiAd
           startedAt,
         };
         turn.streamItems.set(nativeItemId, item);
-        turn.pendingStreamItems.add(item);
         itemOrdinal(turn, nativeItemId);
         return item;
       });

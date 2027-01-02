@@ -24,3 +24,6 @@ Retire this mode when upstream supports both local and remote branch checkout in
 Use upstream's retry ownership checks (`f742d62653`) and staged-change
 protection (`62a7f1bc60`) even for an existing branch. Only a checkout
 claimed by this attempt can be removed on cancellation.
+A failed post-checkout hook can leave an existing branch checked out too.
+Remember that checkout for the same launch without claiming its branch
+for deletion.

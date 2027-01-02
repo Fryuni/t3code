@@ -251,6 +251,22 @@ describe("parseNewThreadLink", () => {
       }
     });
 
+    it.each(["git.example.com", "git.example.com:3000"])(
+      "keeps the mount and port for repository and PR links on %s",
+      (host) => {
+        const mounted = (mount: string) => {
+          const key = `${host}/${mount}/acme/web`;
+          return forgejo(key, `https://${key}.git`, `https://${key}`);
+        };
+        const project = mounted("Forge");
+        const projects = [mounted("forge"), project];
+        const root = `https://${host}/Forge/Acme/Web`;
+        for (const params of [{ ...repo, repo: root }, { pr: `${root}/pulls/7` }]) {
+          expect(findPromptLinkProjects(projects, read(params, { projects })!)).toEqual([project]);
+        }
+      },
+    );
+
     it("copies the web port, and opens only a checkout of the server on it", () => {
       const ported = "https://git.example.com:3000/acme/web";
       const key = "git.example.com/acme/web";

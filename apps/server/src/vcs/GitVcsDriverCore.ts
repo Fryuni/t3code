@@ -12175,7 +12175,7 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
       }).pipe(
         Effect.scoped,
         Effect.onError((cause) =>
-          newRefName && createdBranch && !claimed
+          !claimed && (createdBranch || !newRefName)
             ? // A failed hook keeps its worktree, as Git does; only a cancel abandons it.
               (Cause.hasInterrupts(cause)
                 ? lockReason
@@ -12185,12 +12185,14 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
                     options?.launchId,
                     input.cwd,
                     pickedPath,
-                    newRefName,
+                    targetBranch,
                     Option.getOrUndefined(Cause.findErrorOption(cause)),
                   )
               ).pipe(
                 Effect.andThen(
-                  deleteLocalBranch({ cwd: input.cwd, refName: newRefName, force: true }),
+                  newRefName && createdBranch
+                    ? deleteLocalBranch({ cwd: input.cwd, refName: newRefName, force: true })
+                    : Effect.void,
                 ),
                 Effect.catch((cause) =>
                   Effect.logWarning("could not clean up a failed worktree or its branch", {
