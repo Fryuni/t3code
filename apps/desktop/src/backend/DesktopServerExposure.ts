@@ -650,11 +650,21 @@ export const make = Effect.gen(function* () {
           earlier === undefined ? previous : earlier,
         );
         if (tailnet === previous) return yield* save;
-        // A crash after enabling must never leave the next backend free to pick a tailnet.
-        yield* tailnetStore.write(tailnet);
+        // A restart between the two writes must never serve the new account on the old port.
+        const disabled = yield* desktopSettings.setTailscaleServe({
+          enabled: false,
+          port: Option.none(),
+        });
+        const restoreSettings = disabled.changed
+          ? desktopSettings.setTailscaleServe({ enabled: true, port: Option.none() })
+          : Effect.void;
+        yield* tailnetStore
+          .write(tailnet)
+          .pipe(Effect.tapError(() => restoreSettings.pipe(Effect.ignore({ log: true }))));
         return yield* save.pipe(
           Effect.tapError(() =>
             (previous === null ? tailnetStore.forget : tailnetStore.write(previous)).pipe(
+              Effect.andThen(restoreSettings),
               Effect.ignore({ log: true }),
             ),
           ),

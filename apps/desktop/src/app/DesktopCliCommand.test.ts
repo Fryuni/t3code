@@ -295,7 +295,11 @@ it.layer(NodeServices.layer)("DesktopCliCommand", (it) => {
       const launcher = path.join(home, ".t3", "bin", "t3");
       yield* fs.writeFileString(launcher, "npm's t3\n");
       env.PATH = path.dirname(launcher);
-      expect(yield* command.state).toMatchObject({ onPath: false, shadowedBy: launcher });
+      expect(yield* command.state).toMatchObject({
+        onPath: false,
+        shadowedBy: launcher,
+        launcherPath: null,
+      });
       expect((yield* Effect.flip(command.install)).message).toContain("Could not set up");
       yield* command.uninstall;
       expect(yield* fs.readFileString(launcher)).toBe("npm's t3\n");
@@ -369,7 +373,11 @@ it.layer(NodeServices.layer)("DesktopCliCommand", (it) => {
       yield* command.install;
       const launcher = path.join(bin, "t3.cmd");
       yield* fs.writeFileString(launcher, "@echo other CLI");
-      expect(yield* command.state).toMatchObject({ onPath: false, shadowedBy: launcher });
+      expect(yield* command.state).toMatchObject({
+        onPath: false,
+        shadowedBy: launcher,
+        launcherPath: null,
+      });
     }),
   );
 
@@ -622,7 +630,7 @@ it.layer(NodeServices.layer)("DesktopCliCommand", (it) => {
         const home = yield* fs.makeTempDirectoryScoped();
         const launcher = path.join(home, ".t3", "bin", "t3.cmd");
         yield* fs.makeDirectory(path.dirname(launcher), { recursive: true });
-        yield* fs.writeFileString(launcher, "");
+        yield* fs.writeFileString(launcher, `rem ${DesktopCliShim.MARKER}\r\n`);
         // A distro that fails to start prints nothing.
         const real = yield* ChildProcessSpawner.ChildProcessSpawner;
         const spawned: Array<string> = [];

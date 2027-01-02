@@ -386,6 +386,45 @@ describe("DesktopServerExposure", () => {
     );
   });
 
+  it.effect("keeps the saved Serve account and port together after a settings read failure", () =>
+    withHarness(
+      emptyNetworkInterfaces,
+      Effect.gen(function* () {
+        const exposure = yield* DesktopServerExposure.DesktopServerExposure;
+        const settings = yield* DesktopAppSettings.DesktopAppSettings;
+        const environment = yield* DesktopEnvironment.DesktopEnvironment;
+        const fs = yield* FileSystem.FileSystem;
+        const binding = environment.path.join(environment.stateDir, "tailscale-serve-tailnet");
+        yield* settings.setTailscaleServe({ enabled: true, port: Option.some(443) });
+        yield* fs.writeFileString(binding, "home.ts.net\n");
+
+        // A directory in place of the settings file makes the read fail even as root.
+        const file = environment.desktopSettingsPath;
+        yield* fs.rename(file, file + ".saved");
+        yield* fs.makeDirectory(file);
+        assert.isFalse((yield* settings.load).tailscaleServeEnabled);
+        yield* fs.remove(file);
+        yield* fs.rename(file + ".saved", file);
+        yield* exposure.configureFromSettings({ port: 4173 });
+        const failed = yield* Effect.isFailure(
+          exposure.setTailscaleServeEnabled({
+            enabled: true,
+            expectedDnsName: "desktop.work.ts.net",
+            port: 8443,
+          }),
+        );
+
+        const reloaded = yield* settings.load;
+        assert.isTrue(reloaded.tailscaleServeEnabled);
+        assert.equal(reloaded.tailscaleServePort, 443);
+        assert.equal((yield* fs.readFileString(binding)).trim(), "home.ts.net");
+        assert.isTrue(failed);
+      }),
+      {},
+      layerMockSpawner(JSON.stringify({ Self: { DNSName: "desktop.work.ts.net." } })),
+    ),
+  );
+
   it.effect("persists tailscale serve preferences atomically and retries repeated enables", () =>
     withHarness(
       emptyNetworkInterfaces,

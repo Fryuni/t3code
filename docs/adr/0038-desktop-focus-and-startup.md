@@ -34,11 +34,16 @@ the desktop behavior imported from upstream.
 - Tailscale accounts can change between setup and restart. Check the displayed
   MagicDNS name against fresh status and save the active tailnet before enabling
   Serve. If detection was deferred, require a live identity at confirmation.
+  Reject Serve changes after a settings read failure. Disable Serve on disk
+  before replacing a binding so an interrupted save cannot publish on the
+  previous port under a different account.
   Retire a route using the previous launch's binding. Skip removal when the
   binding cannot be read.
 - Windows resolves executables by extension within each PATH entry. Check the
   proposed PATH before adding the launcher folder and report a replacement
   command even at the expected path if it lacks the launcher marker.
+  Check the same marker before offering a direct triage command on any
+  platform, including the Windows host of a WSL backend.
 
 On upstream sync, drop each correction independently once upstream provides
 equivalent behavior, including the matching quit hints.

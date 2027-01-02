@@ -303,17 +303,23 @@ export const make = Effect.gen(function* () {
       Effect.orElseSucceed(() => false),
     );
 
-  const isOurLink = Effect.fn("DesktopCliCommand.isOurLink")(
-    function* (link: string) {
-      yield* fs.readLink(link);
-      // The launcher is a few KB; never read a large binary another `t3` links to.
-      const info = yield* fs.stat(link);
+  const hasLauncherMarker = Effect.fn("DesktopCliCommand.hasLauncherMarker")(
+    function* (candidate: string) {
+      // The launcher is a few KB; never read a large binary another t3 links to.
+      const info = yield* fs.stat(candidate);
       if (info.type !== "File" || Number(info.size) > 16_384) return false;
-      const content = yield* fs.readFileString(link);
-      return content.includes(DesktopCliShim.MARKER);
+      return (yield* fs.readFileString(candidate)).includes(DesktopCliShim.MARKER);
     },
     Effect.orElseSucceed(() => false),
   );
+  const directLauncher = hasLauncherMarker(launcher).pipe(
+    Effect.map((marked) => (marked ? launcher : null)),
+  );
+  const isOurLink = (link: string) =>
+    fs.readLink(link).pipe(
+      Effect.andThen(hasLauncherMarker(link)),
+      Effect.orElseSucceed(() => false),
+    );
 
   // PATH can reach the regular launcher directly; removal still requires isOurLink.
   const runsOurLauncher = Effect.fn("DesktopCliCommand.runsOurLauncher")(
@@ -321,9 +327,7 @@ export const make = Effect.gen(function* () {
     function* (candidate: string) {
       const [resolved, ours] = yield* Effect.all([fs.realPath(candidate), fs.realPath(launcher)]);
       if (windows ? !sameWindowsPath(resolved, ours) : resolved !== ours) return false;
-      const info = yield* fs.stat(candidate);
-      if (info.type !== "File" || Number(info.size) > 16_384) return false;
-      return (yield* fs.readFileString(candidate)).includes(DesktopCliShim.MARKER);
+      return yield* hasLauncherMarker(candidate);
     },
     Effect.orElseSucceed(() => false),
   );
@@ -535,7 +539,7 @@ export const make = Effect.gen(function* () {
       installedPath: report.installedPath,
       onPath: report.onPath,
       // The Windows launcher still runs on the host, e.g. for the boot-error triage command.
-      launcherPath: (yield* exists(launcher)) ? launcher : null,
+      launcherPath: yield* directLauncher,
       wslDistro: report.distro,
       ...(report.shadowedBy === null ? {} : { shadowedBy: report.shadowedBy }),
     } satisfies DesktopCliCommandState;
@@ -545,16 +549,19 @@ export const make = Effect.gen(function* () {
     if (!environment.isPackaged) {
       return { supported: false, installedPath: null, onPath: false, launcherPath: null } as const;
     }
-    const launcherPath = (yield* exists(launcher)) ? launcher : null;
     if (yield* useWsl) {
       // Unreachable WSL still leaves the Windows launcher for the boot-error triage command.
       return yield* runInWsl("state").pipe(
-        Effect.orElseSucceed(() => ({
-          supported: false,
-          installedPath: null,
-          onPath: false,
-          launcherPath,
-        })),
+        Effect.catch(() =>
+          directLauncher.pipe(
+            Effect.map((launcherPath) => ({
+              supported: false,
+              installedPath: null,
+              onPath: false,
+              launcherPath,
+            })),
+          ),
+        ),
       );
     }
     const { found, here } = yield* findLink;
@@ -582,7 +589,7 @@ export const make = Effect.gen(function* () {
       supported: true,
       installedPath: Option.getOrNull(installed),
       onPath,
-      launcherPath,
+      launcherPath: runsOurs ? launcher : yield* directLauncher,
       ...shadow,
       ...(setup === undefined
         ? {}

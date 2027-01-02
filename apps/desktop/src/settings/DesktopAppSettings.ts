@@ -135,6 +135,7 @@ const settingsChange = (settings: DesktopSettings, changed: boolean): DesktopSet
 });
 
 const DesktopSettingsWriteOperation = Schema.Literals([
+  "read-existing-settings",
   "create-temporary-file-name",
   "resolve-symlink",
   "encode-document",
@@ -510,7 +511,7 @@ export const make = Effect.gen(function* () {
     windowsForLaunch: false,
   });
   // Writing over a settings file we could not read would erase the preferences it holds.
-  const persistenceEnabled = yield* Ref.make(true);
+  const readFailure = yield* Ref.make<PlatformError.PlatformError | null>(null);
 
   // Only the running backend sees a temporary fallback. Settings and disk keep the user's mode.
   const getPreferences = Effect.map(SynchronizedRef.get(settingsRef), (state) => state.settings);
@@ -529,9 +530,9 @@ export const make = Effect.gen(function* () {
         return Effect.succeed([settingsChange(state.settings, false), state] as const);
       }
 
-      return Ref.get(persistenceEnabled).pipe(
-        Effect.flatMap((enabled) =>
-          enabled
+      return Ref.get(readFailure).pipe(
+        Effect.flatMap((failure) =>
+          failure === null
             ? random.uuidV4().pipe(
                 Effect.map((uuid) => uuid.replace(/-/g, "")),
                 Effect.flatMap((suffix) =>
@@ -569,7 +570,7 @@ export const make = Effect.gen(function* () {
             cause,
           ).pipe(
             Effect.annotateLogs({ settingsPath: environment.desktopSettingsPath }),
-            Effect.andThen(Ref.set(persistenceEnabled, false)),
+            Effect.andThen(Ref.set(readFailure, cause)),
             Effect.as(resolveDefaultDesktopSettings(environment.appVersion)),
           ),
         ),
@@ -598,6 +599,15 @@ export const make = Effect.gen(function* () {
     setTailscaleServe: Effect.fn("desktop.settings.setTailscaleServe")(function* (input) {
       yield* Effect.annotateCurrentSpan(input);
 
+      // Serve also changes a separate tailnet file. Even a no-op must confirm the disk state.
+      const cause = yield* Ref.get(readFailure);
+      if (cause !== null) {
+        return yield* new DesktopSettingsWriteError({
+          operation: "read-existing-settings",
+          path: environment.desktopSettingsPath,
+          cause,
+        });
+      }
       return yield* persist((settings) => setTailscaleServe(settings, input));
     }),
     setUpdateChannel: Effect.fn("desktop.settings.setUpdateChannel")(function* (channel) {
