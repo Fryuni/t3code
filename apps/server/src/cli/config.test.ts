@@ -384,8 +384,9 @@ it.layer(NodeServices.layer)("cli config resolution", (it) => {
           t3Home: "/tmp/t3-bootstrap-home",
           noBrowser: false,
           desktopBootstrapToken: "desktop-token",
-          tailscaleServeEnabled: false,
+          tailscaleServeEnabled: true,
           tailscaleServePort: 443,
+          tailscaleServeTailnet: "home.ts.net",
         }),
       );
       const derivedPaths = yield* deriveExplicitServerPaths(
@@ -446,8 +447,9 @@ it.layer(NodeServices.layer)("cli config resolution", (it) => {
         desktopBootstrapToken: "desktop-token",
         autoBootstrapProjectFromCwd: true,
         logWebSocketEvents: true,
-        tailscaleServeEnabled: false,
+        tailscaleServeEnabled: true,
         tailscaleServePort: 443,
+        tailscaleServeTailnet: "home.ts.net",
       });
     }),
   );

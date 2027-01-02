@@ -557,6 +557,7 @@ const resolvePrimaryStartConfig = Effect.fn("desktop.backendConfiguration.resolv
       shellEnvironmentPrepared: input.shellEnvironmentPrepared,
       tailscaleServeEnabled: backendExposure.tailscaleServeEnabled,
       tailscaleServePort: backendExposure.tailscaleServePort,
+      tailscaleServeTailnet: backendExposure.tailscaleServeTailnet,
       desktopTelemetryFd: 4,
       desktopTelemetryControlFd: 5,
       desktopAppUpdate: input.desktopAppUpdate,
@@ -890,6 +891,16 @@ export const make = Effect.gen(function* () {
       hostTailscaleServe: {
         tailscaleServeEnabled: backendExposure.tailscaleServeEnabled,
         tailscaleServePort: backendExposure.tailscaleServePort,
+        expectedTailnet: backendExposure.tailscaleServeTailnet,
+        isCurrent: (tailnet) =>
+          serverExposure.backendConfig.pipe(
+            Effect.map(
+              (current) =>
+                current.tailscaleServeEnabled &&
+                current.tailscaleServePort === backendExposure.tailscaleServePort &&
+                current.tailscaleServeTailnet === tailnet,
+            ),
+          ),
         tailnetStore: yield* makeTailscaleServeTailnetStore(environment.stateDir).pipe(
           Effect.provideService(FileSystem.FileSystem, fileSystem),
           Effect.provideService(Path.Path, environment.path),

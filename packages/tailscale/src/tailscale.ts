@@ -935,6 +935,9 @@ export const manageTailscaleServe = Effect.fn("tailscale.manageTailscaleServe")(
   readonly servePort: number;
   readonly localHost?: string;
   readonly tailnetStore?: TailscaleServeTailnetStore;
+  /** Desktop snapshots the binding before launch. Null means it was absent. */
+  readonly expectedTailnet?: string | null | undefined;
+  readonly isCurrent?: (tailnet: string) => Effect.Effect<boolean>;
 }): Effect.fn.Return<
   boolean,
   never,
@@ -984,6 +987,8 @@ export const manageTailscaleServe = Effect.fn("tailscale.manageTailscaleServe")(
     firstSeen ??= active;
     if (tailnet === undefined) {
       const remembered = yield* input.tailnetStore?.read ?? Effect.succeed(null);
+      if (input.expectedTailnet !== undefined && remembered !== input.expectedTailnet)
+        return "paused" as const;
       if (remembered === null) yield* input.tailnetStore?.write(firstSeen) ?? Effect.void;
       tailnet = remembered ?? firstSeen;
     }
@@ -996,6 +1001,8 @@ export const manageTailscaleServe = Effect.fn("tailscale.manageTailscaleServe")(
     return holder;
   });
   const publish = Effect.fnUntraced(function* (done: "configured" | "repaired") {
+    if (input.isCurrent && (tailnet === undefined || !(yield* input.isCurrent(tailnet))))
+      return false;
     // Finding our route afterwards only proves where this publish went if it was not there before.
     const before = yield* readOwnRoute;
     wasPrivateHttps = before.privateHttps;

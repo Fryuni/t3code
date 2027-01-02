@@ -286,6 +286,7 @@ export interface DesktopServerExposureBackendConfig {
   readonly httpBaseUrl: URL;
   readonly tailscaleServeEnabled: boolean;
   readonly tailscaleServePort: number;
+  readonly tailscaleServeTailnet?: string | null;
 }
 
 export interface DesktopServerExposureChange {
@@ -531,7 +532,15 @@ export const make = Effect.gen(function* () {
     Effect.flatMap(readCurrentState),
     Effect.map(toContractState),
   );
-  const backendConfig = Ref.get(stateRef).pipe(Effect.map(toBackendConfig));
+  const backendConfig = Effect.gen(function* () {
+    const config = toBackendConfig(yield* Ref.get(stateRef));
+    if (!config.tailscaleServeEnabled) return config;
+    // A pending backend can outlive an account switch. Capture the binding with its port.
+    return yield* tailnetStore.read.pipe(
+      Effect.map((tailscaleServeTailnet) => ({ ...config, tailscaleServeTailnet })),
+      Effect.orElseSucceed(() => ({ ...config, tailscaleServeEnabled: false })),
+    );
+  }).pipe(changePermit.withPermit);
 
   const configureFromSettings = Effect.fn("desktop.serverExposure.configureFromSettings")(
     function* ({ port }: { readonly port: number }) {

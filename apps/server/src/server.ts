@@ -1271,6 +1271,9 @@ export const layerApplication = Layer.unwrap(
                   : tailnetStore,
                 localPort: address.port,
                 servePort: config.tailscaleServePort,
+                expectedTailnet: config.tailscaleServeRequested
+                  ? undefined
+                  : config.tailscaleServeTailnet,
                 localHost: loopbackUrlHostForAddress(address),
               });
             }).pipe(

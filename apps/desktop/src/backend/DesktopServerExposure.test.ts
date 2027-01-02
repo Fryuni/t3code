@@ -442,6 +442,7 @@ describe("DesktopServerExposure", () => {
           yield* fs.writeFileString(binding, "home.ts.net\n");
           yield* exposure.configureFromSettings({ port: 4173 });
 
+          const pending = yield* exposure.backendConfig;
           const rename = fs.rename;
           let switched = false;
           const spy = vi.spyOn(fs, "rename").mockImplementation((from, to) => {
@@ -471,6 +472,7 @@ describe("DesktopServerExposure", () => {
           assert.equal((yield* settings.load).tailscaleServeEnabled, rollback);
           const backend = yield* exposure.backendConfig;
           const disable = yield* exposure.setTailscaleServeEnabled({ enabled: false });
+          assert.equal(pending.tailscaleServeTailnet, "home.ts.net");
           assert.equal(backend.tailscaleServeEnabled, rollback);
           assert.equal(backend.tailscaleServePort, 443);
           assert.isTrue(disable.requiresRelaunch);

@@ -448,12 +448,13 @@ describe("DesktopBackendManager", () => {
     }),
   );
 
-  it.effect("publishes the WSL backend on Windows Tailscale once loopback forwarding is up", () =>
+  it.effect.each([true, false])("WSL Serve after loopback (current: %s)", (current) =>
     Effect.gen(function* () {
       const backendExit = yield* Deferred.make<ChildProcessSpawner.ExitCode>();
       const published = yield* Deferred.make<void>();
       const loopbackProbed = yield* Ref.make(false);
       const firstLoopbackProbe = yield* Deferred.make<void>();
+      let enabled = true;
       const forwarding = yield* Ref.make(false);
       const activeTarget = yield* Ref.make<string | null>(null);
       const serveStatus = Ref.get(activeTarget).pipe(
@@ -541,14 +542,32 @@ describe("DesktopBackendManager", () => {
             path: "/launch-proof",
             accept: (body) => Effect.succeed(body === "current launch"),
           }),
-          hostTailscaleServe: { tailscaleServeEnabled: true, tailscaleServePort: 8443 },
+          hostTailscaleServe: {
+            tailscaleServeEnabled: true,
+            tailscaleServePort: 8443,
+            expectedTailnet: "example.ts.net",
+            isCurrent: (tailnet) => Effect.succeed(enabled && tailnet === "example.ts.net"),
+            tailnetStore: {
+              read: Effect.succeed("example.ts.net"),
+              write: () => Effect.die("unexpected binding write"),
+              forget: Effect.die("unexpected binding removal"),
+            },
+          },
           desktopTelemetryStream: Stream.empty,
         }).pipe(Effect.scoped, Effect.forkChild);
         yield* Deferred.await(firstLoopbackProbe);
         yield* TestClock.adjust(Duration.seconds(11));
         assert.isFalse(yield* Deferred.isDone(published));
+        enabled = current;
         yield* Ref.set(forwarding, true);
         yield* TestClock.adjust(Duration.seconds(1));
+        if (!current) {
+          yield* TestClock.adjust(Duration.minutes(1));
+          assert.isFalse(yield* Deferred.isDone(published));
+          yield* Deferred.succeed(backendExit, ChildProcessSpawner.ExitCode(0));
+          yield* Fiber.join(backend);
+          return;
+        }
         yield* Deferred.await(published);
         const endpoints = yield* resolveTailscaleAdvertisedEndpoints({
           networkInterfaces: {},

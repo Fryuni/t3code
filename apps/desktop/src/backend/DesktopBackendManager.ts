@@ -110,7 +110,9 @@ export interface DesktopBackendStartConfig extends BackendProcessContext {
   readonly hostTailscaleServe?: {
     readonly tailscaleServeEnabled: boolean;
     readonly tailscaleServePort: number;
-    readonly tailnetStore?: TailscaleServeTailnetStore;
+    readonly tailnetStore: TailscaleServeTailnetStore;
+    readonly expectedTailnet: string | null | undefined;
+    readonly isCurrent: (tailnet: string) => Effect.Effect<boolean>;
   };
   readonly runningDistro?: string;
   readonly wslRuntimeId?: string;
@@ -775,7 +777,9 @@ export const runBackendProcess = Effect.fn("runBackendProcess")(function* (
           yield* manageTailscaleServe({
             localPort: options.bootstrap.port,
             servePort: hostServe.tailscaleServePort,
-            ...(hostServe.tailnetStore ? { tailnetStore: hostServe.tailnetStore } : {}),
+            tailnetStore: hostServe.tailnetStore,
+            expectedTailnet: hostServe.expectedTailnet,
+            isCurrent: hostServe.isCurrent,
           }).pipe(Scope.provide(hostServeScope));
         });
 

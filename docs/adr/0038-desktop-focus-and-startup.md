@@ -37,7 +37,10 @@ the desktop behavior imported from upstream.
   Reject Serve changes after a settings read failure. Disable Serve on disk
   and in the backend launch configuration before replacing a binding. If
   rollback fails, a backend restart must not publish the previous port on
-  the new account. An explicit disable must still stop the running launch.
+  the new account. Capture the tailnet with the launch port and reject
+  a replacement binding even if the native backend or WSL loopback became
+  ready after the switch. Recheck the Windows host settings before WSL
+  publishes or repairs a route. An explicit disable must still stop the running launch.
   Retire a route using the previous launch's binding. Skip removal when the
   binding cannot be read.
 - Windows resolves executables by extension within each PATH entry. Check the

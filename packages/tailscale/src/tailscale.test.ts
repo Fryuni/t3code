@@ -591,6 +591,25 @@ describe("tailscale", () => {
     }),
   );
 
+  it.effect("a pending launch never adopts a replacement binding on startup or repair", () =>
+    Effect.gen(function* () {
+      const { state, layer } = layerEmptyServePort({});
+      const published = yield* manageTailscaleServe({
+        localPort: 3773,
+        servePort: 8443,
+        expectedTailnet: "home.ts.net",
+        tailnetStore: {
+          read: Effect.succeed("tail.ts.net"),
+          write: () => Effect.die("unexpected binding write"),
+          forget: Effect.die("unexpected binding removal"),
+        },
+      }).pipe(Effect.provide(layer));
+      assert.isFalse(published);
+      yield* TestClock.adjust("1 minute");
+      assert.equal(state.serveBgCalls, 0);
+    }),
+  );
+
   it.effect("manageTailscaleServe claims an empty Serve port after a failed startup read", () =>
     Effect.gen(function* () {
       const { state, layer } = layerEmptyServePort({ failServeStatus: (call) => call === 1 });
